@@ -53,7 +53,7 @@ public final class ClientEvents {
                 g.drawString(mc.font,valid?(shape==BuildShape.MINE_PLANE&&n>0?AreaStore.dimensions(ControllerClient.blocks(shape,a,b).getFirst(),ControllerClient.blocks(shape,a,b).getLast()):AreaStore.dimensions(a,b))+" | "+n+" voxels":"Selection exceeds limits",x+8,y+54,valid?0xffffff:0xff7777,false);
                 g.drawString(mc.font,shape.mining()?"Release: mine | Left-click: cancel":"Scroll: adjust depth | Release: apply",x+8,y+66,0xbfcbd0,false);
             }else{
-                g.drawString(mc.font,shape==BuildShape.MIMIC?"Mimic: "+mc.font.plainSubstrByWidth(ControllerClient.brushName+" / "+(ControllerClient.brushRotation*90)+"°",184):shape==BuildShape.ROTATE?(ControllerClient.debugStick?mc.font.plainSubstrByWidth(ControllerClient.debugLabel(mc),226):"Brush: "+mc.font.plainSubstrByWidth(ControllerClient.stateBrushLabel(),188)):shape==BuildShape.UNMIMIC?"Click to restore silver nanomaterial":shape==BuildShape.SELECT?"Ctrl+L: add | Ctrl+Shift+L: block":shape==BuildShape.AREA?"Drag to save an area":shape==BuildShape.MINE_SINGLE?"Hold right-click to mine | L: cancel":shape.mining()?"Drag region | Left-click: cancel":shape==BuildShape.BLUEPRINT_CAPTURE?"Drag region to save blueprint":shape==BuildShape.BLUEPRINT_PLACE?"Right-click to fabricate blueprint":"Right-click / drag to use tool",x+8,y+54,0xbfcbd0,false);
+                g.drawString(mc.font,shape==BuildShape.MIMIC?"Mimic: "+mc.font.plainSubstrByWidth(ControllerClient.brushName+" / "+(ControllerClient.brushRotation*90)+"°",184):shape==BuildShape.ROTATE?(ControllerClient.debugStick?mc.font.plainSubstrByWidth(ControllerClient.debugLabel(mc),226):"Brush: "+mc.font.plainSubstrByWidth(ControllerClient.stateBrushLabel(),188)):shape==BuildShape.UNMIMIC?"Click to restore silver nanomaterial":shape==BuildShape.SELECT?"Ctrl+L: add | Ctrl+Shift+L: block":shape==BuildShape.AREA?"Drag to save an area":shape==BuildShape.MINE_SINGLE?"Hold right-click to mine | L: cancel":shape.mining()?"Drag region | Left-click: cancel":shape==BuildShape.BLUEPRINT_CAPTURE?"Drag region to save blueprint":shape==BuildShape.BLUEPRINT_PLACE&&BlueprintLibrary.active!=null?mc.font.plainSubstrByWidth(BlueprintLibrary.active.name()+" | "+BlueprintLibrary.active.plan().blocks().size()+" blocks",226):"Right-click / drag to use tool",x+8,y+54,0xbfcbd0,false);
                 g.drawString(mc.font,shape==BuildShape.ROTATE&&ControllerClient.debugStick?"L: property | R: value | Shift: reverse":ControllerClient.hasSelection()?AreaStore.summary():ControllerClient.SELECT_TOOL.getTranslatedKeyMessage().getString()+": select | Ctrl+Z: undo",x+8,y+66,0xbfcbd0,false);
             }
         }
@@ -95,7 +95,7 @@ public final class ClientEvents {
             BuildShape shape=ControllerClient.tool;
             List<BlockPos> positions=ControllerClient.blocks(shape,a,b);
             boolean valid=BuildShape.validBounds(a,b)&&positions.size()<=BuildShape.MAX_BLOCKS&&
-                (shape==BuildShape.AREA||shape.appearanceTool()||shape.removing()||Supplies.total(mc.player)>0);
+                (shape==BuildShape.AREA||shape==BuildShape.BLUEPRINT_CAPTURE||shape.appearanceTool()||shape.removing()||Supplies.total(mc.player)>0);
             float red=valid?(shape.removing()?1f:.25f):1f,green=valid?(shape.removing()?.55f:.9f):.2f,blue=valid&&!shape.removing()?1f:.2f;
             if(positions.size()>512||!valid){
                 AABB box=bounds(a,b).inflate(.004).move(-cam.x,-cam.y,-cam.z);

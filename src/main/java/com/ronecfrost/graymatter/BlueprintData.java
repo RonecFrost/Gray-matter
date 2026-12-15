@@ -55,9 +55,11 @@ public final class BlueprintData{
         return new Plan(size,Collections.unmodifiableMap(output),skipped);
     }
     public static boolean printable(BlockState s){
-        return !s.isAir()&&!s.hasBlockEntity()&&!NaniteBlock.isMaterial(s)&&s.getFluidState().isEmpty()
+        return !s.isAir()&&!NaniteBlock.isMaterial(s)&&s.getFluidState().isEmpty()
             &&s.getBlock().asItem() instanceof net.minecraft.world.item.BlockItem
             &&!s.is(Blocks.BEDROCK)&&!s.is(Blocks.BARRIER)&&!s.is(Blocks.END_PORTAL_FRAME)
-            &&!s.is(Blocks.STRUCTURE_VOID)&&!s.is(Blocks.LIGHT);
+            &&!s.is(Blocks.STRUCTURE_VOID)&&!s.is(Blocks.LIGHT)
+            &&!s.is(Blocks.COMMAND_BLOCK)&&!s.is(Blocks.CHAIN_COMMAND_BLOCK)&&!s.is(Blocks.REPEATING_COMMAND_BLOCK)
+            &&!s.is(Blocks.STRUCTURE_BLOCK)&&!s.is(Blocks.JIGSAW)&&!s.is(Blocks.SPAWNER)&&!s.is(Blocks.TRIAL_SPAWNER)&&!s.is(Blocks.VAULT);
     }
 }

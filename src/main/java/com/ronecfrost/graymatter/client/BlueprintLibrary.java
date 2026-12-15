@@ -66,6 +66,7 @@ final class BlueprintLibrary {
     }
     static void place(BlockPos pos){
         if(active==null)return;
-        PacketDistributor.sendToServer(new BlueprintCommand(pos,active.data,ControllerClient.speed));
+        try{PacketDistributor.sendToServer(new BlueprintCommand(pos,BlueprintCommand.pack(active.data),ControllerClient.speed));}
+        catch(Exception e){ControllerClient.notifyPlayer(e.getMessage());}
     }
 }

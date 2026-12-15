@@ -21,7 +21,7 @@ final class BlueprintScreen extends Screen{
     private BlueprintLibrary.Loaded selected;
     private String status="";
     private int x,y,w,h,rows,page;
-    BlueprintScreen(){this(null,ToolWheel.Page.HOME);}
+    BlueprintScreen(){this(null,ToolWheel.Page.BLUEPRINTS);}
     BlueprintScreen(CompoundTag captured,ToolWheel.Page parent){super(Component.literal("Blueprints"));this.captured=captured;this.parent=parent;}
     static void capture(BlockPos a,BlockPos b,ToolWheel.Page parent){
         try{net.minecraft.client.Minecraft.getInstance().setScreen(new BlueprintScreen(BlueprintLibrary.capture(a,b),parent));}
@@ -36,7 +36,7 @@ final class BlueprintScreen extends Screen{
     private void filter(){String q=search.getValue().toLowerCase(Locale.ROOT);filtered=all.stream().filter(p->p.getFileName().toString().toLowerCase(Locale.ROOT).contains(q)).toList();page=Math.clamp(page,0,maxPage());}
     private int maxPage(){return Math.max(0,(filtered.size()-1)/Math.max(1,rows));}
     @Override protected void init(){
-        widgets.clear();w=Math.min(350,width-12);h=Math.min(244,height-12);x=(width-w)/2;y=(height-h)/2;rows=Math.max(1,(h-128)/19);
+        widgets.clear();w=Math.min(350,width-12);h=Math.min(244,height-12);x=(width-w)/2;y=(height-h)/2;rows=Math.max(1,(h-147)/19);
         button("<",x+9,y+8,20,18,()->minecraft.setScreen(new ToolWheel(parent)));
         button("Home",x+33,y+8,38,18,()->{ToolWheel.home();minecraft.setScreen(new ToolWheel());});
         button("Legs: "+(ControllerClient.movementEnabled?"ON":"OFF"),x+w-73,y+8,64,18,()->{ControllerClient.toggleMovement();rebuildWidgets();});
