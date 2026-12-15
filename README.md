@@ -1,4 +1,4 @@
-# Gray Matter — 0.3.1
+# Gray Matter — 0.3.2
 Minecraft 1.21.1 / NeoForge 21.1.209 / Java 21.
 
 ## Controller
