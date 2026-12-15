@@ -30,6 +30,12 @@ public final class ControllerClient {
     private static int nextMineTick=0;
     static BuildShape placement=BuildShape.SINGLE;
     static boolean hollow=false;
+    static boolean autoGather=false;
+    static void gather(boolean cancel){
+        Minecraft mc=Minecraft.getInstance();if(mc.player==null||mc.getConnection()==null)return;
+        if(!Supplies.hasController(mc.player)){notifyPlayer("Carry a tablet to gather items");return;}
+        PacketDistributor.sendToServer(new ControlCommand(cancel?5:4));
+    }
     static List<BlockPos> blocks(BuildShape shape,BlockPos a,BlockPos b){return shape.blocks(a,b,hollow&&shape.hollowable());}
     static int speed=65;
     private static boolean movementSent=false;
@@ -91,7 +97,7 @@ public final class ControllerClient {
     private static void noteBuild(){undoOrder.addLast(false);while(undoOrder.size()>32)undoOrder.removeFirst();}
     static void regions(List<RegionCommand.Region> targets,int action,ResourceLocation material,int rotation,String property){
         if(targets.isEmpty()||held(Minecraft.getInstance()).isEmpty())return;
-        PacketDistributor.sendToServer(new RegionCommand(List.copyOf(targets),action,material,rotation,property,speed));
+        PacketDistributor.sendToServer(new RegionCommand(List.copyOf(targets),action,material,rotation,property,speed,autoGather));
     }
     static String brushName="Choose a block";
     private static Object world;
@@ -201,7 +207,7 @@ public final class ControllerClient {
         if(!BuildShape.validBounds(a,b)||blocks(shape,a,b).size()>BuildShape.MAX_BLOCKS){
             notifyPlayer("Area too large: 24 blocks per axis / 4,096 voxels");return;
         }
-        if(!shape.removing())noteBuild();PacketDistributor.sendToServer(new AreaCommand(shape.ordinal(),a,b,speed,hollow&&shape.hollowable()));
+        if(!shape.removing())noteBuild();PacketDistributor.sendToServer(new AreaCommand(shape.ordinal(),a,b,speed,hollow&&shape.hollowable(),autoGather));
     }
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
         Minecraft mc=Minecraft.getInstance();

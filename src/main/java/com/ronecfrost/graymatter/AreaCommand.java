@@ -10,26 +10,27 @@ import net.minecraft.world.InteractionHand;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-public record AreaCommand(int tool, BlockPos first, BlockPos second, int speed,boolean hollow) implements CustomPacketPayload {
+public record AreaCommand(int tool, BlockPos first, BlockPos second, int speed,boolean hollow,boolean autoGather) implements CustomPacketPayload {
     public static final Type<AreaCommand> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(GrayMatter.ID,"area_command"));
     public static final StreamCodec<RegistryFriendlyByteBuf,AreaCommand> CODEC = new StreamCodec<>() {
         @Override public AreaCommand decode(RegistryFriendlyByteBuf buf) {
-            return new AreaCommand(buf.readVarInt(),buf.readBlockPos(),buf.readBlockPos(),buf.readVarInt(),buf.readBoolean());
+            return new AreaCommand(buf.readVarInt(),buf.readBlockPos(),buf.readBlockPos(),buf.readVarInt(),buf.readBoolean(),buf.readBoolean());
         }
         @Override public void encode(RegistryFriendlyByteBuf buf, AreaCommand msg) {
-            buf.writeVarInt(msg.tool); buf.writeBlockPos(msg.first); buf.writeBlockPos(msg.second); buf.writeVarInt(msg.speed);buf.writeBoolean(msg.hollow);
+            buf.writeVarInt(msg.tool); buf.writeBlockPos(msg.first); buf.writeBlockPos(msg.second); buf.writeVarInt(msg.speed);buf.writeBoolean(msg.hollow);buf.writeBoolean(msg.autoGather);
         }
     };
     @Override public Type<AreaCommand> type() { return TYPE; }
     public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("14").playToServer(TYPE,CODEC,AreaCommand::handle)
+        event.registrar("15").playToServer(TYPE,CODEC,AreaCommand::handle)
             .playToServer(ControlCommand.TYPE,ControlCommand.CODEC,ControlCommand::handle)
             .playToClient(LegPose.TYPE,LegPose.CODEC,LegPose::handle)
             .playToServer(MimicCommand.TYPE,MimicCommand.CODEC,MimicCommand::handle)
             .playToServer(RegionCommand.TYPE,RegionCommand.CODEC,RegionCommand::handle)
             .playToServer(BlueprintCommand.TYPE,BlueprintCommand.CODEC,BlueprintCommand::handle)
             .playToClient(BlueprintResult.TYPE,BlueprintResult.CODEC,BlueprintResult::handle)
-            .playToClient(SwarmRoutes.TYPE,SwarmRoutes.CODEC,SwarmRoutes::handle);
+            .playToClient(SwarmRoutes.TYPE,SwarmRoutes.CODEC,SwarmRoutes::handle)
+            .playToClient(CargoPose.TYPE,CargoPose.CODEC,CargoPose::handle);
     }
     private static void handle(AreaCommand msg, IPayloadContext ctx) {
         ctx.enqueueWork(() -> {

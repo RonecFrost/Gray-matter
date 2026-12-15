@@ -11,18 +11,18 @@ import net.minecraft.world.InteractionHand;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /** Bounded union of regions. Overlap never applies an operation twice. */
-public record RegionCommand(List<Region> regions,int action,ResourceLocation material,int rotation,String property,int speed) implements CustomPacketPayload {
+public record RegionCommand(List<Region> regions,int action,ResourceLocation material,int rotation,String property,int speed,boolean autoGather) implements CustomPacketPayload {
     public record Region(BlockPos a,BlockPos b){}
     public static final Type<RegionCommand> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(GrayMatter.ID,"regions"));
     public static final StreamCodec<RegistryFriendlyByteBuf,RegionCommand> CODEC=new StreamCodec<>(){
         public RegionCommand decode(RegistryFriendlyByteBuf b){
             int n=b.readVarInt();if(n<1||n>128)throw new IllegalArgumentException("Invalid region count");
             List<Region> list=new ArrayList<>();for(int i=0;i<n;i++)list.add(new Region(b.readBlockPos(),b.readBlockPos()));
-            return new RegionCommand(list,b.readVarInt(),b.readResourceLocation(),b.readVarInt(),b.readUtf(256),b.readVarInt());
+            return new RegionCommand(list,b.readVarInt(),b.readResourceLocation(),b.readVarInt(),b.readUtf(256),b.readVarInt(),b.readBoolean());
         }
         public void encode(RegistryFriendlyByteBuf b,RegionCommand p){
             b.writeVarInt(p.regions.size());for(Region r:p.regions){b.writeBlockPos(r.a);b.writeBlockPos(r.b);}
-            b.writeVarInt(p.action);b.writeResourceLocation(p.material);b.writeVarInt(p.rotation);b.writeUtf(p.property,256);b.writeVarInt(p.speed);
+            b.writeVarInt(p.action);b.writeResourceLocation(p.material);b.writeVarInt(p.rotation);b.writeUtf(p.property,256);b.writeVarInt(p.speed);b.writeBoolean(p.autoGather);
         }
     };
     public Type<RegionCommand> type(){return TYPE;}

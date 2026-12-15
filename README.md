@@ -1,4 +1,4 @@
-# Gray Matter — 0.5.3
+# Gray Matter — 0.5.4
 Minecraft 1.21.1 / NeoForge 21.1.209 / Java 21.
 
 ## Controller
@@ -31,3 +31,6 @@ Mining app: Single holds right-click and continuously targets blocks; Plane/Cubo
 
 ### Dense swarms
 Nanite construction, fabrication, mining and reclaim use a dedicated batched grain renderer, independent of Minecraft's ordinary particle count and video particle setting. The server sends up to 1,000 seed paths per tick in compact batches; clients generate 1–32 grains per path. Mods > Gray Matter > Config (client) or `config/graymatter-client.toml` controls densityMultiplier (default 8), maxActiveGrains (64,000 default, 1,000–200,000), renderDistance (64 default, 16–128 blocks), and showGrainCount. Settings affect visuals only. High values are experimental, and older clouds are discarded at the cap. Leg geometry and mimicry animation are unchanged.
+
+### Physical item gathering
+Tablet Home > Gather dispatches swarms to nearby eligible dropped item stacks (24-block radius, up to 256 queued per activation). Mining > Auto Gather routes actual drops from that mining operation into the same transport queue. Items are surrounded for 12 ticks, then carried toward the moving player at about 5 blocks/s. Vanilla pickup handles delivery; remaining items are released near the player's feet. Carriage uses real item entities, bounded queues and collision checks, not copied stacks or fluid conversion. Up to 24 simultaneous per player / 128 global; no controller or supply, logout, timeout or blocked path releases items safely. Cancel gathering is available in the Gather app. Complex obstacle routing and material fluids are not implemented yet.

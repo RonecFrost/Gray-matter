@@ -39,7 +39,7 @@ public final class AssemblyJobs {
         final int parallel,duration;
         final List<Placement> placed=new ArrayList<>();
         Map<BlockPos,Placement> undo;
-        boolean mining,mimicking;
+        boolean mining,mimicking,autoGather;
         Map<BlockPos,BlockState> blueprint;
         int mimicAction;
         String property="";
@@ -62,7 +62,7 @@ public final class AssemblyJobs {
     private static boolean canPlace(ServerPlayer p,BlockPos pos,InteractionHand h){
         return allowed(p,pos)&&p.mayUseItemAt(pos,Direction.UP,p.getItemInHand(h))&&empty(p.serverLevel(),pos);
     }
-    public static void area(ServerPlayer p,BuildShape shape,BlockPos a,BlockPos b,InteractionHand hand,int speed,boolean hollow){
+    public static void area(ServerPlayer p,BuildShape shape,BlockPos a,BlockPos b,InteractionHand hand,int speed,boolean hollow,boolean autoGather){
         if(!allowed(p,a)||!allowed(p,b)||!BuildShape.validBounds(a,b)){
             message(p,"Area outside construction range");return;
         }
@@ -80,7 +80,7 @@ public final class AssemblyJobs {
         if(shape.mining()&&Supplies.total(p)<=0){message(p,"Need available nanites");return;}
         if(!remove&&Supplies.total(p)<eligible.size()){message(p,"Not enough nanites: "+eligible.size()+" required");return;}
         if(remove&&shape!=BuildShape.MINE&&Supplies.find(p,true).isEmpty()&&Supplies.find(p,false).isEmpty()){message(p,"No compatible reservoir");return;}
-        Batch batch=new Batch(p,hand,remove,eligible,speed);batch.mining=shape.mining();BATCHES.put(p.getUUID(),batch);
+        Batch batch=new Batch(p,hand,remove,eligible,speed);batch.mining=shape.mining();batch.autoGather=autoGather;BATCHES.put(p.getUUID(),batch);
         message(p,(batch.mining?"Mining ":remove?"Reclaiming ":"Assembling ")+eligible.size()+" blocks");
     }
     public static void tick(ServerTickEvent.Post event){
@@ -104,14 +104,14 @@ public final class AssemblyJobs {
                 Iterator<Task> mining=b.active.iterator();while(mining.hasNext()){
                     Task t=mining.next();if(!mineable(p,t.pos)||Supplies.total(p)<=0){mining.remove();globalActive--;b.skipped++;continue;}
                     if(t.age==0||t.age==4)emitWave(b.level,t.pos,t.age,p,b.hand,b.parallel,b.duration);
-                    if(++t.age>=Math.max(6,b.duration)){if(mine(p,t.pos,b.hand))b.done++;else b.skipped++;mining.remove();globalActive--;}
+                    if(++t.age>=Math.max(6,b.duration)){if(mine(p,t.pos,b.hand,b.autoGather))b.done++;else b.skipped++;mining.remove();globalActive--;}
                 }
             }else if(b.remove){
                 for(int n=0;n<Math.max(2,b.parallel/4)&&!b.pending.isEmpty();n++){
                     BlockPos pos=b.pending.remove();
                     Placement expected=b.undo==null?null:b.undo.get(pos);
                     if(b.undo!=null&&(expected==null||!Objects.equals(LIVE.get(expected.location),expected.id)||!allowed(p,pos)||!b.level.getBlockState(pos).equals(expected.state))){b.skipped++;forget(expected);continue;}
-                    if(b.mining?mine(p,pos,b.hand):b.mimicking?applyMimic(p,pos,b.hand,b.appearance,b.mimicAction,b.property):reclaim(p,pos,b.hand,b.parallel>16)){b.done++;}else b.skipped++;
+                    if(b.mining?mine(p,pos,b.hand,b.autoGather):b.mimicking?applyMimic(p,pos,b.hand,b.appearance,b.mimicAction,b.property):reclaim(p,pos,b.hand,b.parallel>16)){b.done++;}else b.skipped++;
                     if(b.undo!=null)forget(expected);
                 }
             }else{
@@ -136,6 +136,7 @@ public final class AssemblyJobs {
                 message(p,(b.undo!=null?"Undid ":b.mining?"Mined ":b.mimicking?"Reskinned ":b.blueprint!=null?"Fabricated ":b.remove?"Reclaimed ":"Built ")+b.done+" blocks"+(b.skipped>0?" ("+b.skipped+" skipped)":""));remember(entry.getKey(),b);it.remove();
             }
         }
+        ItemTransport.tick(event.getServer());
         SwarmRoutes.flush();
     }
     public static void cancelMining(ServerPlayer p){
@@ -216,7 +217,7 @@ public final class AssemblyJobs {
         ServerLevel l=p.serverLevel();BlockState s=l.getBlockState(pos);
         return !s.isAir()&&!NaniteBlock.isMaterial(s)&&!s.hasBlockEntity()&&s.getDestroySpeed(l,pos)>=0;
     }
-    private static boolean mine(ServerPlayer p,BlockPos pos,InteractionHand hand){
+    private static boolean mine(ServerPlayer p,BlockPos pos,InteractionHand hand,boolean autoGather){
         if(!mineable(p,pos)||Supplies.total(p)<=0||!p.mayUseItemAt(pos,Direction.UP,p.getItemInHand(hand)))return false;
         // Use the vanilla server break path and its permission/loot hooks with an ephemeral appropriate tool.
         var state=p.serverLevel().getBlockState(pos);
@@ -227,8 +228,8 @@ public final class AssemblyJobs {
         }
         ItemStack previous=p.getMainHandItem();boolean ok;
         p.setItemInHand(InteractionHand.MAIN_HAND,best);
-        try{ok=p.gameMode.destroyBlock(pos);}finally{p.setItemInHand(InteractionHand.MAIN_HAND,previous);}
-        if(ok){Vec3 to=handPosition(p,hand);for(int n=0;n<32;n+=4)send(p.serverLevel(),lattice(pos,n),to,4);}
+        try{ok=ItemTransport.mine(p,pos,autoGather,()->p.gameMode.destroyBlock(pos));}finally{p.setItemInHand(InteractionHand.MAIN_HAND,previous);}
+        if(ok&&!autoGather){Vec3 to=handPosition(p,hand);for(int n=0;n<32;n+=4)send(p.serverLevel(),lattice(pos,n),to,4);}
         return ok;
     }
     private static net.minecraft.world.level.block.Rotation rotation(int turns){
@@ -254,7 +255,7 @@ public final class AssemblyJobs {
         for(BlockPos pos:list)if(allowed(p,pos)&&(mining?mineable(p,pos):NaniteBlock.isMaterial(p.serverLevel().getBlockState(pos))))eligible.add(pos);
         if(eligible.isEmpty()){message(p,"No eligible blocks in selection");return;}
         if(mining&&Supplies.total(p)<=0){message(p,"Need available nanites");return;}
-        Batch batch=new Batch(p,hand,true,eligible,Math.clamp(cmd.speed(),0,100));batch.mining=mining;
+        Batch batch=new Batch(p,hand,true,eligible,Math.clamp(cmd.speed(),0,100));batch.mining=mining;batch.autoGather=cmd.autoGather();
         BATCHES.put(p.getUUID(),batch);message(p,(mining?"Mining ":"Reclaiming ")+eligible.size()+" blocks");
     }
     public static void mimic(ServerPlayer p,BlockPos a,BlockPos b,net.minecraft.resources.ResourceLocation material,int action,int turns,InteractionHand hand){

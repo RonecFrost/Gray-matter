@@ -21,18 +21,22 @@ public final class SwarmRenderer {
     private static final ResourceLocation SPRITE=ResourceLocation.fromNamespaceAndPath(GrayMatter.ID,"textures/particle/nanite.png");
     private record Cloud(double x,double y,double z,double dx,double dy,double dz,int birth,int travel,int life,int seed,int count){}
     private static final ArrayDeque<Cloud> CLOUDS=new ArrayDeque<>();
+    private record Cargo(int phase,int updated){}
+    private static final Map<Integer,Cargo> CARGO=new HashMap<>();
     private static Object world;
     private static int ticks,serial,grains;
     private static void checkWorld(){
         Object level=Minecraft.getInstance().level;
-        if(world!=level){world=level;CLOUDS.clear();ticks=serial=grains=0;}
+        if(world!=level){world=level;CLOUDS.clear();CARGO.clear();ticks=serial=grains=0;}
     }
     private static int hash(int x){x^=x>>>16;x*=0x7feb352d;x^=x>>>15;x*=0x846ca68b;x^=x>>>16;return x;}
     private static float unit(int x){return (x>>>8)*(1f/16777216f);}
     private static void trim(int max){
         while(grains>max&&!CLOUDS.isEmpty())grains-=CLOUDS.removeFirst().count;
     }
-    public static int count(){return grains;}
+    public static int count(){return Math.min(SwarmConfig.MAX_GRAINS.get(),grains+CARGO.size()*cargoDensity());}
+    private static int cargoDensity(){return SwarmConfig.DENSITY.get()*12;}
+    public static void acceptCargo(CargoPose p){checkWorld();for(var e:p.items())CARGO.put(e.entityId(),new Cargo(e.phase(),ticks));}
     public static void accept(SwarmRoutes packet){
         checkWorld();Minecraft mc=Minecraft.getInstance();if(mc.level==null||mc.player==null)return;
         int density=SwarmConfig.DENSITY.get(),cap=SwarmConfig.MAX_GRAINS.get();
@@ -54,10 +58,11 @@ public final class SwarmRenderer {
         for(Iterator<Cloud> it=CLOUDS.iterator();it.hasNext();){
             Cloud c=it.next();if(ticks-c.birth>=c.life){grains-=c.count;it.remove();}
         }
-        if(!CLOUDS.isEmpty())trim(SwarmConfig.MAX_GRAINS.get());
+        CARGO.values().removeIf(c->ticks-c.updated>10);
+        if(!CLOUDS.isEmpty())trim(Math.max(0,SwarmConfig.MAX_GRAINS.get()-CARGO.size()*cargoDensity()));
     }
     public static void render(RenderLevelStageEvent event){
-        if(CLOUDS.isEmpty())return;
+        if(CLOUDS.isEmpty()&&CARGO.isEmpty())return;
         Minecraft mc=Minecraft.getInstance();if(mc.level==null||world!=mc.level)return;
         Vec3 camera=event.getCamera().getPosition();
         double range=SwarmConfig.RANGE.get(),range2=range*range;
@@ -101,7 +106,36 @@ public final class SwarmRenderer {
                 vertex(out,matrix,px-rx+ux,py-ry+uy,pz-rz+uz,0,0,shade,normal);
             }
         }
+        renderCargo(mc,out,matrix,right,up,normal,camera,now,range2);
         buffer.endBatch(type);
+    }
+    private static void renderCargo(Minecraft mc,VertexConsumer out,Matrix4f matrix,Vector3f right,Vector3f up,Vector3f normal,Vec3 camera,float now,double range2){
+        int remaining=Math.max(0,SwarmConfig.MAX_GRAINS.get()-grains);
+        float partial=now-ticks;
+        for(var entry:CARGO.entrySet()){
+            if(remaining<=0)break;
+            if(!(mc.level.getEntity(entry.getKey()) instanceof net.minecraft.world.entity.item.ItemEntity item)||item.isRemoved())continue;
+            Vec3 center=item.getPosition(partial).add(0,.22,0).subtract(camera);
+            if(center.lengthSqr()>range2)continue;
+            Cargo cargo=entry.getValue();float forming=Math.clamp((cargo.phase+ticks-cargo.updated+partial)/12f,.1f,1f);
+            int count=Math.min(remaining,cargoDensity());remaining-=count;
+            double time=now*.12;
+            for(int i=0;i<count;i++){
+                int h=hash(entry.getKey()*31+i*0x9e3779b9),h2=hash(h),h3=hash(h2);
+                double az=unit(h)*Math.PI*2+time*(.7+unit(h3)*.5);
+                double vertical=unit(h2)*2-1;
+                double radius=(.27+unit(h3)*.22)*(.4+.6*forming);
+                double horizontal=Math.sqrt(Math.max(0,1-vertical*vertical))*radius;
+                float x=(float)(center.x+Math.cos(az)*horizontal),y=(float)(center.y+vertical*radius*.75+Math.sin(time*2+az)*.06),z=(float)(center.z+Math.sin(az)*horizontal);
+                float size=.018f+unit(hash(h3+1))*.018f;
+                float rx=right.x*size,ry=right.y*size,rz=right.z*size,ux=up.x*size,uy=up.y*size,uz=up.z*size;
+                int shade=210+(h&31);
+                vertex(out,matrix,x-rx-ux,y-ry-uy,z-rz-uz,0,1,shade,normal);
+                vertex(out,matrix,x+rx-ux,y+ry-uy,z+rz-uz,1,1,shade,normal);
+                vertex(out,matrix,x+rx+ux,y+ry+uy,z+rz+uz,1,0,shade,normal);
+                vertex(out,matrix,x-rx+ux,y-ry+uy,z-rz+uz,0,0,shade,normal);
+            }
+        }
     }
     private static void vertex(VertexConsumer out,Matrix4f m,float x,float y,float z,float u,float v,int shade,Vector3f normal){
         out.addVertex(m,x,y,z).setColor(shade,shade,shade,255).setUv(u,v)

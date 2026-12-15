@@ -51,6 +51,10 @@ public final class GrayMatter {
                 out.accept(STORAGE.get()); out.accept(CREATIVE_STORAGE.get()); out.accept(CREATIVE_RESOURCES.get()); out.accept(CONTROLLER.get());
             }).build());
         NeoForge.EVENT_BUS.addListener(AssemblyJobs::tick);
+        NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST,ItemTransport::drops);
+        NeoForge.EVENT_BUS.addListener(ItemTransport::joined);
+        NeoForge.EVENT_BUS.addListener(ItemTransport::logout);
+        NeoForge.EVENT_BUS.addListener(ItemTransport::stopping);
         NeoForge.EVENT_BUS.addListener(AssemblyJobs::stop);
         NeoForge.EVENT_BUS.addListener(AssemblyJobs::broken);
         NeoForge.EVENT_BUS.addListener(Movement::tick);

@@ -10,7 +10,7 @@ import net.minecraft.network.chat.Component;
 
 /** A tablet launcher. Each page owns its widgets; no late blur/background pass. */
 public final class ToolWheel extends Screen {
-    enum Page{HOME,BUILD,ACTIONS,AREAS,MOVEMENT,MINING,BLUEPRINTS}
+    enum Page{HOME,BUILD,ACTIONS,AREAS,MOVEMENT,MINING,BLUEPRINTS,GATHER}
     private final Page page;
     private static Page lastPage=Page.HOME;
     private static final ArrayDeque<Page> history=new ArrayDeque<>();
@@ -43,18 +43,23 @@ public final class ToolWheel extends Screen {
         movementToggle=button(toggleLabel(),right-88,y+8,64,18,this::toggle);
         button("X",right-20,y+8,20,18,()->minecraft.setScreen(null));
         if(page==Page.HOME){
-            int appW=(w-42)/2,appH=Math.max(18,Math.min(42,(h-83)/3));
+            int appW=(w-42)/2,appH=Math.max(15,Math.min(32,(h-87)/4));
             button("BUILD",left,top+10,appW,appH,()->go(Page.BUILD));
             button("AREAS ("+AreaStore.areas.size()+")",right-appW,top+10,appW,appH,()->go(Page.AREAS));
             button("MOVEMENT",left,top+appH+16,appW,appH,()->go(Page.MOVEMENT));
             Button selection=button("Selection actions",right-appW,top+appH+16,appW,appH,()->go(Page.ACTIONS));
             button("MINING",left,top+2*appH+22,appW,appH,()->go(Page.MINING));
             button("BLUEPRINTS",right-appW,top+2*appH+22,appW,appH,()->go(Page.BLUEPRINTS));
+            button("GATHER",left,top+3*appH+28,w-26,appH,()->go(Page.GATHER));
             selection.active=ControllerClient.hasSelection();
         }else if(page==Page.MINING){
             BuildShape[] mining={BuildShape.MINE_SINGLE,BuildShape.MINE_PLANE,BuildShape.MINE_BOX};
             String[] names={"Single","Plane","Cuboid"};
-            for(int i=0;i<3;i++){BuildShape m=mining[i];button(names[i],left,top+12+i*27,w-26,23,()->{ControllerClient.selectTool(m);minecraft.setScreen(null);});}
+            for(int i=0;i<3;i++){BuildShape m=mining[i];button(names[i],left,top+5+i*25,w-26,21,()->{ControllerClient.selectTool(m);minecraft.setScreen(null);});}
+            button("Auto Gather: "+(ControllerClient.autoGather?"ON":"OFF"),left,top+82,w-26,22,()->{ControllerClient.autoGather=!ControllerClient.autoGather;rebuildWidgets();});
+        }else if(page==Page.GATHER){
+            button("Gather nearby items",left,top+36,w-26,27,()->{ControllerClient.gather(false);minecraft.setScreen(null);});
+            button("Cancel gathering",left,top+70,w-26,24,()->{ControllerClient.gather(true);minecraft.setScreen(null);});
         }else if(page==Page.BLUEPRINTS){
             button("Open blueprint library",left,top+12,w-26,24,()->minecraft.setScreen(new BlueprintScreen()));
             button("Capture new area",left,top+42,w-26,24,()->{ControllerClient.selectTool(BuildShape.BLUEPRINT_CAPTURE);minecraft.setScreen(null);});
@@ -109,13 +114,17 @@ public final class ToolWheel extends Screen {
         g.fill(x,y,x+w,y+h,0xff52616a);
         g.fill(x+4,y+4,x+w-4,y+h-4,0xff17242c);
         g.fill(x+8,y+30,x+w-8,y+31,0xff537e8d);
-        String title=switch(page){case HOME->"TABLET";case BUILD->"BUILD";case ACTIONS->"SELECT";case AREAS->"AREAS";case MOVEMENT->"MOVE";case MINING->"MINE";case BLUEPRINTS->"BLUEPRINTS";};
+        String title=switch(page){case HOME->"TABLET";case BUILD->"BUILD";case ACTIONS->"SELECT";case AREAS->"AREAS";case MOVEMENT->"MOVE";case MINING->"MINE";case BLUEPRINTS->"BLUEPRINTS";case GATHER->"GATHER";};
         int titleLeft=x+78,titleRight=x+w-105;
         g.drawCenteredString(font,title,(titleLeft+titleRight)/2,y+13,0x9ce2e9);
         updateToggle();
         if(page==Page.HOME){
             g.drawCenteredString(font,"Nanites: "+(minecraft.player==null?"--":Supplies.display(minecraft.player)),x+w/2,y+34,0xc5d4da);
-            g.drawCenteredString(font,"Choose an app",x+w/2,y+h-20,0x90a7b0);
+            
+        }else if(page==Page.GATHER){
+            g.drawCenteredString(font,"Collect loose items within 24 blocks",x+w/2,y+43,0x9ce2e9);
+            g.drawCenteredString(font,"Real items carried by nanite swarms",x+w/2,y+56,0xc4d9df);
+            g.drawCenteredString(font,"Full inventory: drop at your feet",x+w/2,y+h-30,0x90a7b0);
         }else if(page==Page.MINING){
             g.drawCenteredString(font,"Single: hold right-click to mine",x+w/2,y+h-37,0xc4d9df);
             g.drawCenteredString(font,"Plane / Cuboid: drag and release",x+w/2,y+h-25,0xc4d9df);
