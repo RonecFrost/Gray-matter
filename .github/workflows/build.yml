@@ -59,8 +59,4 @@ jobs:
           fi
           jar="build/libs/gray-matter-neoforge-1.21.1-$VERSION.jar"
           test -f "$jar"
-          target="$GITHUB_SHA"
-          if [[ "$VERSION" == "0.1.0" ]]; then
-            target=39cbf40ff189794e2c276d1555e00f8ead5655dc
-          fi
-          gh release create "$TAG" "$jar" --target "$target" --title "Gray Matter $TAG | NeoForge 1.21.1" --notes "Minecraft 1.21.1, NeoForge, Java 21. See README for controls and testing instructions." --latest
+          gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | NeoForge 1.21.1" --notes "Minecraft 1.21.1, NeoForge, Java 21. See README for controls and testing instructions." --latest
