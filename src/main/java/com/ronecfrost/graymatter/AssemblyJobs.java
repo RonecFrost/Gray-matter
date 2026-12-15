@@ -243,7 +243,13 @@ public final class AssemblyJobs {
         // Do not interfere with another queued operation on the same player.
         if(BATCHES.containsKey(p.getUUID())){message(p,"Nanite operation already running");return;}
         if(list.size()==1){
-            if(applyMimic(p,list.getFirst(),hand,appearance,action,property))message(p,action==1?"Restored nanomaterial":action==8?"State brush applied":action>=2?"Edited appearance":"Mimic applied");
+            if(applyMimic(p,list.getFirst(),hand,appearance,action,property)){
+                if((action==4||action==5)&&l.getBlockEntity(list.getFirst()) instanceof MimicEntity e){
+                    for(var prop:e.appearance().getProperties())if(prop.getName().equals(property)){
+                        message(p,property+" = "+propertyValue(e.appearance(),prop));break;
+                    }
+                }else message(p,action==1?"Restored nanomaterial":action==8?"State brush applied":action>=2?"Edited appearance":"Mimic applied");
+            }
             return;
         }
         if(BATCHES.size()>=MAX_BATCHES){message(p,"Nanite operation already running");return;}
@@ -273,6 +279,7 @@ public final class AssemblyJobs {
         if(action==0&&l.getBlockEntity(pos) instanceof MimicEntity e)e.setAppearance(appearance);
         LIVE.remove(new Location(l,pos));return true;
     }
+    private static <T extends Comparable<T>> String propertyValue(BlockState s,net.minecraft.world.level.block.state.properties.Property<T> p){return p.getName(s.getValue(p));}
     private static BlockState cycleProperty(BlockState state,String name,int delta){
         for(var property:state.getProperties())if(property.getName().equals(name))return cycleValue(state,property,delta);
         return state;

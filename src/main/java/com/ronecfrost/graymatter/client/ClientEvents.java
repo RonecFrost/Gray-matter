@@ -53,8 +53,8 @@ public final class ClientEvents {
                 g.drawString(mc.font,valid?AreaStore.dimensions(a,b)+" | "+n+" voxels":"Selection exceeds limits",x+8,y+54,valid?0xffffff:0xff7777,false);
                 g.drawString(mc.font,"Scroll: adjust depth | Release: apply",x+8,y+66,0xbfcbd0,false);
             }else{
-                g.drawString(mc.font,shape==BuildShape.MIMIC?"Mimic: "+mc.font.plainSubstrByWidth(ControllerClient.brushName+" / "+(ControllerClient.brushRotation*90)+"°",184):shape==BuildShape.ROTATE?"Brush: "+mc.font.plainSubstrByWidth(ControllerClient.stateBrushLabel(),188):shape==BuildShape.UNMIMIC?"Click to restore silver nanomaterial":shape==BuildShape.SELECT?"Ctrl+L: multi | Ctrl+R: delete":shape==BuildShape.AREA?"Drag to save an area":"Right-click / drag to use tool",x+8,y+54,0xbfcbd0,false);
-                g.drawString(mc.font,ControllerClient.hasSelection()?AreaStore.summary():"Ctrl+Z: undo | Backspace: deselect",x+8,y+66,0xbfcbd0,false);
+                g.drawString(mc.font,shape==BuildShape.MIMIC?"Mimic: "+mc.font.plainSubstrByWidth(ControllerClient.brushName+" / "+(ControllerClient.brushRotation*90)+"°",184):shape==BuildShape.ROTATE?(ControllerClient.debugStick?mc.font.plainSubstrByWidth(ControllerClient.debugLabel(mc),226):"Brush: "+mc.font.plainSubstrByWidth(ControllerClient.stateBrushLabel(),188)):shape==BuildShape.UNMIMIC?"Click to restore silver nanomaterial":shape==BuildShape.SELECT?"Ctrl+L: multi | Ctrl+R: delete":shape==BuildShape.AREA?"Drag to save an area":"Right-click / drag to use tool",x+8,y+54,0xbfcbd0,false);
+                g.drawString(mc.font,shape==BuildShape.ROTATE&&ControllerClient.debugStick?"L: property | R: value | Shift: reverse":ControllerClient.hasSelection()?AreaStore.summary():"Ctrl+Z: undo | Backspace: deselect",x+8,y+66,0xbfcbd0,false);
             }
         }
     }

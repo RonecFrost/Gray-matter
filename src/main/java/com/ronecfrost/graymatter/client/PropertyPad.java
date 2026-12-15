@@ -86,8 +86,12 @@ final class PropertyPad extends Screen {
         pNext=button("v",left+colW-24,scrollY,24,18,()->{pOffset=Math.min(Math.max(0,properties.size()-rows),pOffset+rows);updateButtons();});
         vPrev=button("^",right,scrollY,24,18,()->{vOffset=Math.max(0,vOffset-rows);updateButtons();});
         vNext=button("v",right+colW-24,scrollY,24,18,()->{vOffset=Math.min(Math.max(0,values.size()-rows),vOffset+rows);updateButtons();});
-        int bw=Math.min(174,w-24);
-        use=button(targets.isEmpty()?"Use brush":"Apply to selection",x+(w-bw)/2,y+h-26,bw,20,this::apply);
+        int bw=(w-30)/2;
+        use=button(targets.isEmpty()?"Use brush":"Apply to selection",x+12,y+h-26,bw,20,this::apply);
+        button("Debug stick mode",x+w-12-bw,y+h-26,bw,20,()->{
+            ControllerClient.chooseDebugStick();minecraft.setScreen(null);
+            ControllerClient.notifyPlayer("Debug stick: left selects property, right cycles; Shift reverses");
+        });
         filter();
         int selected=properties.indexOf(property);if(selected>=0)pOffset=Math.clamp(selected,0,Math.max(0,properties.size()-rows));
         selected=values.indexOf(value);if(selected>=0)vOffset=Math.clamp(selected,0,Math.max(0,values.size()-rows));

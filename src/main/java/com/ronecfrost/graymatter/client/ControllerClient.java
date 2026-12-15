@@ -38,8 +38,46 @@ public final class ControllerClient {
     static int brushRotation=0;
     static String stateProperty="facing",stateValue="north";
     static int stateAction=8;
-    static String stateBrushLabel(){return stateAction==2?"Rotate +90°":stateAction==3?"Rotate -90°":stateProperty+" = "+stateValue;}
-    static void chooseStateBrush(String property,String value,int action){stateProperty=property;stateValue=value;stateAction=action;selectTool(BuildShape.ROTATE);}
+    static boolean debugStick=false;
+    private static final Map<net.minecraft.world.level.block.Block,String> debugProperties=new HashMap<>();
+    static String stateBrushLabel(){return debugStick?"Debug stick":stateAction==2?"Rotate +90°":stateAction==3?"Rotate -90°":stateProperty+" = "+stateValue;}
+    static void chooseStateBrush(String property,String value,int action){debugStick=false;stateProperty=property;stateValue=value;stateAction=action;selectTool(BuildShape.ROTATE);}
+    static void chooseDebugStick(){debugStick=true;selectTool(BuildShape.ROTATE);}
+    private static List<String> debugNames(net.minecraft.world.level.block.state.BlockState state){
+        return state.getProperties().stream().map(p->p.getName()).toList();
+    }
+    private static String debugProperty(net.minecraft.world.level.block.state.BlockState state){
+        List<String> names=debugNames(state);
+        if(names.isEmpty())return "";
+        String selected=debugProperties.get(state.getBlock());
+        if(!names.contains(selected))selected=names.getFirst();
+        return selected;
+    }
+    private static <T extends Comparable<T>> String debugValue(net.minecraft.world.level.block.state.BlockState state,net.minecraft.world.level.block.state.properties.Property<T> p){
+        return p.getName(state.getValue(p));
+    }
+    static String debugLabel(Minecraft mc){
+        BlockPos pos=target(mc);
+        if(pos==null||mc.level==null||!(mc.level.getBlockEntity(pos) instanceof MimicEntity e))return "Debug stick | Aim at a mimic";
+        var state=e.appearance();String name=debugProperty(state);
+        for(var p:state.getProperties())if(p.getName().equals(name))return name+" = "+debugValue(state,p);
+        return "Debug stick | No properties";
+    }
+    private static void debugClick(Minecraft mc,BlockPos pos,boolean select,boolean reverse){
+        if(pos==null||mc.level==null||!(mc.level.getBlockEntity(pos) instanceof MimicEntity e))return;
+        var state=e.appearance();List<String> names=debugNames(state);
+        if(names.isEmpty()){notifyPlayer("No editable properties");return;}
+        String name=debugProperty(state);
+        if(select){
+            // Like the vanilla debug stick, select the next property, and remember it per block type.
+            name=names.get(Math.floorMod(names.indexOf(name)+(reverse?-1:1),names.size()));
+            debugProperties.put(state.getBlock(),name);
+            for(var p:state.getProperties())if(p.getName().equals(name)){notifyPlayer("Selected "+name+" = "+debugValue(state,p));break;}
+        }else{
+            debugProperties.put(state.getBlock(),name);
+            regions(List.of(new RegionCommand.Region(pos,pos)),reverse?5:4,MimicCommand.NONE,0,name);
+        }
+    }
     static void applyStateBrush(List<RegionCommand.Region> targets){regions(targets,stateAction,MimicCommand.NONE,0,stateProperty+"="+stateValue);}
     private static final ArrayDeque<Boolean> undoOrder=new ArrayDeque<>();
     static void noteAreaEdit(){undoOrder.addLast(true);while(undoOrder.size()>32)undoOrder.removeFirst();}
@@ -86,6 +124,7 @@ public final class ControllerClient {
             PacketDistributor.sendToServer(new MimicCommand(pos,pos,brushMaterial,brushMaterial.equals(MimicCommand.NONE)?1:0,brushRotation));
         }else if(tool==BuildShape.ROTATE){
             Minecraft mc=Minecraft.getInstance();
+            if(debugStick){debugClick(mc,pos,false,reverse);return;}
             if(!(mc.level.getBlockEntity(pos) instanceof MimicEntity e))return;
             if(stateAction==8&&StateBrush.apply(e.appearance(),stateProperty+"="+stateValue).equals(e.appearance()))return;
             applyStateBrush(List.of(new RegionCommand.Region(pos,pos)));
@@ -147,7 +186,7 @@ public final class ControllerClient {
     }
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
         Minecraft mc=Minecraft.getInstance();
-        if(world!=mc.level){world=mc.level;anchor=null;sampling=false;tool=BuildShape.SINGLE;ToolWheel.resetPage();undoOrder.clear();captured=false;freeAim=false;movementSent=false;movementEnabled=false;lastInput=-1;lastInputTick=-100;}
+        if(world!=mc.level){world=mc.level;anchor=null;sampling=false;tool=BuildShape.SINGLE;ToolWheel.resetPage();undoOrder.clear();debugProperties.clear();captured=false;freeAim=false;movementSent=false;movementEnabled=false;lastInput=-1;lastInputTick=-100;}
         AreaStore.sync(mc);
         boolean holding=!held(mc).isEmpty();
         boolean carrying=Supplies.hasController(mc.player);
@@ -187,6 +226,11 @@ public final class ControllerClient {
     }
     @SubscribeEvent public static void mouse(InputEvent.MouseButton.Pre event){
         Minecraft mc=Minecraft.getInstance();
+        if(mc.screen==null&&!held(mc).isEmpty()&&tool==BuildShape.ROTATE&&debugStick&&event.getButton()==GLFW.GLFW_MOUSE_BUTTON_LEFT){
+            event.setCanceled(true);
+            if(event.getAction()==GLFW.GLFW_PRESS&&!mc.player.isSpectator())debugClick(mc,target(mc),true,Screen.hasShiftDown());
+            return;
+        }
         if(mc.screen==null&&!held(mc).isEmpty()&&tool==BuildShape.SELECT&&event.getButton()==GLFW.GLFW_MOUSE_BUTTON_LEFT&&Screen.hasControlDown()){
             event.setCanceled(true);if(event.getAction()==GLFW.GLFW_PRESS)clickSelect(mc,true,false);return;
         }
