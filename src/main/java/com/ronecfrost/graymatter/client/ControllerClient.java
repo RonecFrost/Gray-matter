@@ -28,7 +28,9 @@ public final class ControllerClient {
     public static final KeyMapping MOVEMENT=new KeyMapping("key.graymatter.movement",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_V,"key.categories.graymatter");
     static void toggleMovement(){movementEnabled=!movementEnabled;Minecraft mc=Minecraft.getInstance();if(mc.player!=null)movement(movementEnabled&&Supplies.hasController(mc.player)&&Supplies.total(mc.player)>0&&!mc.player.isSpectator());}
     private static void movement(boolean enabled){if(movementSent!=enabled){movementSent=enabled;lastInput=-1;PacketDistributor.sendToServer(new ControlCommand(enabled?1:0));}}
-    static BlockPos anchor,selectionA,selectionB;
+    static BlockPos anchor;
+    static BlockPos mimicA,mimicB;
+    static boolean sampling=false;
     private static Object world;
     private static boolean freeAim=false, captured=false;
     private static double depth=6;
@@ -40,32 +42,66 @@ public final class ControllerClient {
     }
     static BlockPos target(Minecraft mc){
         if(mc.player==null)return null;
-        boolean existing=tool==BuildShape.SELECT||tool.removing();
+        boolean existing=tool==BuildShape.AREA||tool==BuildShape.SELECT||tool.removing();
         HitResult hit=mc.player.pick(24,1f,false);
         if(!freeAim&&hit instanceof BlockHitResult b&&hit.getType()==HitResult.Type.BLOCK)
             return existing?b.getBlockPos():b.getBlockPos().relative(b.getDirection());
-        if(existing&&anchor==null)return null;
+        if(existing&&anchor==null&&tool!=BuildShape.AREA)return null;
         Vec3 p=mc.player.getEyePosition().add(mc.player.getLookAngle().scale(depth));
         return BlockPos.containing(p);
     }
-    static boolean hasSelection(){return selectionA!=null&&selectionB!=null;}
+    static boolean hasSelection(){return AreaStore.selected!=null||AreaStore.selectedBlock!=null;}
+    static BlockPos first(){return AreaStore.selected==null?AreaStore.selectedBlock:AreaStore.selected.a();}
+    static BlockPos second(){return AreaStore.selected==null?AreaStore.selectedBlock:AreaStore.selected.b();}
     static void selectTool(BuildShape next){
         anchor=null;freeAim=false;
+        sampling=false;
         if(next==BuildShape.DELETE){delete();return;}
         if(next!=BuildShape.MOVEMENT)tool=next;
     }
-    private static void notifyPlayer(String s){
+    static void notifyPlayer(String s){
         Minecraft mc=Minecraft.getInstance();
         if(mc.player!=null)mc.player.displayClientMessage(Component.literal(s),true);
     }
     static void delete(){
-        if(!hasSelection()){notifyPlayer("Select an area first");return;}
+        if(tool!=BuildShape.SELECT){notifyPlayer("Use Select to remove an area marker");return;}
+        AreaStore.Area area=AreaStore.selected;
+        if(area==null){notifyPlayer("Select an area marker first");return;}
         Minecraft mc=Minecraft.getInstance();
-        if(held(mc).isEmpty())return;
         mc.setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(ok->{
             mc.setScreen(null);
-            if(ok&&hasSelection()&&!held(mc).isEmpty())send(BuildShape.DELETE,selectionA,selectionB);
-        },Component.literal("Reclaim selected nanomaterial?"),Component.literal("Natural blocks and other materials will be left untouched.")));
+            if(ok){AreaStore.remove(area);notifyPlayer("Area marker removed");}
+        },Component.literal("Delete "+area.name()+"?"),Component.literal("No blocks or items will be changed.")));
+    }
+    static void areaAction(BuildShape action){
+        if(!hasSelection()){notifyPlayer("Select an area or block first");return;}
+        Minecraft mc=Minecraft.getInstance();
+        if(held(mc).isEmpty()){notifyPlayer("Hold the tablet to perform this operation");return;}
+        BlockPos a=first(),b=second();
+        mc.setScreen(new net.minecraft.client.gui.screens.ConfirmScreen(ok->{
+            mc.setScreen(null);
+            if(ok&&!held(mc).isEmpty())send(action,a,b);
+        },Component.literal(action==BuildShape.MINE?"Mine selected natural blocks?":"Reclaim selected nanomaterial?"),
+            Component.literal(action==BuildShape.MINE?"Normal blocks will be mined with vanilla drops. Nanomaterial and containers are skipped.":"Only nanomaterial will be reclaimed. The area marker remains.")));
+    }
+    static void mimic(boolean reset){
+        if(!hasSelection()){notifyPlayer("Select an area or block first");return;}
+        Minecraft mc=Minecraft.getInstance();
+        if(held(mc).isEmpty()){notifyPlayer("Hold the tablet to perform this operation");return;}
+        mimicA=first();mimicB=second();mc.setScreen(null);
+        if(reset){PacketDistributor.sendToServer(new MimicCommand(mimicA,mimicB,mimicA,true));sampling=false;}
+        else{sampling=true;notifyPlayer("Right-click a solid block to copy its appearance");}
+    }
+    private static void clickSelect(Minecraft mc){
+        Vec3 eye=mc.player.getEyePosition(),end=eye.add(mc.player.getLookAngle().scale(24));
+        HitResult hit=mc.player.pick(24,1f,false);
+        double limit=hit.getType()==HitResult.Type.BLOCK?eye.distanceTo(hit.getLocation()):24;
+        // Sneak-select bypasses areas so individual blocks within an area can be selected.
+        AreaStore.Area area=mc.player.isShiftKeyDown()?null:AreaStore.pick(eye,end,limit);
+        if(area!=null)AreaStore.select(area);
+        else if(hit instanceof BlockHitResult b&&hit.getType()==HitResult.Type.BLOCK)AreaStore.selectBlock(b.getBlockPos().immutable());
+        else{AreaStore.clear();notifyPlayer("No area or block selected");return;}
+        mc.setScreen(new ToolWheel(ToolWheel.Page.ACTIONS));
     }
     private static void send(BuildShape shape,BlockPos a,BlockPos b){
         if(!BuildShape.validBounds(a,b)||shape.blocks(a,b).size()>BuildShape.MAX_BLOCKS){
@@ -75,7 +111,8 @@ public final class ControllerClient {
     }
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
         Minecraft mc=Minecraft.getInstance();
-        if(world!=mc.level){world=mc.level;anchor=selectionA=selectionB=null;tool=BuildShape.SINGLE;captured=false;freeAim=false;movementSent=false;movementEnabled=false;lastInput=-1;lastInputTick=-100;}
+        if(world!=mc.level){world=mc.level;anchor=null;sampling=false;tool=BuildShape.SINGLE;captured=false;freeAim=false;movementSent=false;movementEnabled=false;lastInput=-1;lastInputTick=-100;}
+        AreaStore.sync(mc);
         boolean holding=!held(mc).isEmpty();
         boolean carrying=Supplies.hasController(mc.player);
         if(mc.player!=null&&mc.getConnection()!=null){
@@ -97,6 +134,7 @@ public final class ControllerClient {
             }
         }
         if(!holding||mc.screen!=null){anchor=null;freeAim=false;}
+        if(!holding)sampling=false;
         LegRenderer.tick();
         while(MOVEMENT.consumeClick())if(carrying&&mc.screen==null)toggleMovement();
         while(MENU.consumeClick())if(carrying&&mc.screen==null)mc.setScreen(new ToolWheel());
@@ -118,10 +156,10 @@ public final class ControllerClient {
             if(mc.screen==null&&!held(mc).isEmpty()&&anchor!=null){
                 BlockPos end=target(mc);
                 if(end!=null){
-                    if(tool==BuildShape.SELECT){
+                    if(tool==BuildShape.AREA){
                         if(BuildShape.validBounds(anchor,end)&&BuildShape.SOLID.blocks(anchor,end).size()<=BuildShape.MAX_BLOCKS){
-                            selectionA=anchor;selectionB=end;notifyPlayer("Area selected");
-                        }else notifyPlayer("Selection too large");
+                            AreaStore.Area a=AreaStore.add(anchor,end);notifyPlayer(a==null?"Area limit reached (128)":a.name()+" saved");
+                        }else notifyPlayer("Area too large");
                     }else send(tool,anchor,end);
                 }
             }
@@ -130,6 +168,14 @@ public final class ControllerClient {
         if(mc.screen!=null||held(mc).isEmpty()||mc.player.isSpectator() )return;
         if(event.getAction()!=GLFW.GLFW_PRESS)return;
         event.setCanceled(true);captured=true;
+        if(sampling){
+            HitResult hit=mc.player.pick(24,1f,false);
+            if(hit instanceof BlockHitResult b&&hit.getType()==HitResult.Type.BLOCK){
+                PacketDistributor.sendToServer(new MimicCommand(mimicA,mimicB,b.getBlockPos(),false));sampling=false;
+            }else notifyPlayer("Aim at a solid sample block");
+            return;
+        }
+        if(tool==BuildShape.SELECT){clickSelect(mc);return;}
         BlockPos pos=target(mc);if(pos==null)return;
         if(!tool.drag()){send(tool,pos,pos);return;}
         anchor=pos;

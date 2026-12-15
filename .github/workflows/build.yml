@@ -59,4 +59,4 @@ jobs:
           fi
           jar="build/libs/gray-matter-neoforge-1.21.1-$VERSION.jar"
           test -f "$jar"
-          gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | NeoForge 1.21.1" --notes "Minecraft 1.21.1 / NeoForge / Java 21. v0.3.5 adds exposed block-corner footholds, directional two-block step targeting and wall/ceiling-supported movement. Existing three-segment legs and silver-sand texture are retained." --latest
+          gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | NeoForge 1.21.1" --notes "Minecraft 1.21.1 / NeoForge / Java 21. v0.4.0 introduces the Nanite Tablet app launcher, separate Areas and Select tools, persistent local area markers, contextual reclaim/mining, and prototype opaque-block visual mimicry." --latest

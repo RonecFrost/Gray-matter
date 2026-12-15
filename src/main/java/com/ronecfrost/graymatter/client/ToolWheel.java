@@ -1,80 +1,88 @@
 package com.ronecfrost.graymatter.client;
 
-import com.ronecfrost.graymatter.BuildShape;
-import java.util.Arrays;
+import java.util.*;
+import com.ronecfrost.graymatter.*;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
 
-/** Radial tool selection and independent movement toggle. Never render the vanilla blur after the wheel. */
+/** A tablet launcher. Each page owns its widgets; no late blur/background pass. */
 public final class ToolWheel extends Screen {
-    private static final BuildShape[] TOOLS=Arrays.stream(BuildShape.values()).filter(t->t!=BuildShape.MOVEMENT).toArray(BuildShape[]::new);
-    private Button movement;
-    private AbstractSliderButton speedSlider;
-    public ToolWheel(){super(Component.literal("Nanite Controller"));}
+    enum Page{HOME,BUILD,ACTIONS,AREAS}
+    private final Page page;
+    private static final BuildShape[] TOOLS={BuildShape.SINGLE,BuildShape.LINE,BuildShape.PLANE,BuildShape.SOLID,BuildShape.HOLLOW,BuildShape.SPHERE,BuildShape.CYLINDER,BuildShape.AREA,BuildShape.SELECT,BuildShape.RECLAIM};
+    private final List<net.minecraft.client.gui.components.AbstractWidget> widgets=new ArrayList<>();
+    private int x,y,w,h,listPage;
+    public ToolWheel(){this(Page.HOME);}
+    ToolWheel(Page page){super(Component.literal("Nanite Tablet"));this.page=page;}
     @Override public boolean isPauseScreen(){return false;}
-    private boolean compact(){return width<365;}
-    private int cx(){return compact()?width/2:(width-132)/2;}
-    private int cy(){return compact()?height/2-12:height/2-4;}
-    private int radius(){return Math.max(30,Math.min(110,Math.min(compact()?width/2-8:(width-150)/2-8,height/2-(compact()?51:38))));}
-    private Component movementLabel(){return Component.literal("Movement: "+(ControllerClient.movementEnabled?"ON":"OFF"));}
+    private void go(Page p){minecraft.setScreen(new ToolWheel(p));}
+    private Button button(String text,int bx,int by,int bw,int bh,Runnable action){
+        Button b=addRenderableWidget(Button.builder(Component.literal(text),v->action.run()).bounds(bx,by,bw,bh).build());widgets.add(b);return b;
+    }
     @Override protected void init(){
-        int w=Math.min(220,width-12);
-        speedSlider=addRenderableWidget(new AbstractSliderButton((width-w)/2,height-23,w,20,Component.empty(),ControllerClient.speed/100.0){
-            {updateMessage();}
-            @Override protected void updateMessage(){setMessage(Component.literal("Assembly speed: "+Math.round(value*100)+"%"));}
-            @Override protected void applyValue(){ControllerClient.speed=(int)Math.round(value*100);}
-        });
-        int bx=compact()?(width-116)/2:Math.min(width-122,cx()+radius()+10);
-        int by=compact()?height-48:cy()-10;
-        movement=addRenderableWidget(Button.builder(movementLabel(),b->{
-            ControllerClient.toggleMovement();b.setMessage(movementLabel());
-        }).bounds(bx,by,116,20).build());
-    }
-    private int sector(double x,double y){
-        double a=Math.atan2(y-cy(),x-cx())+Math.PI/2+Math.PI/TOOLS.length;
-        return (int)Math.floor(((a%(2*Math.PI)+2*Math.PI)%(2*Math.PI))*TOOLS.length/(2*Math.PI));
-    }
-    private int hover(double x,double y){
-        double d=Math.hypot(x-cx(),y-cy());
-        return d>=radius()*.32&&d<=radius()?sector(x,y):-1;
-    }
-    @Override public void render(GuiGraphics g,int mouseX,int mouseY,float partial){
-        int cx=cx(),cy=cy(),r=radius(),h=hover(mouseX,mouseY);
-        g.fill(0,0,width,height,0x700a1015);
-        for(int y=-r;y<=r;y++){
-            int last=0,start=-r;
-            for(int x=-r;x<=r+1;x++){
-                double d=Math.hypot(x,y);int color=0;
-                if(x<=r&&d<=r&&d>=r*.32){
-                    int s=sector(cx+x,cy+y);
-                    double theta=Math.atan2(y,x)+Math.PI/2+Math.PI/TOOLS.length;
-                    double fraction=((theta/(2*Math.PI)*TOOLS.length)%1+1)%1;
-                    color=d>r-2||d<r*.32+2||fraction<.025||fraction>.975?0xff78c7cf:
-                        s==h?0xff3f8995:TOOLS[s]==ControllerClient.tool?0xff365960:0xff23323c;
-                }
-                if(color!=last){if(last!=0)g.fill(cx+start,cy+y,cx+x,cy+y+1,last);start=x;last=color;}
+        widgets.clear();w=Math.min(356,width-12);h=Math.min(244,height-12);x=(width-w)/2;y=(height-h)/2;
+        int left=x+13,right=x+w-13,top=y+36,mid=x+w/2;
+        if(page!=Page.HOME)button("< Home",left,y+8,58,18,()->go(Page.HOME));
+        button("X",right-20,y+8,20,18,()->minecraft.setScreen(null));
+        if(page==Page.HOME){
+            int appW=(w-42)/2,appH=Math.min(68,(h-78)/2);
+            button("BUILD",left,top+10,appW,appH,()->go(Page.BUILD));
+            button("AREAS ("+AreaStore.areas.size()+")",right-appW,top+10,appW,appH,()->go(Page.AREAS));
+            Button movement=button("Movement: "+(ControllerClient.movementEnabled?"ON":"OFF"),left,top+appH+20,appW,26,()->{ControllerClient.toggleMovement();go(Page.HOME);});
+            Button selection=button("Selection actions",right-appW,top+appH+20,appW,26,()->go(Page.ACTIONS));
+            selection.active=ControllerClient.hasSelection();
+        }else if(page==Page.BUILD){
+            int cols=w>=300?3:2,bw=(w-26-(cols-1)*4)/cols,rows=(TOOLS.length+cols-1)/cols;
+            int bh=Math.min(24,Math.max(12,(h-79)/rows));
+            for(int i=0;i<TOOLS.length;i++){
+                BuildShape t=TOOLS[i];
+                button((t==ControllerClient.tool?"> ":"")+t.label,left+(i%cols)*(bw+4),top+(i/cols)*(bh+2),bw,bh,()->{ControllerClient.selectTool(t);minecraft.setScreen(null);});
             }
+            int sw=Math.min(230,w-26);
+            var slider=addRenderableWidget(new AbstractSliderButton(mid-sw/2,y+h-29,sw,20,Component.empty(),ControllerClient.speed/100.0){
+                {updateMessage();}
+                @Override protected void updateMessage(){setMessage(Component.literal("Assembly speed: "+Math.round(value*100)+"%"));}
+                @Override protected void applyValue(){ControllerClient.speed=(int)Math.round(value*100);}
+            });widgets.add(slider);
+        }else if(page==Page.ACTIONS){
+            int bw=(w-30)/2,by=top+24;
+            boolean selected=ControllerClient.hasSelection();
+            button("Reclaim",left,by,bw,22,()->ControllerClient.areaAction(BuildShape.DELETE)).active=selected;
+            button("Mine",right-bw,by,bw,22,()->ControllerClient.areaAction(BuildShape.MINE)).active=selected;
+            button("Mimic appearance",left,by+27,bw,22,()->ControllerClient.mimic(false)).active=selected;
+            button("Reset appearance",right-bw,by+27,bw,22,()->ControllerClient.mimic(true)).active=selected;
+            button("Deselect",left,by+54,bw,22,()->{AreaStore.clear();minecraft.setScreen(null);}).active=selected;
+            button("Delete area marker",right-bw,by+54,bw,22,()->{ControllerClient.selectTool(BuildShape.SELECT);ControllerClient.delete();}).active=AreaStore.selected!=null;
+        }else{
+            int rows=Math.max(1,(h-80)/22),maxPage=Math.max(0,(AreaStore.areas.size()-1)/rows);
+            listPage=Math.min(listPage,maxPage);
+            for(int i=0;i<rows;i++){int idx=listPage*rows+i;if(idx>=AreaStore.areas.size())break;
+                AreaStore.Area a=AreaStore.areas.get(idx);
+                button((a==AreaStore.selected?"> ":"")+a.name()+" | "+a.volume()+" blocks",left,top+i*22,w-26,20,()->{AreaStore.select(a);ControllerClient.selectTool(BuildShape.SELECT);go(Page.ACTIONS);});
+            }
+            button("<",left,y+h-27,34,18,()->{if(listPage>0){listPage--;rebuildWidgets();}}).active=listPage>0;
+            button("Draw area",mid-45,y+h-27,90,18,()->{ControllerClient.selectTool(BuildShape.AREA);minecraft.setScreen(null);});
+            button(">",right-34,y+h-27,34,18,()->{if(listPage<maxPage){listPage++;rebuildWidgets();}}).active=listPage<maxPage;
         }
-        for(int i=0;i<TOOLS.length;i++){
-            double a=i*2*Math.PI/TOOLS.length-Math.PI/2;
-            int x=cx+(int)(Math.cos(a)*r*.71),y=cy+(int)(Math.sin(a)*r*.71);
-            String label=TOOLS[i]==BuildShape.DELETE?"Delete":TOOLS[i].label;
-            g.drawCenteredString(font,label,x,y-4,i==h?0xffffff:0xb9e3e6);
-        }
-        g.drawCenteredString(font,"NANITES",cx,cy-4,0x9be5e9);
-        g.drawCenteredString(font,h<0?"Choose a tool":TOOLS[h].label,cx,Math.max(3,cy-r-14),0xffffff);
-        if(!compact())g.drawCenteredString(font,ControllerClient.MOVEMENT.getTranslatedKeyMessage().getString()+" to toggle",movement.getX()+58,movement.getY()+25,0xc4d4db);
-        // Screen.render includes renderBackground in 1.21.1. Render only widgets, after our own dim layer.
-        speedSlider.render(g,mouseX,mouseY,partial);
-        movement.render(g,mouseX,mouseY,partial);
     }
-    @Override public boolean mouseClicked(double x,double y,int button){
-        if(super.mouseClicked(x,y,button))return true;
-        int i=hover(x,y);
-        if(button==0&&i>=0){minecraft.setScreen(null);ControllerClient.selectTool(TOOLS[i]);return true;}
-        return false;
+    @Override public void render(GuiGraphics g,int mx,int my,float partial){
+        g.fill(0,0,width,height,0x70080c10);
+        g.fill(x-3,y-3,x+w+3,y+h+3,0xff0c1115);
+        g.fill(x,y,x+w,y+h,0xff52616a);
+        g.fill(x+4,y+4,x+w-4,y+h-4,0xff17242c);
+        g.fill(x+8,y+30,x+w-8,y+31,0xff537e8d);
+        g.drawCenteredString(font,switch(page){case HOME->"GRAY MATTER // TABLET";case BUILD->"BUILD APP";case ACTIONS->"SELECTION";case AREAS->"SAVED AREAS";},x+w/2,y+13,0x9ce2e9);
+        if(page==Page.HOME){
+            g.drawCenteredString(font,"Nanites: "+(minecraft.player==null?"--":Supplies.display(minecraft.player)),x+w/2,y+34,0xc5d4da);
+            g.drawCenteredString(font,"Choose an app",x+w/2,y+h-20,0x90a7b0);
+        }else if(page==Page.ACTIONS){
+            String label=AreaStore.selected!=null?AreaStore.selected.name()+" | "+AreaStore.selected.volume()+" blocks":
+                AreaStore.selectedBlock!=null?"Block "+AreaStore.selectedBlock.toShortString():"No selection";
+            g.drawCenteredString(font,label,x+w/2,y+42,0xc4d9df);
+        }
+        for(var widget:widgets)widget.render(g,mx,my,partial);
     }
 }

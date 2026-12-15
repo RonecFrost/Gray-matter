@@ -1,0 +1,24 @@
+package com.ronecfrost.graymatter;
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+
+public record MimicCommand(BlockPos a,BlockPos b,BlockPos sample,boolean reset) implements CustomPacketPayload {
+    public static final Type<MimicCommand> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(GrayMatter.ID,"mimic"));
+    public static final StreamCodec<RegistryFriendlyByteBuf,MimicCommand> CODEC=new StreamCodec<>(){
+        public MimicCommand decode(RegistryFriendlyByteBuf b){return new MimicCommand(b.readBlockPos(),b.readBlockPos(),b.readBlockPos(),b.readBoolean());}
+        public void encode(RegistryFriendlyByteBuf b,MimicCommand p){b.writeBlockPos(p.a);b.writeBlockPos(p.b);b.writeBlockPos(p.sample);b.writeBoolean(p.reset);}
+    };
+    public Type<MimicCommand> type(){return TYPE;}
+    public static void handle(MimicCommand m,IPayloadContext ctx){ctx.enqueueWork(()->{
+        if(!(ctx.player() instanceof ServerPlayer p))return;
+        InteractionHand hand=p.getMainHandItem().getItem() instanceof ControllerItem?InteractionHand.MAIN_HAND:
+            p.getOffhandItem().getItem() instanceof ControllerItem?InteractionHand.OFF_HAND:null;
+        if(hand!=null)AssemblyJobs.mimic(p,m.a,m.b,m.sample,m.reset,hand);
+    });}
+}

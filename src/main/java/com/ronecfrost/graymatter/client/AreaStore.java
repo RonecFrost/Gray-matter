@@ -1,0 +1,82 @@
+package com.ronecfrost.graymatter.client;
+
+import java.nio.file.*;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.util.*;
+import com.google.gson.*;
+import com.ronecfrost.graymatter.BuildShape;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.storage.LevelResource;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
+/** Private tablet markers, stored per player/world/dimension. Server operations still validate all positions. */
+final class AreaStore {
+    record Area(int id,String name,BlockPos a,BlockPos b){
+        AABB box(){return new AABB(Math.min(a.getX(),b.getX()),Math.min(a.getY(),b.getY()),Math.min(a.getZ(),b.getZ()),
+            Math.max(a.getX(),b.getX())+1,Math.max(a.getY(),b.getY())+1,Math.max(a.getZ(),b.getZ())+1);}
+        int volume(){return BuildShape.SOLID.blocks(a,b).size();}
+    }
+    static final List<Area> areas=new ArrayList<>();
+    static Area selected;
+    static BlockPos selectedBlock;
+    private static Path path;
+    private static String key="";
+    private static int next=1;
+    private static final Gson GSON=new GsonBuilder().setPrettyPrinting().create();
+    static void sync(Minecraft mc){
+        String k="";
+        if(mc.level!=null&&mc.player!=null){
+            String source=mc.getSingleplayerServer()!=null?mc.getSingleplayerServer().getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize().toString():
+                mc.getCurrentServer()!=null?mc.getCurrentServer().ip:"local";
+            k=source+"|"+mc.player.getUUID()+"|"+mc.level.dimension().location();
+        }
+        if(k.equals(key))return;
+        key=k;areas.clear();selected=null;selectedBlock=null;path=null;next=1;
+        if(k.isEmpty())return;
+        try{
+            String name=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(k.getBytes(StandardCharsets.UTF_8)));
+            path=mc.gameDirectory.toPath().resolve("graymatter").resolve("areas").resolve(name+".json");
+            if(!Files.isRegularFile(path))return;
+            JsonArray array=JsonParser.parseString(Files.readString(path)).getAsJsonArray();
+            for(JsonElement e:array){
+                JsonObject o=e.getAsJsonObject();int id=o.get("id").getAsInt();
+                BlockPos a=BlockPos.of(o.get("a").getAsLong()),b=BlockPos.of(o.get("b").getAsLong());
+                if(id<=0||!BuildShape.validBounds(a,b)||BuildShape.SOLID.blocks(a,b).size()>BuildShape.MAX_BLOCKS)continue;
+                areas.add(new Area(id,o.get("name").getAsString(),a,b));next=Math.max(next,id+1);
+                if(areas.size()>=128)break;
+            }
+        }catch(Exception e){com.mojang.logging.LogUtils.getLogger().warn("Could not load Gray Matter areas",e);}
+    }
+    static Area add(BlockPos a,BlockPos b){
+        if(areas.size()>=128)return null;
+        int id=next++;Area area=new Area(id,"Area "+id,a.immutable(),b.immutable());
+        areas.add(area);select(area);save();return area;
+    }
+    static void select(Area a){selected=a;selectedBlock=null;}
+    static void selectBlock(BlockPos p){selected=null;selectedBlock=p;}
+    static void clear(){selected=null;selectedBlock=null;}
+    static void remove(Area a){areas.remove(a);if(selected==a)clear();save();}
+    static Area pick(Vec3 eye,Vec3 end,double limit){
+        Area best=null;double dist=Double.POSITIVE_INFINITY;
+        for(Area a:areas){
+            AABB box=a.box();var hit=box.clip(eye,end);
+            double d=box.contains(eye)?0:hit.map(eye::distanceTo).orElse(Double.POSITIVE_INFINITY);
+            if(d>limit+.08)continue;
+            if(d<dist-1e-5||(Math.abs(d-dist)<1e-5&&best!=null&&a.volume()<best.volume())){best=a;dist=d;}
+        }
+        return best;
+    }
+    private static void save(){
+        if(path==null)return;
+        try{
+            Files.createDirectories(path.getParent());JsonArray array=new JsonArray();
+            for(Area a:areas){JsonObject o=new JsonObject();o.addProperty("id",a.id);o.addProperty("name",a.name);o.addProperty("a",a.a.asLong());o.addProperty("b",a.b.asLong());array.add(o);}
+            Path tmp=path.resolveSibling(path.getFileName()+".tmp");Files.writeString(tmp,GSON.toJson(array));
+            try{Files.move(tmp,path,StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);}
+            catch(AtomicMoveNotSupportedException ex){Files.move(tmp,path,StandardCopyOption.REPLACE_EXISTING);}
+        }catch(Exception e){com.mojang.logging.LogUtils.getLogger().warn("Could not save Gray Matter areas",e);}
+    }
+}

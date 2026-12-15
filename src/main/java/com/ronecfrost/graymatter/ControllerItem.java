@@ -21,6 +21,6 @@ public final class ControllerItem extends Item {
     }
     @Override public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
         lines.add(Component.translatable("graymatter.controller.help"));
-        lines.add(Component.literal("Right-click / drag to construct or select"));
+        lines.add(Component.literal("Right-click to use app tool; Areas draws, Select inspects"));
     }
 }

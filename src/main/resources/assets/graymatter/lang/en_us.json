@@ -1,13 +1,13 @@
 {
   "item.graymatter.nanite_storage": "Nanite Storage",
   "item.graymatter.creative_nanite_storage": "Creative Nanite Storage",
-  "item.graymatter.nanite_controller": "Nanite Controller",
+  "item.graymatter.nanite_controller": "Nanite Tablet",
   "block.graymatter.nanomaterial": "Nanomaterial",
   "itemGroup.graymatter.tools": "Gray Matter",
   "key.categories.graymatter": "Gray Matter",
-  "key.graymatter.menu": "Controller radial menu",
-  "key.graymatter.delete": "Reclaim selected area",
-  "key.graymatter.clear": "Clear selection",
-  "graymatter.controller.help": "Open the Controller radial menu (R by default)",
+  "key.graymatter.menu": "Open Nanite Tablet",
+  "key.graymatter.delete": "Delete selected area marker",
+  "key.graymatter.clear": "Deselect",
+  "graymatter.controller.help": "Open the tablet apps (R by default)",
   "key.graymatter.movement": "Toggle nanotube movement"
 }

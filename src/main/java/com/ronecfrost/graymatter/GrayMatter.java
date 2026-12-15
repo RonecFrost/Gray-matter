@@ -18,9 +18,14 @@ public final class GrayMatter {
     public static final DeferredRegister.Items ITEMS = DeferredRegister.createItems(ID);
     public static final DeferredRegister<net.minecraft.core.particles.ParticleType<?>> PARTICLES =
         DeferredRegister.create(Registries.PARTICLE_TYPE, ID);
+    public static final DeferredRegister<net.minecraft.world.level.block.entity.BlockEntityType<?>> BLOCK_ENTITIES=DeferredRegister.create(Registries.BLOCK_ENTITY_TYPE,ID);
     public static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, ID);
     public static final net.neoforged.neoforge.registries.DeferredBlock<NaniteBlock> MATERIAL =
         BLOCKS.register("nanomaterial", () -> new NaniteBlock(BlockBehaviour.Properties.of().strength(2.0f, 6.0f).noLootTable()));
+    public static final net.neoforged.neoforge.registries.DeferredBlock<MimicBlock> MIMIC =
+        BLOCKS.register("mimic_nanomaterial",()->new MimicBlock(BlockBehaviour.Properties.of().strength(2f,6f).noLootTable()));
+    public static final net.neoforged.neoforge.registries.DeferredHolder<net.minecraft.world.level.block.entity.BlockEntityType<?>,net.minecraft.world.level.block.entity.BlockEntityType<MimicEntity>> MIMIC_ENTITY =
+        BLOCK_ENTITIES.register("mimic_nanomaterial",()->net.minecraft.world.level.block.entity.BlockEntityType.Builder.of(MimicEntity::new,MIMIC.get()).build(null));
     public static final net.neoforged.neoforge.registries.DeferredItem<ReservoirItem> STORAGE =
         ITEMS.register("nanite_storage", () -> new ReservoirItem(false));
     public static final net.neoforged.neoforge.registries.DeferredItem<ReservoirItem> CREATIVE_STORAGE =
@@ -35,7 +40,7 @@ public final class GrayMatter {
         PARTICLES.register("fast_nanite", () -> new SimpleParticleType(false));
     public GrayMatter(IEventBus bus) {
         bus.addListener(AreaCommand::register);
-        BLOCKS.register(bus); ITEMS.register(bus); PARTICLES.register(bus); TABS.register(bus);
+        BLOCKS.register(bus); BLOCK_ENTITIES.register(bus); ITEMS.register(bus); PARTICLES.register(bus); TABS.register(bus);
         TABS.register("tools", () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.graymatter.tools"))
             .icon(() -> new ItemStack(CONTROLLER.get()))

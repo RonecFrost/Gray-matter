@@ -53,8 +53,8 @@ public final class ClientEvents {
                 g.drawString(mc.font,valid?"Volume: "+n+" voxels":"Selection exceeds limits",x+8,y+54,valid?0xffffff:0xff7777,false);
                 g.drawString(mc.font,"Scroll: adjust depth | Release: apply",x+8,y+66,0xbfcbd0,false);
             }else{
-                g.drawString(mc.font,ControllerClient.hasSelection()?"Selection ready | Delete: reclaim":"Right-click / drag to use tool",x+8,y+54,0xbfcbd0,false);
-                g.drawString(mc.font,"Ctrl+Z: undo | Backspace: clear",x+8,y+66,0xbfcbd0,false);
+                g.drawString(mc.font,ControllerClient.sampling?"Right-click a block to copy appearance":shape==BuildShape.SELECT?"Click area or block for actions":shape==BuildShape.AREA?"Drag to save an area":"Right-click / drag to use tool",x+8,y+54,0xbfcbd0,false);
+                g.drawString(mc.font,"Ctrl+Z: undo | Backspace: deselect",x+8,y+66,0xbfcbd0,false);
             }
         }
     }
@@ -72,23 +72,29 @@ public final class ClientEvents {
         if(mc.level==null||ControllerClient.held(mc).isEmpty()||mc.options.hideGui)return;
         var buffer=mc.renderBuffers().bufferSource();
         var pose=event.getPoseStack();Vec3 cam=event.getCamera().getPosition();
-        if(ControllerClient.hasSelection()){
-            AABB box=bounds(ControllerClient.selectionA,ControllerClient.selectionB).inflate(.006).move(-cam.x,-cam.y,-cam.z);
-            LevelRenderer.renderLineBox(pose,buffer.getBuffer(RenderType.lines()),box,.85f,.55f,1f,.95f);
+        for(AreaStore.Area area:AreaStore.areas){
+            if(area.box().getCenter().distanceToSqr(cam)>128*128)continue;
+            boolean selected=area==AreaStore.selected;
+            AABB box=area.box().inflate(.006).move(-cam.x,-cam.y,-cam.z);
+            LevelRenderer.renderLineBox(pose,buffer.getBuffer(RenderType.lines()),box,selected?1f:.65f,selected?.8f:.45f,selected?.25f:1f,selected?1f:.65f);
+        }
+        if(AreaStore.selectedBlock!=null){
+            AABB box=new AABB(AreaStore.selectedBlock).inflate(.008).move(-cam.x,-cam.y,-cam.z);
+            LevelRenderer.renderLineBox(pose,buffer.getBuffer(RenderType.lines()),box,1f,.8f,.25f,1f);
         }
         BlockPos b=ControllerClient.target(mc);
-        if(b!=null){
+        if(b!=null&&ControllerClient.tool!=BuildShape.SELECT&&!ControllerClient.sampling){
             BlockPos a=ControllerClient.anchor==null?b:ControllerClient.anchor;
             BuildShape shape=ControllerClient.tool;
             List<BlockPos> positions=shape.blocks(a,b);
             boolean valid=BuildShape.validBounds(a,b)&&positions.size()<=BuildShape.MAX_BLOCKS&&
-                (shape==BuildShape.SELECT||shape.removing()||Supplies.total(mc.player)>0);
+                (shape==BuildShape.AREA||shape.removing()||Supplies.total(mc.player)>0);
             float red=valid?(shape.removing()?1f:.25f):1f,green=valid?(shape.removing()?.55f:.9f):.2f,blue=valid&&!shape.removing()?1f:.2f;
             if(positions.size()>512||!valid){
                 AABB box=bounds(a,b).inflate(.004).move(-cam.x,-cam.y,-cam.z);
                 LevelRenderer.renderLineBox(pose,buffer.getBuffer(RenderType.lines()),box,red,green,blue,.95f);
             }else for(BlockPos pos:positions){
-                boolean ok=shape==BuildShape.SELECT||(shape.removing()?mc.level.getBlockState(pos).is(GrayMatter.MATERIAL.get()):mc.level.getBlockState(pos).isAir());
+                boolean ok=shape==BuildShape.SELECT||(shape.removing()?NaniteBlock.isMaterial(mc.level.getBlockState(pos)):mc.level.getBlockState(pos).isAir());
                 float rr=ok?red:1f,gg=ok?green:.18f,bb=ok?blue:.18f;
                 AABB box=new AABB(pos).inflate(.002).move(-cam.x,-cam.y,-cam.z);
                 if(positions.size()<=64)DebugRenderer.renderFilledBox(pose,buffer,box.minX,box.minY,box.minZ,box.maxX,box.maxY,box.maxZ,rr,gg,bb,.12f);
@@ -99,6 +105,7 @@ public final class ClientEvents {
     }
     @EventBusSubscriber(modid=GrayMatter.ID,value=Dist.CLIENT,bus=EventBusSubscriber.Bus.MOD)
     public static final class ModEvents {
+        @SubscribeEvent public static void renderers(EntityRenderersEvent.RegisterRenderers event){event.registerBlockEntityRenderer(GrayMatter.MIMIC_ENTITY.get(),MimicRenderer::new);}
         @SubscribeEvent public static void particles(RegisterParticleProvidersEvent event){event.registerSpriteSet(GrayMatter.SWARM.get(),NaniteParticle.Provider::new);event.registerSpriteSet(GrayMatter.FAST_SWARM.get(),NaniteParticle.Provider::new);event.registerSpriteSet(GrayMatter.TENDRIL.get(),NaniteParticle.Provider::new);}
     }
 }

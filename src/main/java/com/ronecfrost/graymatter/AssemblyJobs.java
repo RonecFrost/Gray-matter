@@ -39,6 +39,8 @@ public final class AssemblyJobs {
         final int parallel,duration;
         final List<Placement> placed=new ArrayList<>();
         Map<BlockPos,Placement> undo;
+        boolean mining,mimicking;
+        BlockState appearance;
         Batch(ServerPlayer p,InteractionHand hand,boolean remove,List<BlockPos> blocks,int speed){
             level=p.serverLevel();this.hand=hand;this.remove=remove;pending=new ArrayDeque<>(blocks);
             parallel=8+(56*speed/100);duration=20-(14*speed/100);
@@ -68,14 +70,15 @@ public final class AssemblyJobs {
         List<BlockPos> eligible=new ArrayList<>();
         for(BlockPos pos:blocks){
             if(!allowed(p,pos))continue;
-            if(remove?p.serverLevel().getBlockState(pos).is(GrayMatter.MATERIAL.get()):canPlace(p,pos,hand))
+            if(shape==BuildShape.MINE?mineable(p,pos):remove?NaniteBlock.isMaterial(p.serverLevel().getBlockState(pos)):canPlace(p,pos,hand))
                 eligible.add(pos);
         }
-        if(eligible.isEmpty()){message(p,remove?"No nanomaterial in selection":"No empty build positions");return;}
+        if(eligible.isEmpty()){message(p,shape==BuildShape.MINE?"No mineable blocks in selection":remove?"No nanomaterial in selection":"No empty build positions");return;}
+        if(shape==BuildShape.MINE&&Supplies.total(p)<=0){message(p,"Need available nanites");return;}
         if(!remove&&Supplies.total(p)<eligible.size()){message(p,"Not enough nanites: "+eligible.size()+" required");return;}
-        if(remove&&Supplies.find(p,true).isEmpty()&&Supplies.find(p,false).isEmpty()){message(p,"No compatible reservoir");return;}
-        BATCHES.put(p.getUUID(),new Batch(p,hand,remove,eligible,speed));
-        message(p,(remove?"Reclaiming ":"Assembling ")+eligible.size()+" blocks");
+        if(remove&&shape!=BuildShape.MINE&&Supplies.find(p,true).isEmpty()&&Supplies.find(p,false).isEmpty()){message(p,"No compatible reservoir");return;}
+        Batch batch=new Batch(p,hand,remove,eligible,speed);batch.mining=shape==BuildShape.MINE;BATCHES.put(p.getUUID(),batch);
+        message(p,(batch.mining?"Mining ":remove?"Reclaiming ":"Assembling ")+eligible.size()+" blocks");
     }
     public static void tick(ServerTickEvent.Post event){
         particleBudget=1000;
@@ -96,7 +99,7 @@ public final class AssemblyJobs {
                     BlockPos pos=b.pending.remove();
                     Placement expected=b.undo==null?null:b.undo.get(pos);
                     if(b.undo!=null&&(expected==null||!Objects.equals(LIVE.get(expected.location),expected.id)||!allowed(p,pos)||!b.level.getBlockState(pos).equals(expected.state))){b.skipped++;forget(expected);continue;}
-                    if(reclaim(p,pos,b.hand,b.parallel>16)){b.done++;}else b.skipped++;
+                    if(b.mining?mine(p,pos,b.hand):b.mimicking?applyMimic(p,pos,b.hand,b.appearance):reclaim(p,pos,b.hand,b.parallel>16)){b.done++;}else b.skipped++;
                     if(b.undo!=null)forget(expected);
                 }
             }else{
@@ -118,7 +121,7 @@ public final class AssemblyJobs {
                 }
             }
             if(b.pending.isEmpty()&&b.active.isEmpty()){
-                message(p,(b.undo!=null?"Undid ":b.remove?"Reclaimed ":"Built ")+b.done+" blocks"+(b.skipped>0?" ("+b.skipped+" skipped)":""));remember(entry.getKey(),b);it.remove();
+                message(p,(b.undo!=null?"Undid ":b.mining?"Mined ":b.mimicking?"Reskinned ":b.remove?"Reclaimed ":"Built ")+b.done+" blocks"+(b.skipped>0?" ("+b.skipped+" skipped)":""));remember(entry.getKey(),b);it.remove();
             }
         }
     }
@@ -158,7 +161,7 @@ public final class AssemblyJobs {
     private static boolean reclaim(ServerPlayer p,BlockPos pos,InteractionHand hand,boolean fast){
         if(!allowed(p,pos)||!p.mayUseItemAt(pos,Direction.UP,p.getItemInHand(hand)))return false;
         ServerLevel l=p.serverLevel();BlockState state=l.getBlockState(pos);
-        if(!state.is(GrayMatter.MATERIAL.get()))return false;
+        if(!NaniteBlock.isMaterial(state))return false;
         boolean paid=state.getValue(NaniteBlock.PAID);
         ItemStack supply=paid?Supplies.find(p,true):Supplies.find(p,false);
         if(supply.isEmpty())return false;
@@ -168,6 +171,58 @@ public final class AssemblyJobs {
         LIVE.remove(new Location(l,pos));
         for(int n=0;n<64;n+=fast?4:1)send(l,lattice(pos,n),to,fast?4:8);
         return true;
+    }
+    private static boolean mineable(ServerPlayer p,BlockPos pos){
+        if(!allowed(p,pos))return false;
+        ServerLevel l=p.serverLevel();BlockState s=l.getBlockState(pos);
+        return !s.isAir()&&!NaniteBlock.isMaterial(s)&&!s.hasBlockEntity()&&s.getDestroySpeed(l,pos)>=0;
+    }
+    private static boolean mine(ServerPlayer p,BlockPos pos,InteractionHand hand){
+        if(!mineable(p,pos)||Supplies.total(p)<=0||!p.mayUseItemAt(pos,Direction.UP,p.getItemInHand(hand)))return false;
+        // Use the vanilla server break path and its permission/loot hooks with an ephemeral appropriate tool.
+        var state=p.serverLevel().getBlockState(pos);
+        ItemStack best=new ItemStack(net.minecraft.world.item.Items.DIAMOND_PICKAXE);
+        for(var item:List.of(net.minecraft.world.item.Items.DIAMOND_AXE,net.minecraft.world.item.Items.DIAMOND_SHOVEL,net.minecraft.world.item.Items.DIAMOND_HOE,net.minecraft.world.item.Items.SHEARS)){
+            ItemStack test=new ItemStack(item);
+            if(test.getDestroySpeed(state)>best.getDestroySpeed(state))best=test;
+        }
+        ItemStack previous=p.getMainHandItem();boolean ok;
+        p.setItemInHand(InteractionHand.MAIN_HAND,best);
+        try{ok=p.gameMode.destroyBlock(pos);}finally{p.setItemInHand(InteractionHand.MAIN_HAND,previous);}
+        if(ok){Vec3 to=handPosition(p,hand);for(int n=0;n<32;n+=4)send(p.serverLevel(),lattice(pos,n),to,4);}
+        return ok;
+    }
+    public static void mimic(ServerPlayer p,BlockPos a,BlockPos b,BlockPos sample,boolean reset,InteractionHand hand){
+        if(!allowed(p,a)||!allowed(p,b)||!BuildShape.validBounds(a,b)||BATCHES.containsKey(p.getUUID())||BATCHES.size()>=MAX_BATCHES){message(p,"Area unavailable or operation already running");return;}
+        var list=BuildShape.SOLID.blocks(a,b);if(list.size()>BuildShape.MAX_BLOCKS)return;
+        BlockState appearance=null;ServerLevel l=p.serverLevel();
+        if(!reset){
+            if(!allowed(p,sample)){message(p,"Sample outside range");return;}
+            appearance=l.getBlockState(sample);
+            if(l.getBlockEntity(sample) instanceof MimicEntity e)appearance=e.appearance();
+            if(appearance.isAir()||NaniteBlock.isMaterial(appearance)||appearance.hasBlockEntity()||
+                !appearance.isCollisionShapeFullBlock(l,sample)||!appearance.canOcclude()){
+                message(p,"Mimicry currently requires an opaque full-cube block");return;
+            }
+        }
+        List<BlockPos> eligible=new ArrayList<>();
+        for(BlockPos pos:list)if(allowed(p,pos)&&NaniteBlock.isMaterial(l.getBlockState(pos)))eligible.add(pos);
+        if(eligible.isEmpty()){message(p,"No nanomaterial in selection");return;}
+        if(Supplies.total(p)<=0){message(p,"Need available nanites");return;}
+        Batch batch=new Batch(p,hand,true,eligible,65);batch.mimicking=true;batch.appearance=appearance;BATCHES.put(p.getUUID(),batch);
+        message(p,"Updating "+eligible.size()+" nanomaterial appearances");
+    }
+    private static boolean applyMimic(ServerPlayer p,BlockPos pos,InteractionHand hand,BlockState appearance){
+        if(!allowed(p,pos)||!p.mayUseItemAt(pos,Direction.UP,p.getItemInHand(hand))||Supplies.total(p)<=0)return false;
+        ServerLevel l=p.serverLevel();BlockState old=l.getBlockState(pos);
+        if(!NaniteBlock.isMaterial(old))return false;
+        boolean paid=old.getValue(NaniteBlock.PAID);
+        BlockSnapshot snap=BlockSnapshot.create(l.dimension(),l,pos,Block.UPDATE_ALL);
+        BlockState next=(appearance==null?GrayMatter.MATERIAL.get():GrayMatter.MIMIC.get()).defaultBlockState().setValue(NaniteBlock.PAID,paid);
+        if(!old.equals(next)&&!l.setBlock(pos,next,Block.UPDATE_ALL))return false;
+        if(EventHooks.onBlockPlace(p,snap,Direction.UP)){if(!old.equals(next))snap.restore(true,false);return false;}
+        if(appearance!=null&&l.getBlockEntity(pos) instanceof MimicEntity e)e.setAppearance(appearance);
+        LIVE.remove(new Location(l,pos));return true;
     }
     private static void forget(Placement p){if(p!=null)LIVE.remove(p.location,p.id);}
     private static void remember(UUID owner,Batch b){
