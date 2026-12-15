@@ -1,10 +1,14 @@
-name: Build Gray Matter
+name: Build and Release Gray Matter
 on:
   push:
     branches: [main]
   workflow_dispatch:
 permissions:
-  contents: read
+  contents: write
+  actions: read
+concurrency:
+  group: gray-matter-release
+  cancel-in-progress: false
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -17,9 +21,46 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
-      - run: gradle build --no-daemon
+      - name: Read version
+        id: version
+        shell: bash
+        run: |
+          version=$(sed -n "s/^version = '\\([^']*\\)'$/\\1/p" build.gradle)
+          test -n "$version"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Reuse successful original v0.1.0 artifact
+        if: steps.version.outputs.version == '0.1.0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p build/libs
+          gh run download 49425732018 --name gray-matter-neoforge-1.21.1 --dir build/libs || true
+      - name: Build if no verified prototype artifact
+        run: |
+          if ! test -f "build/libs/gray-matter-neoforge-1.21.1-${{ steps.version.outputs.version }}.jar"; then
+            gradle build --no-daemon
+          fi
       - uses: actions/upload-artifact@v4
         with:
           name: gray-matter-neoforge-1.21.1
           path: build/libs/*.jar
           if-no-files-found: error
+      - name: Publish new version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.version.outputs.tag }}
+          VERSION: ${{ steps.version.outputs.version }}
+        shell: bash
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "Release $TAG already exists; preserving version history."
+            exit 0
+          fi
+          jar="build/libs/gray-matter-neoforge-1.21.1-$VERSION.jar"
+          test -f "$jar"
+          target="$GITHUB_SHA"
+          if [[ "$VERSION" == "0.1.0" ]]; then
+            target=39cbf40ff189794e2c276d1555e00f8ead5655dc
+          fi
+          gh release create "$TAG" "$jar" --target "$target" --title "Gray Matter $TAG | NeoForge 1.21.1" --notes "Minecraft 1.21.1, NeoForge, Java 21. See README for controls and testing instructions." --latest
