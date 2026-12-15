@@ -53,8 +53,8 @@ public final class ClientEvents {
                 g.drawString(mc.font,valid?AreaStore.dimensions(a,b)+" | "+n+" voxels":"Selection exceeds limits",x+8,y+54,valid?0xffffff:0xff7777,false);
                 g.drawString(mc.font,"Scroll: adjust depth | Release: apply",x+8,y+66,0xbfcbd0,false);
             }else{
-                g.drawString(mc.font,shape==BuildShape.MIMIC?"Mimic: "+mc.font.plainSubstrByWidth(ControllerClient.brushName+" / "+(ControllerClient.brushRotation*90)+"°",184):shape==BuildShape.ROTATE?"Click to rotate | Shift: reverse":shape==BuildShape.UNMIMIC?"Click to restore silver nanomaterial":shape==BuildShape.SELECT?"Click area or block for actions":shape==BuildShape.AREA?"Drag to save an area":"Right-click / drag to use tool",x+8,y+54,0xbfcbd0,false);
-                g.drawString(mc.font,AreaStore.selected!=null?AreaStore.selected.name()+": "+AreaStore.selected.dimensions()+" ("+AreaStore.selected.volume()+")":"Ctrl+Z: undo | Backspace: deselect",x+8,y+66,0xbfcbd0,false);
+                g.drawString(mc.font,shape==BuildShape.MIMIC?"Mimic: "+mc.font.plainSubstrByWidth(ControllerClient.brushName+" / "+(ControllerClient.brushRotation*90)+"°",184):shape==BuildShape.ROTATE?"Click mimic to open D-pad editor":shape==BuildShape.UNMIMIC?"Click to restore silver nanomaterial":shape==BuildShape.SELECT?"Ctrl+L: multi | Ctrl+R: delete":shape==BuildShape.AREA?"Drag to save an area":"Right-click / drag to use tool",x+8,y+54,0xbfcbd0,false);
+                g.drawString(mc.font,ControllerClient.hasSelection()?AreaStore.summary():"Ctrl+Z: undo | Backspace: deselect",x+8,y+66,0xbfcbd0,false);
             }
         }
     }
@@ -74,7 +74,7 @@ public final class ClientEvents {
         var pose=event.getPoseStack();Vec3 cam=event.getCamera().getPosition();
         for(AreaStore.Area area:AreaStore.areas){
             if(area.box().getCenter().distanceToSqr(cam)>128*128)continue;
-            boolean selected=area==AreaStore.selected;
+            boolean selected=AreaStore.isSelected(area);
             AABB box=area.box().inflate(.006).move(-cam.x,-cam.y,-cam.z);
             LevelRenderer.renderLineBox(pose,buffer.getBuffer(RenderType.lines()),box,selected?1f:.65f,selected?.8f:.45f,selected?.25f:1f,selected?1f:.65f);
         }

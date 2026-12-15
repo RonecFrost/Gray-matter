@@ -7,7 +7,7 @@ import net.minecraft.core.BlockPos;
 /** Pure shared geometry: the client preview and server use exactly the same voxel set. */
 public enum BuildShape {
     SINGLE("Single"), LINE("Line"), PLANE("Plane"), SOLID("Cuboid"), HOLLOW("Hollow"),
-    SPHERE("Sphere"), CYLINDER("Cylinder"), SELECT("Select"), RECLAIM("Reclaim"), DELETE("Delete area"), MOVEMENT("Movement"), AREA("Areas"), MINE("Mine"), MIMIC("Mimic"), ROTATE("Rotate"), UNMIMIC("Unmimic");
+    SPHERE("Sphere"), CYLINDER("Cylinder"), SELECT("Select"), RECLAIM("Reclaim"), DELETE("Delete area"), MOVEMENT("Movement"), AREA("Areas"), MINE("Mine"), MIMIC("Mimic"), ROTATE("D-pad"), UNMIMIC("Unmimic");
     public final String label;
     BuildShape(String label) { this.label = label; }
     public boolean removing() { return this == RECLAIM || this == DELETE || this == MINE; }

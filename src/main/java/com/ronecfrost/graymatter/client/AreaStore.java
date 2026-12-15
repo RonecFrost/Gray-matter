@@ -25,6 +25,18 @@ final class AreaStore {
     }
     static final List<Area> areas=new ArrayList<>();
     static Area selected;
+    static final LinkedHashSet<Area> selectedAreas=new LinkedHashSet<>();
+    private record Snapshot(List<Area> areas,List<Area> selected,BlockPos block,int next){}
+    private static final ArrayDeque<Snapshot> undo=new ArrayDeque<>();
+    static void checkpoint(){undo.addLast(new Snapshot(List.copyOf(areas),List.copyOf(selectedAreas),selectedBlock,next));while(undo.size()>32)undo.removeFirst();ControllerClient.noteAreaEdit();}
+    static boolean undo(){if(undo.isEmpty())return false;Snapshot s=undo.removeLast();areas.clear();areas.addAll(s.areas);selectedAreas.clear();selectedAreas.addAll(s.selected);selected=selectedAreas.isEmpty()?null:selectedAreas.getLast();selectedBlock=s.block;next=s.next;save();return true;}
+    static boolean isSelected(Area a){return selectedAreas.contains(a);}
+    static int count(){return selectedAreas.size();}
+    static List<com.ronecfrost.graymatter.RegionCommand.Region> regions(){
+        if(selectedBlock!=null)return List.of(new com.ronecfrost.graymatter.RegionCommand.Region(selectedBlock,selectedBlock));
+        return selectedAreas.stream().map(a->new com.ronecfrost.graymatter.RegionCommand.Region(a.a,a.b)).toList();
+    }
+    static String summary(){return count()>1?count()+" areas selected":selected!=null?selected.name()+" | "+selected.dimensions():selectedBlock!=null?"Block "+selectedBlock.toShortString():"No selection";}
     static BlockPos selectedBlock;
     private static Path path;
     private static String key="";
@@ -38,7 +50,7 @@ final class AreaStore {
             k=source+"|"+mc.player.getUUID()+"|"+mc.level.dimension().location();
         }
         if(k.equals(key))return;
-        key=k;areas.clear();selected=null;selectedBlock=null;path=null;next=1;
+        key=k;areas.clear();selectedAreas.clear();undo.clear();selected=null;selectedBlock=null;path=null;next=1;
         if(k.isEmpty())return;
         try{
             String name=HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(k.getBytes(StandardCharsets.UTF_8)));
@@ -56,13 +68,16 @@ final class AreaStore {
     }
     static Area add(BlockPos a,BlockPos b){
         if(areas.size()>=128)return null;
-        int id=next++;Area area=new Area(id,"Area "+id,a.immutable(),b.immutable());
-        areas.add(area);select(area);save();return area;
+        checkpoint();int id=next++;Area area=new Area(id,"Area "+id,a.immutable(),b.immutable());
+        areas.add(area);selectRaw(area);save();return area;
     }
-    static void select(Area a){selected=a;selectedBlock=null;}
-    static void selectBlock(BlockPos p){selected=null;selectedBlock=p;}
-    static void clear(){selected=null;selectedBlock=null;}
-    static void remove(Area a){areas.remove(a);if(selected==a)clear();save();}
+    private static void selectRaw(Area a){selectedAreas.clear();selectedAreas.add(a);selected=a;selectedBlock=null;}
+    static void select(Area a){if(selectedAreas.size()==1&&selectedAreas.contains(a)&&selectedBlock==null)return;checkpoint();selectRaw(a);}
+    static void toggle(Area a){checkpoint();selectedBlock=null;if(!selectedAreas.remove(a))selectedAreas.add(a);selected=selectedAreas.isEmpty()?null:selectedAreas.getLast();}
+    static void selectBlock(BlockPos p){if(Objects.equals(selectedBlock,p)&&selectedAreas.isEmpty())return;checkpoint();selectedAreas.clear();selected=null;selectedBlock=p;}
+    static void clear(){if(selectedAreas.isEmpty()&&selectedBlock==null)return;checkpoint();selectedAreas.clear();selected=null;selectedBlock=null;}
+    static void remove(Area a){if(!areas.contains(a))return;checkpoint();areas.remove(a);selectedAreas.remove(a);selected=selectedAreas.isEmpty()?null:selectedAreas.getLast();save();}
+    static void removeSelected(){if(selectedAreas.isEmpty())return;checkpoint();areas.removeAll(selectedAreas);selectedAreas.clear();selected=null;selectedBlock=null;save();}
     static Area pick(Vec3 eye,Vec3 end,double limit){
         Area best=null;double dist=Double.POSITIVE_INFINITY;
         for(Area a:areas){

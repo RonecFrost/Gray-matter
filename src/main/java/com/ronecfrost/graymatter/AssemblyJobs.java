@@ -41,6 +41,7 @@ public final class AssemblyJobs {
         Map<BlockPos,Placement> undo;
         boolean mining,mimicking;
         int mimicAction;
+        String property="";
         BlockState appearance;
         Batch(ServerPlayer p,InteractionHand hand,boolean remove,List<BlockPos> blocks,int speed){
             level=p.serverLevel();this.hand=hand;this.remove=remove;pending=new ArrayDeque<>(blocks);
@@ -100,7 +101,7 @@ public final class AssemblyJobs {
                     BlockPos pos=b.pending.remove();
                     Placement expected=b.undo==null?null:b.undo.get(pos);
                     if(b.undo!=null&&(expected==null||!Objects.equals(LIVE.get(expected.location),expected.id)||!allowed(p,pos)||!b.level.getBlockState(pos).equals(expected.state))){b.skipped++;forget(expected);continue;}
-                    if(b.mining?mine(p,pos,b.hand):b.mimicking?applyMimic(p,pos,b.hand,b.appearance,b.mimicAction):reclaim(p,pos,b.hand,b.parallel>16)){b.done++;}else b.skipped++;
+                    if(b.mining?mine(p,pos,b.hand):b.mimicking?applyMimic(p,pos,b.hand,b.appearance,b.mimicAction,b.property):reclaim(p,pos,b.hand,b.parallel>16)){b.done++;}else b.skipped++;
                     if(b.undo!=null)forget(expected);
                 }
             }else{
@@ -199,9 +200,32 @@ public final class AssemblyJobs {
             case 3->net.minecraft.world.level.block.Rotation.COUNTERCLOCKWISE_90;
             default->net.minecraft.world.level.block.Rotation.NONE;};
     }
+    public static void regions(ServerPlayer p,RegionCommand cmd,InteractionHand hand){
+        Set<BlockPos> union=new LinkedHashSet<>();
+        for(var region:cmd.regions()){
+            if(!allowed(p,region.a())||!allowed(p,region.b())||!BuildShape.validBounds(region.a(),region.b())){message(p,"Selection outside range");return;}
+            var part=BuildShape.SOLID.blocks(region.a(),region.b());
+            if(part.size()>BuildShape.MAX_BLOCKS){message(p,"Area too large");return;}
+            union.addAll(part);
+            if(union.size()>BuildShape.MAX_BLOCKS){message(p,"Combined selection exceeds 4,096 blocks");return;}
+        }
+        List<BlockPos> list=new ArrayList<>(union);
+        if(cmd.action()<6){mimicPositions(p,list,cmd.material(),cmd.action(),cmd.rotation(),cmd.property(),hand);return;}
+        if(BATCHES.containsKey(p.getUUID())||BATCHES.size()>=MAX_BATCHES){message(p,"Nanite operation already running");return;}
+        boolean mining=cmd.action()==7;
+        List<BlockPos> eligible=new ArrayList<>();
+        for(BlockPos pos:list)if(allowed(p,pos)&&(mining?mineable(p,pos):NaniteBlock.isMaterial(p.serverLevel().getBlockState(pos))))eligible.add(pos);
+        if(eligible.isEmpty()){message(p,"No eligible blocks in selection");return;}
+        if(mining&&Supplies.total(p)<=0){message(p,"Need available nanites");return;}
+        Batch batch=new Batch(p,hand,true,eligible,Math.clamp(cmd.speed(),0,100));batch.mining=mining;
+        BATCHES.put(p.getUUID(),batch);message(p,(mining?"Mining ":"Reclaiming ")+eligible.size()+" blocks");
+    }
     public static void mimic(ServerPlayer p,BlockPos a,BlockPos b,net.minecraft.resources.ResourceLocation material,int action,int turns,InteractionHand hand){
         if(!allowed(p,a)||!allowed(p,b)||!BuildShape.validBounds(a,b)){message(p,"Area unavailable");return;}
         var list=BuildShape.SOLID.blocks(a,b);if(list.isEmpty()||list.size()>BuildShape.MAX_BLOCKS)return;
+        mimicPositions(p,list,material,action,turns,"",hand);
+    }
+    private static void mimicPositions(ServerPlayer p,List<BlockPos> list,net.minecraft.resources.ResourceLocation material,int action,int turns,String property,InteractionHand hand){
         BlockState appearance=null;ServerLevel l=p.serverLevel();
         if(action==0){
             var block=net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(material);
@@ -217,21 +241,21 @@ public final class AssemblyJobs {
         // Do not interfere with another queued operation on the same player.
         if(BATCHES.containsKey(p.getUUID())){message(p,"Nanite operation already running");return;}
         if(list.size()==1){
-            if(applyMimic(p,a,hand,appearance,action))message(p,action==1?"Restored nanomaterial":action>=2?"Rotated appearance":"Mimic applied");
+            if(applyMimic(p,list.getFirst(),hand,appearance,action,property))message(p,action==1?"Restored nanomaterial":action>=2?"Rotated appearance":"Mimic applied");
             return;
         }
         if(BATCHES.size()>=MAX_BATCHES){message(p,"Nanite operation already running");return;}
-        Batch batch=new Batch(p,hand,true,eligible,65);batch.mimicking=true;batch.appearance=appearance;batch.mimicAction=action;BATCHES.put(p.getUUID(),batch);
+        Batch batch=new Batch(p,hand,true,eligible,65);batch.mimicking=true;batch.appearance=appearance;batch.mimicAction=action;batch.property=property;BATCHES.put(p.getUUID(),batch);
         message(p,"Updating "+eligible.size()+" nanomaterial appearances");
     }
-    private static boolean applyMimic(ServerPlayer p,BlockPos pos,InteractionHand hand,BlockState appearance,int action){
+    private static boolean applyMimic(ServerPlayer p,BlockPos pos,InteractionHand hand,BlockState appearance,int action,String property){
         if(!allowed(p,pos)||!p.mayUseItemAt(pos,Direction.UP,p.getItemInHand(hand)))return false;
         ServerLevel l=p.serverLevel();BlockState old=l.getBlockState(pos);
         if(!NaniteBlock.isMaterial(old))return false;
         var entity=l.getBlockEntity(pos);
         if(action>=2){
             if(!(entity instanceof MimicEntity e))return false;
-            BlockState rotated=e.appearance().rotate(rotation(action==2?1:3));
+            BlockState rotated=action>=4?cycleProperty(e.appearance(),property,action==4?1:-1):e.appearance().rotate(rotation(action==2?1:3));
             if(rotated.equals(e.appearance())||!MimicBlock.supported(rotated))return false;
             BlockSnapshot snap=BlockSnapshot.create(l.dimension(),l,pos,Block.UPDATE_ALL);
             if(EventHooks.onBlockPlace(p,snap,Direction.UP))return false;
@@ -246,6 +270,15 @@ public final class AssemblyJobs {
         if(EventHooks.onBlockPlace(p,snap,Direction.UP)){if(!old.equals(next))snap.restore();return false;}
         if(action==0&&l.getBlockEntity(pos) instanceof MimicEntity e)e.setAppearance(appearance);
         LIVE.remove(new Location(l,pos));return true;
+    }
+    private static BlockState cycleProperty(BlockState state,String name,int delta){
+        for(var property:state.getProperties())if(property.getName().equals(name))return cycleValue(state,property,delta);
+        return state;
+    }
+    private static <T extends Comparable<T>> BlockState cycleValue(BlockState state,net.minecraft.world.level.block.state.properties.Property<T> property,int delta){
+        List<T> values=new ArrayList<>(property.getPossibleValues());
+        int i=values.indexOf(state.getValue(property));
+        return i<0||values.isEmpty()?state:state.setValue(property,values.get(Math.floorMod(i+delta,values.size())));
     }
     private static void forget(Placement p){if(p!=null)LIVE.remove(p.location,p.id);}
     private static void remember(UUID owner,Batch b){

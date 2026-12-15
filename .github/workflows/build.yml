@@ -59,4 +59,4 @@ jobs:
           fi
           jar="build/libs/gray-matter-neoforge-1.21.1-$VERSION.jar"
           test -f "$jar"
-          gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | NeoForge 1.21.1" --notes "Minecraft 1.21.1 / NeoForge / Java 21. v0.4.2 adds a reusable single-block mimic brush, horizontal rotation and unmimic tools, palette rotation, and last-app tablet navigation." --latest
+          gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | NeoForge 1.21.1" --notes "Minecraft 1.21.1 / NeoForge / Java 21. v0.4.3 unifies mimicry, adds Back/Home navigation, a nanomaterial-only D-pad property editor, multi-area selection, quick marker deletion and area undo." --latest

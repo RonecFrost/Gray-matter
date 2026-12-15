@@ -17,22 +17,23 @@ import net.neoforged.neoforge.network.PacketDistributor;
 /** Read-only creative-style catalogue, not a source of actual item stacks. */
 public final class MimicPalette extends Screen {
     private record Entry(ResourceLocation id,ItemStack stack,String search){}
-    private final BlockPos a,b;
+    private final List<RegionCommand.Region> targets;
     private final List<Entry> all=new ArrayList<>();
     private List<Entry> filtered=List.of();
     private Entry selected;
     private EditBox search;
-    private Button back,movement,apply,prev,next,rotate;
+    private Button back,home,movement,apply,prev,next,rotate,unmimic;
     private int turns;
-    private boolean brush(){return a==null;}
+    private boolean brush(){return targets.isEmpty();}
     private String rotationLabel(){return "Rotate: "+(turns*90)+"°";}
     private int x,y,w,h,cols,rows,page,gridY,gridX;
-    public MimicPalette(BlockPos a,BlockPos b){super(Component.literal("Mimicry palette"));this.a=a;this.b=b;turns=brush()?ControllerClient.brushRotation:0;}
+    public MimicPalette(BlockPos a,BlockPos b){this(a==null?List.of():List.of(new RegionCommand.Region(a,b)));}
+    public MimicPalette(List<RegionCommand.Region> targets){super(Component.literal("Mimicry palette"));this.targets=List.copyOf(targets);turns=brush()?ControllerClient.brushRotation:0;}
     @Override public boolean isPauseScreen(){return false;}
     private String moveLabel(){return "Legs: "+(ControllerClient.movementEnabled?"ON":"OFF");}
     @Override protected void init(){
         w=Math.min(350,width-12);h=Math.min(248,height-12);x=(width-w)/2;y=(height-h)/2;
-        gridY=y+55;cols=Math.max(1,(w-26)/20);rows=Math.max(1,(h-104)/20);gridX=x+(w-cols*20)/2;
+        gridY=y+77;cols=Math.max(1,(w-26)/20);rows=Math.max(1,(h-126)/20);gridX=x+(w-cols*20)/2;
         if(all.isEmpty()){
             for(Block block:BuiltInRegistries.BLOCK){
                 if(!MimicBlock.supported(block.defaultBlockState()))continue;
@@ -43,9 +44,15 @@ public final class MimicPalette extends Screen {
             if(brush()&&ControllerClient.brushMaterial!=null)selected=all.stream().filter(e->e.id.equals(ControllerClient.brushMaterial)).findFirst().orElse(null);
         }
         String prior=search==null?"":search.getValue();
-        back=addRenderableWidget(Button.builder(Component.literal("< Back"),btn->minecraft.setScreen(new ToolWheel(brush()?ToolWheel.Page.BUILD:ToolWheel.Page.ACTIONS))).bounds(x+9,y+8,50,18).build());
+        back=addRenderableWidget(Button.builder(Component.literal("< Back"),btn->minecraft.setScreen(new ToolWheel(brush()?ToolWheel.Page.BUILD:ToolWheel.Page.ACTIONS))).bounds(x+9,y+8,42,18).build());
+        home=addRenderableWidget(Button.builder(Component.literal("Home"),btn->{ToolWheel.home();minecraft.setScreen(new ToolWheel());}).bounds(x+55,y+8,38,18).build());
         movement=addRenderableWidget(Button.builder(Component.literal(moveLabel()),btn->{ControllerClient.toggleMovement();btn.setMessage(Component.literal(moveLabel()));}).bounds(x+w-73,y+8,64,18).build());
-        search=addRenderableWidget(new EditBox(font,x+12,y+32,w-24,18,Component.literal("Search blocks")));
+        unmimic=addRenderableWidget(Button.builder(Component.literal("Unmimic - restore silver"),btn->{
+            if(brush())ControllerClient.chooseBrush(MimicCommand.NONE,0,"Unmimic");
+            else ControllerClient.regions(targets,1,MimicCommand.NONE,0,"");
+            minecraft.setScreen(null);
+        }).bounds(x+12,y+32,w-24,18).build());
+        search=addRenderableWidget(new EditBox(font,x+12,y+54,w-24,18,Component.literal("Search blocks")));
         search.setMaxLength(80);search.setHint(Component.literal("Search blocks..."));search.setValue(prior);
         search.setResponder(v->{page=0;filter();});
         prev=addRenderableWidget(Button.builder(Component.literal("<"),btn->{page=Math.max(0,page-1);buttons();}).bounds(x+12,y+h-25,25,18).build());
@@ -55,7 +62,7 @@ public final class MimicPalette extends Screen {
             if(selected==null)return;
             if(brush()){ControllerClient.chooseBrush(selected.id,turns,selected.stack.getHoverName().getString());minecraft.setScreen(null);return;}
             if(ControllerClient.held(minecraft).isEmpty())return;
-            PacketDistributor.sendToServer(new MimicCommand(a,b,selected.id,0,turns));minecraft.setScreen(null);
+            ControllerClient.regions(targets,0,selected.id,turns,"");minecraft.setScreen(null);
         }).bounds(x+w-86,y+h-25,74,18).build());
         filter();setInitialFocus(search);
     }
@@ -81,7 +88,7 @@ public final class MimicPalette extends Screen {
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
         g.fill(0,0,width,height,0x70080c10);g.fill(x-3,y-3,x+w+3,y+h+3,0xff0c1115);
         g.fill(x,y,x+w,y+h,0xff52616a);g.fill(x+4,y+4,x+w-4,y+h-4,0xff17242c);
-        g.drawCenteredString(font,brush()?"MIMIC BRUSH":"MIMICRY",x+w/2,y+13,0x9ce2e9);
+        g.drawCenteredString(font,"MIMIC",x+w/2+9,y+13,0x9ce2e9);
         int count=cols*rows;
         for(int n=0;n<count;n++){
             int i=page*count+n,cx=gridX+(n%cols)*20,cy=gridY+(n/cols)*20;
@@ -95,7 +102,7 @@ public final class MimicPalette extends Screen {
             String name=selected.stack.getHoverName().getString();g.drawString(font,font.plainSubstrByWidth(name,Math.max(10,w-166)),x+75,y+h-20,0x9ce2e9,false);
         }
         movement.setMessage(Component.literal(moveLabel()));
-        back.render(g,mx,my,partial);movement.render(g,mx,my,partial);search.render(g,mx,my,partial);
+        back.render(g,mx,my,partial);home.render(g,mx,my,partial);unmimic.render(g,mx,my,partial);movement.render(g,mx,my,partial);search.render(g,mx,my,partial);
         prev.render(g,mx,my,partial);next.render(g,mx,my,partial);rotate.render(g,mx,my,partial);apply.render(g,mx,my,partial);
         Entry hovered=at(mx,my);if(hovered!=null)g.renderTooltip(font,hovered.stack,mx,my);
     }

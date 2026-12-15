@@ -13,8 +13,12 @@ public final class ToolWheel extends Screen {
     enum Page{HOME,BUILD,ACTIONS,AREAS,MOVEMENT}
     private final Page page;
     private static Page lastPage=Page.HOME;
-    static void resetPage(){lastPage=Page.HOME;}
-    private static final BuildShape[] TOOLS={BuildShape.SINGLE,BuildShape.LINE,BuildShape.PLANE,BuildShape.SOLID,BuildShape.HOLLOW,BuildShape.SPHERE,BuildShape.CYLINDER,BuildShape.AREA,BuildShape.SELECT,BuildShape.RECLAIM,BuildShape.MIMIC,BuildShape.ROTATE,BuildShape.UNMIMIC};
+    private static final ArrayDeque<Page> history=new ArrayDeque<>();
+    static void resetPage(){lastPage=Page.HOME;history.clear();}
+    static void home(){history.clear();lastPage=Page.HOME;}
+    static Page backPage(){return history.isEmpty()?Page.HOME:history.removeLast();}
+    private static void visit(Page p){if(lastPage!=p){history.addLast(lastPage);while(history.size()>16)history.removeFirst();lastPage=p;}}
+    private static final BuildShape[] TOOLS={BuildShape.SINGLE,BuildShape.LINE,BuildShape.PLANE,BuildShape.SOLID,BuildShape.HOLLOW,BuildShape.SPHERE,BuildShape.CYLINDER,BuildShape.AREA,BuildShape.SELECT,BuildShape.RECLAIM,BuildShape.MIMIC,BuildShape.ROTATE};
     private final List<net.minecraft.client.gui.components.AbstractWidget> widgets=new ArrayList<>();
     private int x,y,w,h,listPage;
     private Button movementToggle,movementPageToggle;
@@ -25,7 +29,7 @@ public final class ToolWheel extends Screen {
         if(movementPageToggle!=null)movementPageToggle.setMessage(Component.literal(ControllerClient.movementEnabled?"Disable movement":"Enable movement"));
     }
     public ToolWheel(){this(lastPage);}
-    ToolWheel(Page page){super(Component.literal("Nanite Tablet"));this.page=page;lastPage=page;}
+    ToolWheel(Page page){super(Component.literal("Nanite Tablet"));this.page=page;visit(page);}
     @Override public boolean isPauseScreen(){return false;}
     private void go(Page p){minecraft.setScreen(new ToolWheel(p));}
     private Button button(String text,int bx,int by,int bw,int bh,Runnable action){
@@ -34,7 +38,8 @@ public final class ToolWheel extends Screen {
     @Override protected void init(){
         widgets.clear();movementToggle=null;movementPageToggle=null;w=Math.min(356,width-12);h=Math.min(244,height-12);x=(width-w)/2;y=(height-h)/2;
         int left=x+13,right=x+w-13,top=y+36,mid=x+w/2;
-        if(page!=Page.HOME)button("< Home",left,y+8,48,18,()->go(Page.HOME));
+        button("<",left,y+8,20,18,()->{Page p=backPage();lastPage=p;go(p);}).active=page!=Page.HOME;
+        button("Home",left+24,y+8,38,18,()->{home();go(Page.HOME);});
         movementToggle=button(toggleLabel(),right-88,y+8,64,18,this::toggle);
         button("X",right-20,y+8,20,18,()->minecraft.setScreen(null));
         if(page==Page.HOME){
@@ -48,17 +53,15 @@ public final class ToolWheel extends Screen {
             int bw=Math.min(176,w-26);
             movementPageToggle=button(ControllerClient.movementEnabled?"Disable movement":"Enable movement",mid-bw/2,top+42,bw,26,this::toggle);
         }else if(page==Page.BUILD){
-            int cols=w>=245?3:2,bw=(w-26-(cols-1)*4)/cols,rows=(TOOLS.length+1+cols-1)/cols;
+            int cols=w>=245?3:2,bw=(w-26-(cols-1)*4)/cols,rows=(TOOLS.length+cols-1)/cols;
             int bh=Math.min(24,Math.max(12,(h-79)/rows));
             for(int i=0;i<TOOLS.length;i++){
                 BuildShape t=TOOLS[i];
                 button((t==ControllerClient.tool?"> ":"")+t.label,left+(i%cols)*(bw+4),top+(i/cols)*(bh+2),bw,bh,()->{
-                    if(t==BuildShape.MIMIC&&ControllerClient.brushMaterial==null){minecraft.setScreen(new MimicPalette(null,null));return;}
+                    if(t==BuildShape.MIMIC){minecraft.setScreen(new MimicPalette(null,null));return;}
                     ControllerClient.selectTool(t);minecraft.setScreen(null);
                 });
             }
-            int i=TOOLS.length;
-            button("Mimic palette",left+(i%cols)*(bw+4),top+(i/cols)*(bh+2),bw,bh,()->minecraft.setScreen(new MimicPalette(null,null)));
             int sw=Math.min(230,w-26);
             var slider=addRenderableWidget(new AbstractSliderButton(mid-sw/2,y+h-29,sw,20,Component.empty(),ControllerClient.speed/100.0){
                 {updateMessage();}
@@ -71,7 +74,7 @@ public final class ToolWheel extends Screen {
             button("Reclaim",left,by,bw,22,()->ControllerClient.areaAction(BuildShape.DELETE)).active=selected;
             button("Mine",right-bw,by,bw,22,()->ControllerClient.areaAction(BuildShape.MINE)).active=selected;
             button("Mimic appearance",left,by+27,bw,22,()->ControllerClient.mimic(false)).active=selected;
-            button("Unmimic area",right-bw,by+27,bw,22,()->ControllerClient.mimic(true)).active=selected;
+            button("D-pad editor",right-bw,by+27,bw,22,()->minecraft.setScreen(new PropertyPad(AreaStore.regions(),Page.ACTIONS))).active=selected;
             button("Deselect",left,by+54,bw,22,()->{AreaStore.clear();minecraft.setScreen(null);}).active=selected;
             button("Delete area marker",right-bw,by+54,bw,22,()->{ControllerClient.selectTool(BuildShape.SELECT);ControllerClient.delete();}).active=AreaStore.selected!=null;
         }else{
@@ -79,7 +82,7 @@ public final class ToolWheel extends Screen {
             listPage=Math.min(listPage,maxPage);
             for(int i=0;i<rows;i++){int idx=listPage*rows+i;if(idx>=AreaStore.areas.size())break;
                 AreaStore.Area a=AreaStore.areas.get(idx);
-                button((a==AreaStore.selected?"> ":"")+a.name()+" | "+a.dimensions()+" ("+a.volume()+")",left,top+i*22,w-26,20,()->{AreaStore.select(a);ControllerClient.selectTool(BuildShape.SELECT);go(Page.ACTIONS);});
+                button((AreaStore.isSelected(a)?"> ":"")+a.name()+" | "+a.dimensions()+" ("+a.volume()+")",left,top+i*22,w-26,20,()->{if(Screen.hasControlDown()){AreaStore.toggle(a);rebuildWidgets();}else{if(!AreaStore.isSelected(a))AreaStore.select(a);ControllerClient.selectTool(BuildShape.SELECT);go(Page.ACTIONS);}});
             }
             button("<",left,y+h-27,34,18,()->{if(listPage>0){listPage--;rebuildWidgets();}}).active=listPage>0;
             button("Draw area",mid-45,y+h-27,90,18,()->{ControllerClient.selectTool(BuildShape.AREA);minecraft.setScreen(null);});
@@ -93,7 +96,7 @@ public final class ToolWheel extends Screen {
         g.fill(x+4,y+4,x+w-4,y+h-4,0xff17242c);
         g.fill(x+8,y+30,x+w-8,y+31,0xff537e8d);
         String title=switch(page){case HOME->"TABLET";case BUILD->"BUILD";case ACTIONS->"SELECT";case AREAS->"AREAS";case MOVEMENT->"MOVE";};
-        int titleLeft=page==Page.HOME?x+13:x+64,titleRight=x+w-105;
+        int titleLeft=x+78,titleRight=x+w-105;
         g.drawCenteredString(font,title,(titleLeft+titleRight)/2,y+13,0x9ce2e9);
         updateToggle();
         if(page==Page.HOME){
@@ -106,10 +109,9 @@ public final class ToolWheel extends Screen {
             g.drawCenteredString(font,"V (default): toggle anywhere",x+w/2,y+h-31,0xc4d9df);
             g.drawCenteredString(font,"Build and area tools remain active",x+w/2,y+h-17,0x90a7b0);
         }else if(page==Page.ACTIONS){
-            String label=AreaStore.selected!=null?AreaStore.selected.name()+" | "+AreaStore.selected.dimensions()+" blocks":
-                AreaStore.selectedBlock!=null?"Block "+AreaStore.selectedBlock.toShortString():"No selection";
+            String label=AreaStore.summary();
             g.drawCenteredString(font,label,x+w/2,y+39,0xc4d9df);
-            if(AreaStore.selected!=null)g.drawCenteredString(font,AreaStore.selected.volume()+" total blocks (X x Y x Z)",x+w/2,y+49,0x90a7b0);
+            if(AreaStore.count()==1)g.drawCenteredString(font,AreaStore.selected.volume()+" total blocks (X x Y x Z)",x+w/2,y+49,0x90a7b0);
         }
         for(var widget:widgets)widget.render(g,mx,my,partial);
     }
