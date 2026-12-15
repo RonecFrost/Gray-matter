@@ -192,17 +192,15 @@ public final class AssemblyJobs {
         if(ok){Vec3 to=handPosition(p,hand);for(int n=0;n<32;n+=4)send(p.serverLevel(),lattice(pos,n),to,4);}
         return ok;
     }
-    public static void mimic(ServerPlayer p,BlockPos a,BlockPos b,BlockPos sample,boolean reset,InteractionHand hand){
+    public static void mimic(ServerPlayer p,BlockPos a,BlockPos b,net.minecraft.resources.ResourceLocation material,boolean reset,InteractionHand hand){
         if(!allowed(p,a)||!allowed(p,b)||!BuildShape.validBounds(a,b)||BATCHES.containsKey(p.getUUID())||BATCHES.size()>=MAX_BATCHES){message(p,"Area unavailable or operation already running");return;}
         var list=BuildShape.SOLID.blocks(a,b);if(list.size()>BuildShape.MAX_BLOCKS)return;
         BlockState appearance=null;ServerLevel l=p.serverLevel();
         if(!reset){
-            if(!allowed(p,sample)){message(p,"Sample outside range");return;}
-            appearance=l.getBlockState(sample);
-            if(l.getBlockEntity(sample) instanceof MimicEntity e)appearance=e.appearance();
-            if(appearance.isAir()||NaniteBlock.isMaterial(appearance)||appearance.hasBlockEntity()||
-                !appearance.isCollisionShapeFullBlock(l,sample)||!appearance.canOcclude()){
-                message(p,"Mimicry currently requires an opaque full-cube block");return;
+            var block=net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(material);
+            appearance=block.defaultBlockState();
+            if(!MimicBlock.supported(appearance)){
+                message(p,"This block requires an unsupported special renderer or has no solid model");return;
             }
         }
         List<BlockPos> eligible=new ArrayList<>();

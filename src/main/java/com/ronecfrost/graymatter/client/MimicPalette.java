@@ -1,0 +1,95 @@
+package com.ronecfrost.graymatter.client;
+
+import java.util.*;
+import com.ronecfrost.graymatter.*;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.core.BlockPos;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.level.block.Block;
+import net.neoforged.neoforge.network.PacketDistributor;
+
+/** Read-only creative-style catalogue, not a source of actual item stacks. */
+public final class MimicPalette extends Screen {
+    private record Entry(ResourceLocation id,ItemStack stack,String search){}
+    private final BlockPos a,b;
+    private final List<Entry> all=new ArrayList<>();
+    private List<Entry> filtered=List.of();
+    private Entry selected;
+    private EditBox search;
+    private Button back,movement,apply,prev,next;
+    private int x,y,w,h,cols,rows,page,gridY,gridX;
+    public MimicPalette(BlockPos a,BlockPos b){super(Component.literal("Mimicry palette"));this.a=a;this.b=b;}
+    @Override public boolean isPauseScreen(){return false;}
+    private String moveLabel(){return "Legs: "+(ControllerClient.movementEnabled?"ON":"OFF");}
+    @Override protected void init(){
+        w=Math.min(350,width-12);h=Math.min(248,height-12);x=(width-w)/2;y=(height-h)/2;
+        gridY=y+55;cols=Math.max(1,(w-26)/20);rows=Math.max(1,(h-104)/20);gridX=x+(w-cols*20)/2;
+        if(all.isEmpty()){
+            for(Block block:BuiltInRegistries.BLOCK){
+                if(!MimicBlock.supported(block.defaultBlockState()))continue;
+                ResourceLocation id=BuiltInRegistries.BLOCK.getKey(block);ItemStack stack=new ItemStack(block);
+                all.add(new Entry(id,stack,(stack.getHoverName().getString()+" "+id).toLowerCase(Locale.ROOT)));
+            }
+            all.sort(Comparator.comparing(e->e.stack.getHoverName().getString(),String.CASE_INSENSITIVE_ORDER));
+        }
+        String prior=search==null?"":search.getValue();
+        back=addRenderableWidget(Button.builder(Component.literal("< Back"),btn->minecraft.setScreen(new ToolWheel(ToolWheel.Page.ACTIONS))).bounds(x+9,y+8,50,18).build());
+        movement=addRenderableWidget(Button.builder(Component.literal(moveLabel()),btn->{ControllerClient.toggleMovement();btn.setMessage(Component.literal(moveLabel()));}).bounds(x+w-73,y+8,64,18).build());
+        search=addRenderableWidget(new EditBox(font,x+12,y+32,w-24,18,Component.literal("Search blocks")));
+        search.setMaxLength(80);search.setHint(Component.literal("Search blocks..."));search.setValue(prior);
+        search.setResponder(v->{page=0;filter();});
+        prev=addRenderableWidget(Button.builder(Component.literal("<"),btn->{page=Math.max(0,page-1);buttons();}).bounds(x+12,y+h-25,25,18).build());
+        next=addRenderableWidget(Button.builder(Component.literal(">"),btn->{page=Math.min(maxPage(),page+1);buttons();}).bounds(x+41,y+h-25,25,18).build());
+        apply=addRenderableWidget(Button.builder(Component.literal("Apply"),btn->{
+            if(selected==null||ControllerClient.held(minecraft).isEmpty())return;
+            PacketDistributor.sendToServer(new MimicCommand(a,b,selected.id,false));minecraft.setScreen(null);
+        }).bounds(x+w-86,y+h-25,74,18).build());
+        filter();setInitialFocus(search);
+    }
+    private int maxPage(){return Math.max(0,(filtered.size()-1)/(cols*rows));}
+    private void buttons(){if(prev!=null){prev.active=page>0;next.active=page<maxPage();apply.active=selected!=null;}}
+    private void filter(){
+        String q=search.getValue().toLowerCase(Locale.ROOT).trim();
+        filtered=all.stream().filter(e->e.search.contains(q)).toList();page=Math.min(page,maxPage());buttons();
+    }
+    private Entry at(double mx,double my){
+        if(mx<gridX||my<gridY||mx>=gridX+cols*20||my>=gridY+rows*20)return null;
+        int i=page*cols*rows+(int)((my-gridY)/20)*cols+(int)((mx-gridX)/20);
+        return i<filtered.size()?filtered.get(i):null;
+    }
+    @Override public boolean mouseClicked(double mx,double my,int button){
+        if(super.mouseClicked(mx,my,button))return true;
+        Entry e=at(mx,my);
+        if(button==0&&e!=null){selected=e;buttons();return true;}return false;
+    }
+    @Override public boolean mouseScrolled(double mx,double my,double dx,double dy){
+        if(dy!=0){page=Math.clamp(page+(dy<0?1:-1),0,maxPage());buttons();return true;}return super.mouseScrolled(mx,my,dx,dy);
+    }
+    @Override public void render(GuiGraphics g,int mx,int my,float partial){
+        g.fill(0,0,width,height,0x70080c10);g.fill(x-3,y-3,x+w+3,y+h+3,0xff0c1115);
+        g.fill(x,y,x+w,y+h,0xff52616a);g.fill(x+4,y+4,x+w-4,y+h-4,0xff17242c);
+        g.drawCenteredString(font,"MIMICRY",x+w/2,y+13,0x9ce2e9);
+        int count=cols*rows;
+        for(int n=0;n<count;n++){
+            int i=page*count+n,cx=gridX+(n%cols)*20,cy=gridY+(n/cols)*20;
+            Entry e=i<filtered.size()?filtered.get(i):null;
+            boolean hover=mx>=cx&&mx<cx+20&&my>=cy&&my<cy+20;
+            g.fill(cx,cy,cx+19,cy+19,e!=null&&e==selected?0xff81bec9:hover?0xff547781:0xff293b45);
+            if(e!=null)g.renderItem(e.stack,cx+2,cy+2);
+        }
+        g.drawString(font,"Page "+(page+1)+"/"+(maxPage()+1)+" | "+filtered.size()+" blocks",x+12,y+h-45,0xc4d9df,false);
+        if(selected!=null){
+            String name=selected.stack.getHoverName().getString();g.drawString(font,font.plainSubstrByWidth(name,w-115),x+75,y+h-20,0x9ce2e9,false);
+        }
+        movement.setMessage(Component.literal(moveLabel()));
+        back.render(g,mx,my,partial);movement.render(g,mx,my,partial);search.render(g,mx,my,partial);
+        prev.render(g,mx,my,partial);next.render(g,mx,my,partial);apply.render(g,mx,my,partial);
+        Entry hovered=at(mx,my);if(hovered!=null)g.renderTooltip(font,hovered.stack,mx,my);
+    }
+}

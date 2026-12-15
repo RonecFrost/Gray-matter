@@ -23,7 +23,7 @@ public final class GrayMatter {
     public static final net.neoforged.neoforge.registries.DeferredBlock<NaniteBlock> MATERIAL =
         BLOCKS.register("nanomaterial", () -> new NaniteBlock(BlockBehaviour.Properties.of().strength(2.0f, 6.0f).noLootTable()));
     public static final net.neoforged.neoforge.registries.DeferredBlock<MimicBlock> MIMIC =
-        BLOCKS.register("mimic_nanomaterial",()->new MimicBlock(BlockBehaviour.Properties.of().strength(2f,6f).noLootTable()));
+        BLOCKS.register("mimic_nanomaterial",()->new MimicBlock(BlockBehaviour.Properties.of().strength(2f,6f).noLootTable().noOcclusion().dynamicShape()));
     public static final net.neoforged.neoforge.registries.DeferredHolder<net.minecraft.world.level.block.entity.BlockEntityType<?>,net.minecraft.world.level.block.entity.BlockEntityType<MimicEntity>> MIMIC_ENTITY =
         BLOCK_ENTITIES.register("mimic_nanomaterial",()->net.minecraft.world.level.block.entity.BlockEntityType.Builder.of(MimicEntity::new,MIMIC.get()).build(null));
     public static final net.neoforged.neoforge.registries.DeferredItem<ReservoirItem> STORAGE =

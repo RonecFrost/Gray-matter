@@ -88,9 +88,10 @@ public final class ControllerClient {
         if(!hasSelection()){notifyPlayer("Select an area or block first");return;}
         Minecraft mc=Minecraft.getInstance();
         if(held(mc).isEmpty()){notifyPlayer("Hold the tablet to perform this operation");return;}
-        mimicA=first();mimicB=second();mc.setScreen(null);
-        if(reset){PacketDistributor.sendToServer(new MimicCommand(mimicA,mimicB,mimicA,true));sampling=false;}
-        else{sampling=true;notifyPlayer("Right-click a solid block to copy its appearance");}
+        mimicA=first();mimicB=second();sampling=false;
+        if(reset){
+            PacketDistributor.sendToServer(new MimicCommand(mimicA,mimicB,net.minecraft.resources.ResourceLocation.withDefaultNamespace("air"),true));mc.setScreen(null);
+        }else mc.setScreen(new MimicPalette(mimicA,mimicB));
     }
     private static void clickSelect(Minecraft mc){
         Vec3 eye=mc.player.getEyePosition(),end=eye.add(mc.player.getLookAngle().scale(24));
@@ -168,13 +169,6 @@ public final class ControllerClient {
         if(mc.screen!=null||held(mc).isEmpty()||mc.player.isSpectator() )return;
         if(event.getAction()!=GLFW.GLFW_PRESS)return;
         event.setCanceled(true);captured=true;
-        if(sampling){
-            HitResult hit=mc.player.pick(24,1f,false);
-            if(hit instanceof BlockHitResult b&&hit.getType()==HitResult.Type.BLOCK){
-                PacketDistributor.sendToServer(new MimicCommand(mimicA,mimicB,b.getBlockPos(),false));sampling=false;
-            }else notifyPlayer("Aim at a solid sample block");
-            return;
-        }
         if(tool==BuildShape.SELECT){clickSelect(mc);return;}
         BlockPos pos=target(mc);if(pos==null)return;
         if(!tool.drag()){send(tool,pos,pos);return;}

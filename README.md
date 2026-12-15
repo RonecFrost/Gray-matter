@@ -1,4 +1,4 @@
-# Gray Matter — 0.4.0
+# Gray Matter — 0.4.1
 Minecraft 1.21.1 / NeoForge 21.1.209 / Java 21.
 
 ## Controller
@@ -11,12 +11,12 @@ Minecraft 1.21.1 / NeoForge 21.1.209 / Java 21.
 - Line, Plane, Cuboid, Hollow, Sphere (ellipsoid), Cylinder: hold right-click, aim at second corner, release to build.
 - Mouse wheel while dragging adjusts free-air endpoint distance (2–24 blocks).
 - Plane uses the shortest drag axis as its normal. Sphere and cylinder fit the drag bounding box.
-- Areas: right-click drag two corners to save named region markers. Up to 128 markers per player/world/dimension, stored locally on the client and retained across sessions. Select: click an area or block to open contextual actions. Sneak-click bypasses area markers. Areas app lists saved regions. Selected outline gold; other markers purple. Drag HUD, saved area list and selection actions display inclusive X x Y x Z dimensions and total block count. Backspace deselects without deleting. Delete while in Select removes only the marker after confirmation. Reclaim and Mine are explicit actions; mining uses vanilla loot and skips containers, nanomaterial, unbreakable blocks. Mimic appearance samples an opaque full cube and changes only nanomaterial appearance; reset restores silver. No functional properties copied. Switching away from held tablet cancels unfinished server work.
+- Areas: right-click drag two corners to save named region markers. Up to 128 markers per player/world/dimension, stored locally on the client and retained across sessions. Select: click an area or block to open contextual actions. Sneak-click bypasses area markers. Areas app lists saved regions. Selected outline gold; other markers purple. Drag HUD, saved area list and selection actions display inclusive X x Y x Z dimensions and total block count. Backspace deselects without deleting. Delete while in Select removes only the marker after confirmation. Reclaim and Mine are explicit actions; mining uses vanilla loot and skips containers, nanomaterial, unbreakable blocks. Mimic appearance opens a searchable, paged creative-style block palette; choose a model and Apply. Default baked-model blocks (including stairs, slabs, flower pots, glass) are supported. Special entity-only models, fluids, and air are excluded. Non-full shapes dissolve into silver grains and reform, then all models use a diagonal white sweep to reveal their texture. Collision and outline follow the chosen shape; functional properties are not copied. Reset restores silver. Switching away from held tablet cancels unfinished server work.
 - Cyan previews show construction, red indicates obstructed cells; large shapes use a bounding box.
 - Storage is 100,000 units, or unlimited with creative reservoir in any game mode.
 - Each block costs one unit. Reclaim returns paid units only.
 
-Prototype limits: 24 blocks per axis, 4,096 voxels per operation, 32-block server range. One batch per player, 8–64 simultaneous assembly tasks per batch. Occupied/unloaded/denied positions are skipped; no nanites are spent on failed placement. Area markers are local to the client; server validates operation positions. Mimicry is prototype full-cube visual-only (block entity rendering).
+Prototype limits: 24 blocks per axis, 4,096 voxels per operation, 32-block server range. One batch per player, 8–64 simultaneous assembly tasks per batch. Occupied/unloaded/denied positions are skipped; no nanites are spent on failed placement. Area markers are local to the client; server validates operation positions. Mimicry is prototype visual and shape-only (block entity rendering; default state, no special entity renderer).
 Creative reservoir has no crafting recipe and works in Survival; obtain via Creative inventory or commands. No recipes, regeneration, factory transport yet.
 
 ## Build
