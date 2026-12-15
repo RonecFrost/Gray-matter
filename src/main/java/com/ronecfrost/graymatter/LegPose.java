@@ -9,10 +9,11 @@ import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /** One compact snapshot replaces hundreds of movement particles per tick. */
 public record LegPose(int entityId, boolean active, Vec3[] feet,float[] extension) implements CustomPacketPayload {
+    public static final int LIMBS=8;
     public static final Type<LegPose> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(GrayMatter.ID,"leg_pose"));
     public static final StreamCodec<RegistryFriendlyByteBuf,LegPose> CODEC=new StreamCodec<>(){
         @Override public LegPose decode(RegistryFriendlyByteBuf b){
-            int id=b.readVarInt();boolean active=b.readBoolean();Vec3[] feet=new Vec3[active?4:0];
+            int id=b.readVarInt();boolean active=b.readBoolean();Vec3[] feet=new Vec3[active?LIMBS:0];
             for(int i=0;i<feet.length;i++)feet[i]=new Vec3(b.readDouble(),b.readDouble(),b.readDouble());
             float[] extension=new float[feet.length];for(int i=0;i<extension.length;i++)extension[i]=Math.clamp(b.readFloat(),0f,1f);
             return new LegPose(id,active,feet,extension);

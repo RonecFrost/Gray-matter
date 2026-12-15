@@ -19,16 +19,17 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4f;
 
-/** Four articulated, nine-segment retracting legs, textured with the animated block atlas sprite. */
+/** Four to eight articulated, nine-segment retracting legs, textured with the animated block atlas sprite. */
 public final class LegRenderer {
     private static final Map<Integer,State> STATES=new HashMap<>();
     private static final ResourceLocation MATERIAL=ResourceLocation.fromNamespaceAndPath(GrayMatter.ID,"block/nanomaterial");
     private static Object world;
     private static int ticks;
     private static final class State {
-        Vec3[] feet;float[] from,to;int updated;
-        State(Vec3[] feet,float[] extension){this.feet=feet;from=new float[4];to=extension;updated=ticks;}
+        Vec3[] feet,priorFeet;float[] from,to;int updated;
+        State(Vec3[] feet,float[] extension){this.feet=feet;priorFeet=feet;from=new float[LegPose.LIMBS];to=extension;updated=ticks;}
         float size(int i,double now){return (float)(from[i]+(to[i]-from[i])*Math.clamp(now-updated,0.,1.));}
+        Vec3 point(int i,double now){return priorFeet[i].lerp(feet[i],Math.clamp(now-updated,0.,1.));}
     }
     private static void checkWorld(){
         Object level=Minecraft.getInstance().level;
@@ -37,11 +38,18 @@ public final class LegRenderer {
     public static void accept(LegPose p){
         checkWorld();
         if(!p.active()){STATES.remove(p.entityId());return;}
-        if(p.feet().length!=4||p.extension().length!=4)return;
+        if(p.feet().length!=LegPose.LIMBS||p.extension().length!=LegPose.LIMBS)return;
         State s=STATES.get(p.entityId());
         if(s==null){STATES.put(p.entityId(),new State(p.feet(),p.extension()));return;}
-        float[] previous=new float[4];for(int i=0;i<4;i++)previous[i]=s.feet[i].distanceToSqr(p.feet()[i])>.0001?0:s.size(i,ticks);
-        s.feet=p.feet();s.from=previous;s.to=p.extension();s.updated=ticks;
+        float[] previous=new float[LegPose.LIMBS];Vec3[] prior=new Vec3[LegPose.LIMBS];
+        for(int i=0;i<LegPose.LIMBS;i++){
+            float size=s.size(i,ticks);
+            double distance=s.feet[i].distanceToSqr(p.feet()[i]);
+            boolean slide=distance<=.36&&size>.85f&&p.extension()[i]>.85f;
+            prior[i]=slide?s.point(i,ticks):p.feet()[i];
+            previous[i]=distance>.0001&&!slide?0:size;
+        }
+        s.feet=p.feet();s.priorFeet=prior;s.from=previous;s.to=p.extension();s.updated=ticks;
     }
     public static void tick(){
         checkWorld();ticks++;
@@ -68,25 +76,27 @@ public final class LegRenderer {
             // Follow the torso rather than the head, so looking sideways does not move the attachment.
             double yaw=Math.toRadians(Mth.rotLerp(partial,p.yBodyRotO,p.yBodyRot));
             Vec3 front=new Vec3(-Math.sin(yaw),0,Math.cos(yaw)),right=new Vec3(-front.z,0,front.x);
-            for(int i=0;i<4;i++){
-                double side=(i==0||i==3)?-1:1;
-                boolean upper=i<2;
-                Vec3 hip=body.add(0,upper?1.33:.98,0).add(right.scale(side*.19)).subtract(front.scale(.21));
+            for(int i=0;i<LegPose.LIMBS;i++){
+                boolean reserve=i>=4;
+                double side=(reserve?i%2==0:i==0||i==3)?-1:1;
+                boolean upper=i<2||i==4||i==5;
+                Vec3 hip=body.add(0,reserve?(upper?1.17:.82):(upper?1.33:.98),0)
+                    .add(right.scale(side*(reserve?.27:.19))).subtract(front.scale(reserve?.12:.21));
                 float extension=state.size(i,ticks+partial);if(extension<.002f)continue;
-                Vec3 foot=state.feet[i];
+                Vec3 foot=state.point(i,ticks+partial);
                 if(hip.distanceTo(foot)>20)continue;
                 double span=hip.distanceTo(foot);
                 Vec3 outward=new Vec3(foot.x-hip.x,0,foot.z-hip.z);
                 if(outward.lengthSqr()<.01)outward=right.scale(side);
                 outward=outward.normalize();
                 // Short shoulder, raised outward knee, long tapered lower leg; stretch as foot position changes.
-                Vec3 shoulder=hip.add(right.scale(side*(.62+Math.min(.42,span*.055))))
+                Vec3 shoulder=hip.add(right.scale(side*((reserve?.82:.62)+Math.min(.42,span*.055))))
                     .subtract(front.scale(.52)).add(0,upper?.48:-.10,0);
                 double bend=foot.y>hip.y+.6?-.38:.64+Math.min(.6,span*.07);
                 Vec3 knee=shoulder.lerp(foot,.36).add(outward.scale(.65+Math.min(1.25,span*.13)))
                     .add(0,bend,0);
                 int light=LevelRenderer.getLightColor(mc.level,BlockPos.containing(hip));
-                leg(out,matrix,sprite,new Vec3[]{hip,shoulder,knee,foot},extension,cam,light,viewRight,viewUp,ticks+partial,entry.getKey()*4+i);
+                leg(out,matrix,sprite,new Vec3[]{hip,shoulder,knee,foot},extension,cam,light,viewRight,viewUp,ticks+partial,entry.getKey()*LegPose.LIMBS+i);
             }
         }
         buffers.endBatch(type);

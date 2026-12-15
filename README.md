@@ -1,4 +1,4 @@
-# Gray Matter — 0.5.6
+# Gray Matter — 0.5.7
 Minecraft 1.21.1 / NeoForge 21.1.209 / Java 21.
 
 ## Controller
@@ -40,3 +40,6 @@ Active mining/area/blueprint-capture drag cages and selected markers render thro
 
 ### Reforming movement legs
 Nine tapered articulated segments per leg. Upper legs scout the last deliberate movement direction, retaining an existing foothold if no forward anchor is available. Legs retract at the old anchor and grow toward a new anchor without sliding between footholds. Real terrain support still required.
+
+### Adaptive support limbs
+Four primary nine-segment legs plus up to four reserve limbs. Smoothed travel speed and missing primary anchors trigger reserve deployment in staggered stages; slowing retracts them toward four. Reformation takes roughly 0.75–1.1 seconds, including up to four ticks of verified short surface scraping before retraction. A last valid support is preserved when possible; reserve limbs must find real terrain and cannot sustain unsupported flight.
