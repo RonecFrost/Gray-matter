@@ -25,6 +25,8 @@ public final class ControllerClient {
     public static final KeyMapping CLEAR=new KeyMapping("key.graymatter.clear",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_BACKSPACE,"key.categories.graymatter");
     public static final KeyMapping SELECT_TOOL=new KeyMapping("key.graymatter.select_tool",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_G,"key.categories.graymatter");
     static BuildShape tool=BuildShape.SINGLE;
+    private static boolean miningHeld=false;
+    private static int nextMineTick=0;
     static BuildShape placement=BuildShape.SINGLE;
     static boolean hollow=false;
     static List<BlockPos> blocks(BuildShape shape,BlockPos a,BlockPos b){return shape.blocks(a,b,hollow&&shape.hollowable());}
@@ -102,17 +104,17 @@ public final class ControllerClient {
     }
     static BlockPos target(Minecraft mc){
         if(mc.player==null)return null;
-        boolean existing=tool==BuildShape.AREA||tool==BuildShape.SELECT||tool.removing()||tool.appearanceTool();
+        boolean existing=tool==BuildShape.AREA||tool==BuildShape.SELECT||tool.removing()||tool.appearanceTool()||tool==BuildShape.BLUEPRINT_CAPTURE;
         HitResult hit=mc.player.pick(24,1f,false);
         if(!freeAim&&hit instanceof BlockHitResult b&&hit.getType()==HitResult.Type.BLOCK)
             return existing?b.getBlockPos():b.getBlockPos().relative(b.getDirection());
-        if(existing&&anchor==null&&tool!=BuildShape.AREA)return null;
+        if(existing&&anchor==null&&tool!=BuildShape.AREA&&tool!=BuildShape.BLUEPRINT_CAPTURE)return null;
         Vec3 p=mc.player.getEyePosition().add(mc.player.getLookAngle().scale(depth));
         return BlockPos.containing(p);
     }
     static boolean hasSelection(){return AreaStore.hasSelection();}
     static void selectTool(BuildShape next){
-        anchor=null;freeAim=false;
+        anchor=null;freeAim=false;miningHeld=false;
         sampling=false;
         if(next==BuildShape.DELETE){delete();return;}
         if(next!=BuildShape.MOVEMENT)tool=next;
@@ -185,6 +187,11 @@ public final class ControllerClient {
         else{AreaStore.clear();notifyPlayer("No area or block selected");return;}
         mc.setScreen(new ToolWheel(ToolWheel.Page.ACTIONS));
     }
+    private static void mineHeld(Minecraft mc){
+        if(mc.player==null||mc.player.tickCount<nextMineTick)return;
+        nextMineTick=mc.player.tickCount+10;
+        BlockPos pos=target(mc);if(pos!=null&&!mc.level.getBlockState(pos).isAir())send(BuildShape.MINE_SINGLE,pos,pos);
+    }
     private static void send(BuildShape shape,BlockPos a,BlockPos b){
         if(!BuildShape.validBounds(a,b)||blocks(shape,a,b).size()>BuildShape.MAX_BLOCKS){
             notifyPlayer("Area too large: 24 blocks per axis / 4,096 voxels");return;
@@ -193,7 +200,7 @@ public final class ControllerClient {
     }
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
         Minecraft mc=Minecraft.getInstance();
-        if(world!=mc.level){world=mc.level;anchor=null;sampling=false;tool=BuildShape.SINGLE;placement=BuildShape.SINGLE;ToolWheel.resetPage();undoOrder.clear();debugProperties.clear();captured=false;freeAim=false;movementSent=false;movementEnabled=false;lastInput=-1;lastInputTick=-100;}
+        if(world!=mc.level){world=mc.level;miningHeld=false;nextMineTick=0;BlueprintLibrary.active=null;anchor=null;sampling=false;tool=BuildShape.SINGLE;placement=BuildShape.SINGLE;ToolWheel.resetPage();undoOrder.clear();debugProperties.clear();captured=false;freeAim=false;movementSent=false;movementEnabled=false;lastInput=-1;lastInputTick=-100;}
         AreaStore.sync(mc);
         boolean holding=!held(mc).isEmpty();
         boolean carrying=Supplies.hasController(mc.player);
@@ -215,7 +222,10 @@ public final class ControllerClient {
                 }
             }
         }
-        if(!holding||mc.screen!=null){anchor=null;freeAim=false;}
+        if(!holding||mc.screen!=null){anchor=null;freeAim=false;miningHeld=false;}
+        if(miningHeld&&tool==BuildShape.MINE_SINGLE&&mc.screen==null&&holding){
+            if(GLFW.glfwGetMouseButton(mc.getWindow().getWindow(),GLFW.GLFW_MOUSE_BUTTON_RIGHT)==GLFW.GLFW_PRESS)mineHeld(mc);else miningHeld=false;
+        }
         if(!holding)sampling=false;
         LegRenderer.tick();
         while(MOVEMENT.consumeClick())if(carrying&&mc.screen==null)toggleMovement();
@@ -234,6 +244,11 @@ public final class ControllerClient {
     }
     @SubscribeEvent public static void mouse(InputEvent.MouseButton.Pre event){
         Minecraft mc=Minecraft.getInstance();
+        if(mc.screen==null&&!held(mc).isEmpty()&&tool.mining()&&event.getButton()==GLFW.GLFW_MOUSE_BUTTON_LEFT){
+            event.setCanceled(true);
+            if(event.getAction()==GLFW.GLFW_PRESS){anchor=null;freeAim=false;miningHeld=false;PacketDistributor.sendToServer(new ControlCommand(3));notifyPlayer("Mining cancelled");}
+            return;
+        }
         if(mc.screen==null&&!held(mc).isEmpty()&&tool==BuildShape.ROTATE&&debugStick&&event.getButton()==GLFW.GLFW_MOUSE_BUTTON_LEFT){
             event.setCanceled(true);
             if(event.getAction()==GLFW.GLFW_PRESS&&!mc.player.isSpectator())debugClick(mc,target(mc),true,Screen.hasShiftDown());
@@ -244,12 +259,13 @@ public final class ControllerClient {
         }
         if(event.getButton()!=GLFW.GLFW_MOUSE_BUTTON_RIGHT)return;
         if(event.getAction()==GLFW.GLFW_RELEASE&&captured){
-            captured=false;
+            captured=false;miningHeld=false;
             if(mc.screen==null)event.setCanceled(true);
             if(mc.screen==null&&!held(mc).isEmpty()&&anchor!=null){
                 BlockPos end=target(mc);
                 if(end!=null){
-                    if(tool==BuildShape.AREA){
+                    if(tool==BuildShape.BLUEPRINT_CAPTURE){BlueprintScreen.capture(anchor,end,ToolWheel.Page.BLUEPRINTS);}
+                    else if(tool==BuildShape.AREA){
                         if(BuildShape.validBounds(anchor,end)&&BuildShape.SOLID.blocks(anchor,end).size()<=BuildShape.MAX_BLOCKS){
                             AreaStore.Area a=AreaStore.add(anchor,end);notifyPlayer(a==null?"Area limit reached (128)":a.name()+" saved: "+a.dimensions()+" blocks");
                         }else notifyPlayer("Area too large");
@@ -263,6 +279,8 @@ public final class ControllerClient {
         event.setCanceled(true);captured=true;
         if(tool==BuildShape.SELECT){clickSelect(mc,false,Screen.hasControlDown());return;}
         BlockPos pos=target(mc);if(pos==null)return;
+        if(tool==BuildShape.MINE_SINGLE){miningHeld=true;nextMineTick=0;mineHeld(mc);return;}
+        if(tool==BuildShape.BLUEPRINT_PLACE){BlueprintLibrary.place(pos);return;}
         if(tool.appearanceTool()){useAppearanceTool(pos,mc.player.isShiftKeyDown());return;}
         if(!tool.drag()){send(tool,pos,pos);return;}
         anchor=pos;

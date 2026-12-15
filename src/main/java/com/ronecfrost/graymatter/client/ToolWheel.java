@@ -10,7 +10,7 @@ import net.minecraft.network.chat.Component;
 
 /** A tablet launcher. Each page owns its widgets; no late blur/background pass. */
 public final class ToolWheel extends Screen {
-    enum Page{HOME,BUILD,ACTIONS,AREAS,MOVEMENT}
+    enum Page{HOME,BUILD,ACTIONS,AREAS,MOVEMENT,MINING,BLUEPRINTS}
     private final Page page;
     private static Page lastPage=Page.HOME;
     private static final ArrayDeque<Page> history=new ArrayDeque<>();
@@ -43,12 +43,22 @@ public final class ToolWheel extends Screen {
         movementToggle=button(toggleLabel(),right-88,y+8,64,18,this::toggle);
         button("X",right-20,y+8,20,18,()->minecraft.setScreen(null));
         if(page==Page.HOME){
-            int appW=(w-42)/2,appH=Math.min(68,(h-78)/2);
+            int appW=(w-42)/2,appH=Math.max(18,Math.min(42,(h-83)/3));
             button("BUILD",left,top+10,appW,appH,()->go(Page.BUILD));
             button("AREAS ("+AreaStore.areas.size()+")",right-appW,top+10,appW,appH,()->go(Page.AREAS));
-            button("MOVEMENT",left,top+appH+20,appW,26,()->go(Page.MOVEMENT));
-            Button selection=button("Selection actions",right-appW,top+appH+20,appW,26,()->go(Page.ACTIONS));
+            button("MOVEMENT",left,top+appH+16,appW,appH,()->go(Page.MOVEMENT));
+            Button selection=button("Selection actions",right-appW,top+appH+16,appW,appH,()->go(Page.ACTIONS));
+            button("MINING",left,top+2*appH+22,appW,appH,()->go(Page.MINING));
+            button("BLUEPRINTS",right-appW,top+2*appH+22,appW,appH,()->go(Page.BLUEPRINTS));
             selection.active=ControllerClient.hasSelection();
+        }else if(page==Page.MINING){
+            BuildShape[] mining={BuildShape.MINE_SINGLE,BuildShape.MINE_PLANE,BuildShape.MINE_BOX};
+            String[] names={"Single","Plane","Cuboid"};
+            for(int i=0;i<3;i++){BuildShape m=mining[i];button(names[i],left,top+12+i*27,w-26,23,()->{ControllerClient.selectTool(m);minecraft.setScreen(null);});}
+        }else if(page==Page.BLUEPRINTS){
+            button("Open blueprint library",left,top+12,w-26,24,()->minecraft.setScreen(new BlueprintScreen()));
+            button("Capture new area",left,top+42,w-26,24,()->{ControllerClient.selectTool(BuildShape.BLUEPRINT_CAPTURE);minecraft.setScreen(null);});
+            button("Equip last blueprint",left,top+72,w-26,24,()->{ControllerClient.selectTool(BuildShape.BLUEPRINT_PLACE);minecraft.setScreen(null);}).active=BlueprintLibrary.active!=null;
         }else if(page==Page.MOVEMENT){
             int bw=Math.min(176,w-26);
             movementPageToggle=button(ControllerClient.movementEnabled?"Disable movement":"Enable movement",mid-bw/2,top+42,bw,26,this::toggle);
@@ -79,6 +89,7 @@ public final class ToolWheel extends Screen {
             button("State brush",right-bw,by+27,bw,22,()->minecraft.setScreen(new PropertyPad(AreaStore.regions(),Page.ACTIONS))).active=selected;
             button("Deselect",left,by+54,bw,22,()->{AreaStore.clear();minecraft.setScreen(null);}).active=selected;
             button("Delete area marker",right-bw,by+54,bw,22,()->{ControllerClient.selectTool(BuildShape.SELECT);ControllerClient.delete();}).active=AreaStore.selected!=null;
+            button("Save as blueprint",left,by+81,w-26,22,()->{var a=AreaStore.selected; if(a!=null)BlueprintScreen.capture(a.a(),a.b(),Page.ACTIONS);}).active=AreaStore.count()==1&&AreaStore.selectedBlocks.isEmpty();
         }else{
             int rows=Math.max(1,(h-80)/22),maxPage=Math.max(0,(AreaStore.areas.size()-1)/rows);
             listPage=Math.min(listPage,maxPage);
@@ -97,13 +108,17 @@ public final class ToolWheel extends Screen {
         g.fill(x,y,x+w,y+h,0xff52616a);
         g.fill(x+4,y+4,x+w-4,y+h-4,0xff17242c);
         g.fill(x+8,y+30,x+w-8,y+31,0xff537e8d);
-        String title=switch(page){case HOME->"TABLET";case BUILD->"BUILD";case ACTIONS->"SELECT";case AREAS->"AREAS";case MOVEMENT->"MOVE";};
+        String title=switch(page){case HOME->"TABLET";case BUILD->"BUILD";case ACTIONS->"SELECT";case AREAS->"AREAS";case MOVEMENT->"MOVE";case MINING->"MINE";case BLUEPRINTS->"BLUEPRINTS";};
         int titleLeft=x+78,titleRight=x+w-105;
         g.drawCenteredString(font,title,(titleLeft+titleRight)/2,y+13,0x9ce2e9);
         updateToggle();
         if(page==Page.HOME){
             g.drawCenteredString(font,"Nanites: "+(minecraft.player==null?"--":Supplies.display(minecraft.player)),x+w/2,y+34,0xc5d4da);
             g.drawCenteredString(font,"Choose an app",x+w/2,y+h-20,0x90a7b0);
+        }else if(page==Page.MINING){
+            g.drawCenteredString(font,"Single: hold right-click to mine",x+w/2,y+h-37,0xc4d9df);
+            g.drawCenteredString(font,"Plane / Cuboid: drag and release",x+w/2,y+h-25,0xc4d9df);
+            g.drawCenteredString(font,"Left-click cancels mining",x+w/2,y+h-13,0x90a7b0);
         }else if(page==Page.MOVEMENT){
             g.drawCenteredString(font,"NANOTUBE MOVEMENT",x+w/2,y+40,0x9ce2e9);
             g.drawCenteredString(font,ControllerClient.movementEnabled?"Status: ENABLED":"Status: DISABLED",x+w/2,y+57,ControllerClient.movementEnabled?0x9ce2e9:0xbfcbd0);

@@ -30,6 +30,7 @@ public final class GrayMatter {
         ITEMS.register("nanite_storage", () -> new ReservoirItem(false));
     public static final net.neoforged.neoforge.registries.DeferredItem<ReservoirItem> CREATIVE_STORAGE =
         ITEMS.register("creative_nanite_storage", () -> new ReservoirItem(true));
+    public static final net.neoforged.neoforge.registries.DeferredItem<ResourceTankItem> CREATIVE_RESOURCES=ITEMS.register("creative_resource_tank",ResourceTankItem::new);
     public static final net.neoforged.neoforge.registries.DeferredItem<ControllerItem> CONTROLLER =
         ITEMS.register("nanite_controller", ControllerItem::new);
     public static final net.neoforged.neoforge.registries.DeferredHolder<net.minecraft.core.particles.ParticleType<?>, SimpleParticleType> SWARM =
@@ -45,7 +46,7 @@ public final class GrayMatter {
             .title(Component.translatable("itemGroup.graymatter.tools"))
             .icon(() -> new ItemStack(CONTROLLER.get()))
             .displayItems((params, out) -> {
-                out.accept(STORAGE.get()); out.accept(CREATIVE_STORAGE.get()); out.accept(CONTROLLER.get());
+                out.accept(STORAGE.get()); out.accept(CREATIVE_STORAGE.get()); out.accept(CREATIVE_RESOURCES.get()); out.accept(CONTROLLER.get());
             }).build());
         NeoForge.EVENT_BUS.addListener(AssemblyJobs::tick);
         NeoForge.EVENT_BUS.addListener(AssemblyJobs::stop);

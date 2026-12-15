@@ -10,11 +10,13 @@ import net.minecraft.core.BlockPos;
 /** Pure shared geometry: the client preview and server use exactly the same voxel set. */
 public enum BuildShape {
     SINGLE("Single"), LINE("Line"), PLANE("Plane"), SOLID("Cuboid"), HOLLOW("Hollow"),
-    SPHERE("Sphere"), CYLINDER("Cylinder"), SELECT("Select"), RECLAIM("Reclaim"), DELETE("Delete area"), MOVEMENT("Movement"), AREA("Areas"), MINE("Mine"), MIMIC("Mimic"), ROTATE("State brush"), UNMIMIC("Unmimic"), CIRCLE("Circle");
+    SPHERE("Sphere"), CYLINDER("Cylinder"), SELECT("Select"), RECLAIM("Reclaim"), DELETE("Delete area"), MOVEMENT("Movement"), AREA("Areas"), MINE("Mine"), MIMIC("Mimic"), ROTATE("State brush"), UNMIMIC("Unmimic"), CIRCLE("Circle"), MINE_SINGLE("Mine: Single"), MINE_PLANE("Mine: Plane"), MINE_BOX("Mine: Cuboid"), BLUEPRINT_CAPTURE("Blueprint: Capture"), BLUEPRINT_PLACE("Blueprint: Place");
     public final String label;
     BuildShape(String label) { this.label = label; }
-    public boolean removing() { return this == RECLAIM || this == DELETE || this == MINE; }
-    public boolean drag() { return this != SINGLE && this != RECLAIM && this != DELETE && this != MOVEMENT && this != SELECT && this != MINE && !appearanceTool(); }
+    public boolean removing() { return this == RECLAIM || this == DELETE || mining(); }
+    public boolean mining(){return this==MINE||this==MINE_SINGLE||this==MINE_PLANE||this==MINE_BOX;}
+    public boolean blueprint(){return this==BLUEPRINT_CAPTURE||this==BLUEPRINT_PLACE;}
+    public boolean drag() { return this != SINGLE && this != RECLAIM && this != DELETE && this != MOVEMENT && this != SELECT && this != MINE && this!=MINE_SINGLE && this!=BLUEPRINT_PLACE && !appearanceTool(); }
     public boolean appearanceTool(){return this==MIMIC||this==ROTATE||this==UNMIMIC;}
     public boolean placement(){return this==SINGLE||this==LINE||this==PLANE||this==SOLID||this==HOLLOW||this==SPHERE||this==CYLINDER||this==CIRCLE;}
     public boolean hollowable(){return this==PLANE||this==SOLID||this==HOLLOW||this==SPHERE||this==CYLINDER||this==CIRCLE;}
@@ -26,6 +28,9 @@ public enum BuildShape {
     }
     public List<BlockPos> blocks(BlockPos a, BlockPos b){return blocks(a,b,false);}
     public List<BlockPos> blocks(BlockPos a, BlockPos b,boolean hollow) {
+        if(this==MINE_SINGLE||this==BLUEPRINT_PLACE)return SINGLE.blocks(a,a);
+        if(this==MINE_PLANE)return PLANE.blocks(a,b,false);
+        if(this==MINE_BOX||this==BLUEPRINT_CAPTURE)return SOLID.blocks(a,b,false);
         if (!validBounds(a,b)) return List.of();
         if (this == SINGLE || this == RECLAIM || appearanceTool()) return List.of(a);
         List<BlockPos> out = new ArrayList<>();

@@ -24,6 +24,7 @@ public record ControlCommand(int action) implements CustomPacketPayload {
                 p.getOffhandItem().getItem() instanceof ControllerItem?InteractionHand.OFF_HAND:null;
             if(h==null||p.isSpectator())return;
             if(m.action==2)AssemblyJobs.undo(p,h);
+            if(m.action==3)AssemblyJobs.cancelMining(p);
         });
     }
 }

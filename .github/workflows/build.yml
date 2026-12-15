@@ -59,4 +59,4 @@ jobs:
           fi
           jar="build/libs/gray-matter-neoforge-1.21.1-$VERSION.jar"
           test -f "$jar"
-          gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | NeoForge 1.21.1" --notes "Minecraft 1.21.1 / NeoForge / Java 21. v0.4.7 groups placement tools in a radial submenu, adds a shared Hollow toggle and Circle shape, and supports a Select hotkey and mixed block/area multi-selection." --latest
+          gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | NeoForge 1.21.1" --notes "Minecraft 1.21.1 / NeoForge / Java 21. v0.5.0 adds continuous and area mining, a Create-compatible NBT blueprint library and prototype real-block fabrication with an uncraftable Creative Resource Tank." --latest

@@ -40,6 +40,7 @@ public final class AssemblyJobs {
         final List<Placement> placed=new ArrayList<>();
         Map<BlockPos,Placement> undo;
         boolean mining,mimicking;
+        Map<BlockPos,BlockState> blueprint;
         int mimicAction;
         String property="";
         BlockState appearance;
@@ -65,21 +66,21 @@ public final class AssemblyJobs {
         if(!allowed(p,a)||!allowed(p,b)||!BuildShape.validBounds(a,b)){
             message(p,"Area outside construction range");return;
         }
-        if(BATCHES.containsKey(p.getUUID())||BATCHES.size()>=MAX_BATCHES){message(p,"Nanite operation already running");return;}
+        if(BATCHES.containsKey(p.getUUID())||BATCHES.size()>=MAX_BATCHES){if(shape!=BuildShape.MINE_SINGLE)message(p,"Nanite operation already running");return;}
         List<BlockPos> blocks=shape.blocks(a,b,hollow&&shape.hollowable());
         if(blocks.isEmpty()||blocks.size()>BuildShape.MAX_BLOCKS){message(p,"Selection too large (4,096 blocks maximum)");return;}
         boolean remove=shape.removing();
         List<BlockPos> eligible=new ArrayList<>();
         for(BlockPos pos:blocks){
             if(!allowed(p,pos))continue;
-            if(shape==BuildShape.MINE?mineable(p,pos):remove?NaniteBlock.isMaterial(p.serverLevel().getBlockState(pos)):canPlace(p,pos,hand))
+            if(shape.mining()?mineable(p,pos):remove?NaniteBlock.isMaterial(p.serverLevel().getBlockState(pos)):canPlace(p,pos,hand))
                 eligible.add(pos);
         }
-        if(eligible.isEmpty()){message(p,shape==BuildShape.MINE?"No mineable blocks in selection":remove?"No nanomaterial in selection":"No empty build positions");return;}
-        if(shape==BuildShape.MINE&&Supplies.total(p)<=0){message(p,"Need available nanites");return;}
+        if(eligible.isEmpty()){if(shape==BuildShape.MINE_SINGLE)return;message(p,shape.mining()?"No mineable blocks in selection":remove?"No nanomaterial in selection":"No empty build positions");return;}
+        if(shape.mining()&&Supplies.total(p)<=0){message(p,"Need available nanites");return;}
         if(!remove&&Supplies.total(p)<eligible.size()){message(p,"Not enough nanites: "+eligible.size()+" required");return;}
         if(remove&&shape!=BuildShape.MINE&&Supplies.find(p,true).isEmpty()&&Supplies.find(p,false).isEmpty()){message(p,"No compatible reservoir");return;}
-        Batch batch=new Batch(p,hand,remove,eligible,speed);batch.mining=shape==BuildShape.MINE;BATCHES.put(p.getUUID(),batch);
+        Batch batch=new Batch(p,hand,remove,eligible,speed);batch.mining=shape.mining();BATCHES.put(p.getUUID(),batch);
         message(p,(batch.mining?"Mining ":remove?"Reclaiming ":"Assembling ")+eligible.size()+" blocks");
     }
     public static void tick(ServerTickEvent.Post event){
@@ -96,7 +97,16 @@ public final class AssemblyJobs {
             if(!(p.getItemInHand(b.hand).getItem() instanceof ControllerItem)){
                 message(p,"Nanite operation cancelled");remember(entry.getKey(),b);globalActive-=b.active.size();it.remove();continue;
             }
-            if(b.remove){
+            if(b.mining){
+                for(int n=0;n<64&&globalActive<GLOBAL_ACTIVE&&b.active.size()<b.parallel&&!b.pending.isEmpty();n++){
+                    BlockPos pos=b.pending.remove();if(mineable(p,pos)){b.active.add(new Task(pos));globalActive++;}else b.skipped++;
+                }
+                Iterator<Task> mining=b.active.iterator();while(mining.hasNext()){
+                    Task t=mining.next();if(!mineable(p,t.pos)||Supplies.total(p)<=0){mining.remove();globalActive--;b.skipped++;continue;}
+                    if(t.age==0||t.age==4)emitWave(b.level,t.pos,t.age,p,b.hand,b.parallel,b.duration);
+                    if(++t.age>=Math.max(6,b.duration)){if(mine(p,t.pos,b.hand))b.done++;else b.skipped++;mining.remove();globalActive--;}
+                }
+            }else if(b.remove){
                 for(int n=0;n<Math.max(2,b.parallel/4)&&!b.pending.isEmpty();n++){
                     BlockPos pos=b.pending.remove();
                     Placement expected=b.undo==null?null:b.undo.get(pos);
@@ -116,16 +126,43 @@ public final class AssemblyJobs {
                     if(!canPlace(p,t.pos,b.hand)){tasks.remove();globalActive--;b.skipped++;continue;}
                     if(t.age<=Math.max(0,b.duration-5)&&t.age%Math.max(1,b.duration/5)==0)emitWave(b.level,t.pos,t.age,p,b.hand,b.parallel,b.duration);
                     if(++t.age>=b.duration){
-                        Placement placed=finish(b.level,t.pos,p,b.hand);
-                        if(placed!=null){b.done++;b.placed.add(placed);}else b.skipped++;
+                        if(b.blueprint!=null){if(finishBlueprint(b.level,t.pos,p,b.hand,b.blueprint.get(t.pos)))b.done++;else b.skipped++;}
+                        else{Placement placed=finish(b.level,t.pos,p,b.hand);if(placed!=null){b.done++;b.placed.add(placed);}else b.skipped++;}
                         tasks.remove();globalActive--;
                     }
                 }
             }
             if(b.pending.isEmpty()&&b.active.isEmpty()){
-                message(p,(b.undo!=null?"Undid ":b.mining?"Mined ":b.mimicking?"Reskinned ":b.remove?"Reclaimed ":"Built ")+b.done+" blocks"+(b.skipped>0?" ("+b.skipped+" skipped)":""));remember(entry.getKey(),b);it.remove();
+                message(p,(b.undo!=null?"Undid ":b.mining?"Mined ":b.mimicking?"Reskinned ":b.blueprint!=null?"Fabricated ":b.remove?"Reclaimed ":"Built ")+b.done+" blocks"+(b.skipped>0?" ("+b.skipped+" skipped)":""));remember(entry.getKey(),b);it.remove();
             }
         }
+    }
+    public static void cancelMining(ServerPlayer p){
+        Batch b=BATCHES.get(p.getUUID());if(b!=null&&b.mining){BATCHES.remove(p.getUUID());message(p,"Mining cancelled");}
+    }
+    public static void blueprint(ServerPlayer p,BlockPos origin,net.minecraft.nbt.CompoundTag data,int speed,InteractionHand hand){
+        if(!ResourceTankItem.available(p)||Supplies.total(p)<=0){message(p,"Blueprint fabrication requires a resource tank and available nanites");return;}
+        if(BATCHES.containsKey(p.getUUID())||BATCHES.size()>=MAX_BATCHES){message(p,"Nanite operation already running");return;}
+        try{
+            BlueprintData.Plan plan=BlueprintData.parse(data,p.serverLevel().registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.BLOCK));
+            Map<BlockPos,BlockState> target=new LinkedHashMap<>();
+            for(var e:plan.blocks().entrySet()){
+                BlockPos pos=origin.offset(e.getKey());
+                if(!allowed(p,pos)){message(p,"Blueprint outside loaded construction range");return;}
+                if(canPlace(p,pos,hand))target.put(pos,e.getValue());
+            }
+            if(target.isEmpty()){message(p,"No empty printable positions");return;}
+            List<BlockPos> order=new ArrayList<>(target.keySet());order.sort(Comparator.comparingInt(BlockPos::getY));
+            Batch b=new Batch(p,hand,false,order,speed);b.blueprint=target;BATCHES.put(p.getUUID(),b);
+            message(p,"Fabricating "+target.size()+" real blocks ("+plan.skipped()+" unsupported skipped)");
+        }catch(RuntimeException e){message(p,"Invalid schematic: "+e.getMessage());}
+    }
+    private static boolean finishBlueprint(ServerLevel l,BlockPos pos,ServerPlayer p,InteractionHand hand,BlockState state){
+        if(state==null||!ResourceTankItem.available(p)||Supplies.total(p)<=0||!canPlace(p,pos,hand)||!BlueprintData.printable(state))return false;
+        BlockSnapshot snap=BlockSnapshot.create(l.dimension(),l,pos,Block.UPDATE_ALL);
+        if(!l.setBlock(pos,state,Block.UPDATE_ALL))return false;
+        if(EventHooks.onBlockPlace(p,snap,Direction.UP)){snap.restore();return false;}
+        return true;
     }
     private static Placement finish(ServerLevel l,BlockPos pos,ServerPlayer p,InteractionHand hand){
         ItemStack supply=Supplies.find(p,false);

@@ -22,18 +22,19 @@ public record AreaCommand(int tool, BlockPos first, BlockPos second, int speed,b
     };
     @Override public Type<AreaCommand> type() { return TYPE; }
     public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("11").playToServer(TYPE,CODEC,AreaCommand::handle)
+        event.registrar("12").playToServer(TYPE,CODEC,AreaCommand::handle)
             .playToServer(ControlCommand.TYPE,ControlCommand.CODEC,ControlCommand::handle)
             .playToClient(LegPose.TYPE,LegPose.CODEC,LegPose::handle)
             .playToServer(MimicCommand.TYPE,MimicCommand.CODEC,MimicCommand::handle)
-            .playToServer(RegionCommand.TYPE,RegionCommand.CODEC,RegionCommand::handle);
+            .playToServer(RegionCommand.TYPE,RegionCommand.CODEC,RegionCommand::handle)
+            .playToServer(BlueprintCommand.TYPE,BlueprintCommand.CODEC,BlueprintCommand::handle);
     }
     private static void handle(AreaCommand msg, IPayloadContext ctx) {
         ctx.enqueueWork(() -> {
             if (!(ctx.player() instanceof ServerPlayer p)) return;
             if (msg.tool<0||msg.tool>=BuildShape.values().length) return;
             BuildShape shape=BuildShape.values()[msg.tool];
-            if(shape==BuildShape.SELECT||shape==BuildShape.MOVEMENT||shape==BuildShape.AREA||shape.appearanceTool()) return;
+            if(shape==BuildShape.SELECT||shape==BuildShape.MOVEMENT||shape==BuildShape.AREA||shape.appearanceTool()||shape.blueprint()) return;
             InteractionHand hand=p.getMainHandItem().getItem() instanceof ControllerItem?InteractionHand.MAIN_HAND:
                 p.getOffhandItem().getItem() instanceof ControllerItem?InteractionHand.OFF_HAND:null;
             if(hand!=null) AssemblyJobs.area(p,shape,msg.first,msg.second,hand,Math.clamp(msg.speed,0,100),msg.hollow);
