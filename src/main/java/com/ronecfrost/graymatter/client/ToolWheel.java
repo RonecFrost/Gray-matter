@@ -12,16 +12,17 @@ import net.minecraft.network.chat.Component;
 public final class ToolWheel extends Screen {
     private static final BuildShape[] TOOLS=Arrays.stream(BuildShape.values()).filter(t->t!=BuildShape.MOVEMENT).toArray(BuildShape[]::new);
     private Button movement;
+    private AbstractSliderButton speedSlider;
     public ToolWheel(){super(Component.literal("Nanite Controller"));}
     @Override public boolean isPauseScreen(){return false;}
     private boolean compact(){return width<365;}
-    private int cx(){return compact()?width/2:width/2-44;}
+    private int cx(){return compact()?width/2:(width-132)/2;}
     private int cy(){return compact()?height/2-12:height/2-4;}
-    private int radius(){return Math.max(30,Math.min(110,Math.min(compact()?width/2-8:width/2-56,height/2-(compact()?51:38))));}
+    private int radius(){return Math.max(30,Math.min(110,Math.min(compact()?width/2-8:(width-150)/2-8,height/2-(compact()?51:38))));}
     private Component movementLabel(){return Component.literal("Movement: "+(ControllerClient.movementEnabled?"ON":"OFF"));}
     @Override protected void init(){
         int w=Math.min(220,width-12);
-        addRenderableWidget(new AbstractSliderButton((width-w)/2,height-23,w,20,Component.empty(),ControllerClient.speed/100.0){
+        speedSlider=addRenderableWidget(new AbstractSliderButton((width-w)/2,height-23,w,20,Component.empty(),ControllerClient.speed/100.0){
             {updateMessage();}
             @Override protected void updateMessage(){setMessage(Component.literal("Assembly speed: "+Math.round(value*100)+"%"));}
             @Override protected void applyValue(){ControllerClient.speed=(int)Math.round(value*100);}
@@ -67,7 +68,8 @@ public final class ToolWheel extends Screen {
         g.drawCenteredString(font,h<0?"Choose a tool":TOOLS[h].label,cx,Math.max(3,cy-r-14),0xffffff);
         if(!compact())g.drawCenteredString(font,ControllerClient.MOVEMENT.getTranslatedKeyMessage().getString()+" to toggle",movement.getX()+58,movement.getY()+25,0xc4d4db);
         // Screen.render includes renderBackground in 1.21.1. Render only widgets, after our own dim layer.
-        for(var widget:renderables)widget.render(g,mouseX,mouseY,partial);
+        speedSlider.render(g,mouseX,mouseY,partial);
+        movement.render(g,mouseX,mouseY,partial);
     }
     @Override public boolean mouseClicked(double x,double y,int button){
         if(super.mouseClicked(x,y,button))return true;
