@@ -1,7 +1,10 @@
-# Gray Matter — 0.2.0
+# Gray Matter — 0.3.0
 Minecraft 1.21.1 / NeoForge 21.1.209 / Java 21.
 
 ## Controller
+- R menu includes a 0–100% assembly speed slider (defaults to 65%). At maximum, up to 64 concurrent blocks per player with 6-tick assembly; global cap 128. Particle budget adapts to load.
+- Ctrl+Z cancels unfinished placement and reclaims the last completed build (up to 10 session-local placement operations). Only unchanged recorded nanomaterial is targeted. Refunds depend on reservoir space; deleted structures are not restored.
+- Movement mode: select in R menu, hold controller and carry nanites. Space rises, Shift descends, WASD moves using vanilla flight controls. Four particle tendrils reach toward terrain, no blocks placed. Lift shuts off without terrain within 12 blocks below; use caution near cliffs. Changing mode or putting controller away disables granted flight.
 - Hold controller and press R (configurable) to open the radial menu; click a sector.
 - Single / Reclaim: right-click once.
 - Line, Plane, Cuboid, Hollow, Sphere (ellipsoid), Cylinder: hold right-click, aim at second corner, release to build.
@@ -14,8 +17,8 @@ Minecraft 1.21.1 / NeoForge 21.1.209 / Java 21.
 - Storage is 100,000 units, or unlimited with creative reservoir in creative mode.
 - Each block costs one unit. Reclaim returns paid units only.
 
-Prototype limits: 24 blocks per axis, 4,096 voxels per operation, 32-block server range. One batch per player, eight simultaneous assembly tasks per batch. Occupied/unloaded/denied positions are skipped; no nanites are spent on failed placement. Selection is session-local. Mimicry is not implemented.
-No recipes, regeneration, transport, or normal mining drops yet.
+Prototype limits: 24 blocks per axis, 4,096 voxels per operation, 32-block server range. One batch per player, 8–64 simultaneous assembly tasks per batch. Occupied/unloaded/denied positions are skipped; no nanites are spent on failed placement. Selection is session-local. Mimicry is not implemented.
+No recipes, regeneration, factory transport, or normal mining drops yet.
 
 ## Build
 Java 21, Gradle 8.10.2: gradle build

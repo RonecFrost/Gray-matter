@@ -21,6 +21,9 @@ public final class ControllerClient {
     public static final KeyMapping DELETE=new KeyMapping("key.graymatter.delete",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_DELETE,"key.categories.graymatter");
     public static final KeyMapping CLEAR=new KeyMapping("key.graymatter.clear",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_BACKSPACE,"key.categories.graymatter");
     static BuildShape tool=BuildShape.SINGLE;
+    static int speed=65;
+    private static boolean movementSent=false;
+    private static void movement(boolean enabled){if(movementSent!=enabled){movementSent=enabled;PacketDistributor.sendToServer(new ControlCommand(enabled?1:0));}}
     static BlockPos anchor,selectionA,selectionB;
     private static Object world;
     private static boolean freeAim=false, captured=false;
@@ -32,7 +35,7 @@ public final class ControllerClient {
         return ItemStack.EMPTY;
     }
     static BlockPos target(Minecraft mc){
-        if(mc.player==null)return null;
+        if(mc.player==null||tool==BuildShape.MOVEMENT)return null;
         boolean existing=tool==BuildShape.SELECT||tool.removing();
         HitResult hit=mc.player.pick(24,1f,false);
         if(!freeAim&&hit instanceof BlockHitResult b&&hit.getType()==HitResult.Type.BLOCK)
@@ -44,8 +47,8 @@ public final class ControllerClient {
     static boolean hasSelection(){return selectionA!=null&&selectionB!=null;}
     static void selectTool(BuildShape next){
         anchor=null;freeAim=false;
-        if(next==BuildShape.DELETE){delete();return;}
-        tool=next;
+        if(next==BuildShape.DELETE){movement(false);if(tool==BuildShape.MOVEMENT)tool=BuildShape.SINGLE;delete();return;}
+        tool=next;movement(next==BuildShape.MOVEMENT);
     }
     private static void notifyPlayer(String s){
         Minecraft mc=Minecraft.getInstance();
@@ -64,16 +67,25 @@ public final class ControllerClient {
         if(!BuildShape.validBounds(a,b)||shape.blocks(a,b).size()>BuildShape.MAX_BLOCKS){
             notifyPlayer("Area too large: 24 blocks per axis / 4,096 voxels");return;
         }
-        PacketDistributor.sendToServer(new AreaCommand(shape.ordinal(),a,b));
+        PacketDistributor.sendToServer(new AreaCommand(shape.ordinal(),a,b,speed));
     }
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
         Minecraft mc=Minecraft.getInstance();
-        if(world!=mc.level){world=mc.level;anchor=selectionA=selectionB=null;tool=BuildShape.SINGLE;captured=false;freeAim=false;}
+        if(world!=mc.level){world=mc.level;anchor=selectionA=selectionB=null;tool=BuildShape.SINGLE;captured=false;freeAim=false;movementSent=false;}
         boolean holding=!held(mc).isEmpty();
+        if(mc.player!=null&&mc.getConnection()!=null){
+            movement(holding&&tool==BuildShape.MOVEMENT&&Supplies.total(mc.player)>0&&!mc.player.isSpectator());
+        }
         if(!holding||mc.screen!=null){anchor=null;freeAim=false;}
         while(MENU.consumeClick())if(holding&&mc.screen==null)mc.setScreen(new ToolWheel());
         while(DELETE.consumeClick())if(holding&&mc.screen==null)delete();
         while(CLEAR.consumeClick())if(holding&&mc.screen==null){anchor=selectionA=selectionB=null;freeAim=false;notifyPlayer("Selection cleared");}
+    }
+    @SubscribeEvent public static void undoKey(InputEvent.Key event){
+        Minecraft mc=Minecraft.getInstance();
+        if(event.getKey()==GLFW.GLFW_KEY_Z&&event.getAction()==GLFW.GLFW_PRESS&&(event.getModifiers()&GLFW.GLFW_MOD_CONTROL)!=0&&mc.screen==null&&!held(mc).isEmpty()){
+            anchor=null;freeAim=false;PacketDistributor.sendToServer(new ControlCommand(2));
+        }
     }
     @SubscribeEvent public static void mouse(InputEvent.MouseButton.Pre event){
         Minecraft mc=Minecraft.getInstance();
@@ -93,7 +105,7 @@ public final class ControllerClient {
             }
             anchor=null;freeAim=false;return;
         }
-        if(mc.screen!=null||held(mc).isEmpty()||mc.player.isSpectator())return;
+        if(mc.screen!=null||held(mc).isEmpty()||mc.player.isSpectator()||tool==BuildShape.MOVEMENT)return;
         if(event.getAction()!=GLFW.GLFW_PRESS)return;
         event.setCanceled(true);captured=true;
         BlockPos pos=target(mc);if(pos==null)return;

@@ -37,6 +37,10 @@ public final class ClientEvents {
         if(!ctl.isEmpty()){
             BuildShape shape=ControllerClient.tool;
             g.drawString(mc.font,"Tool: "+shape.label+"  |  "+ControllerClient.MENU.getTranslatedKeyMessage().getString()+": menu",x+8,y+42,0x9be5e9,false);
+            if(shape==BuildShape.MOVEMENT){
+                g.drawString(mc.font,"Space: rise | Shift: descend",x+8,y+54,0xbfcbd0,false);
+                g.drawString(mc.font,"12-block support limit | R: tools",x+8,y+66,0xbfcbd0,false);return;
+            }
             BlockPos a=ControllerClient.anchor,b=ControllerClient.target(mc);
             if(a!=null&&b!=null){
                 int n=shape.blocks(a,b).size();
@@ -45,7 +49,7 @@ public final class ClientEvents {
                 g.drawString(mc.font,"Scroll: adjust depth | Release: apply",x+8,y+66,0xbfcbd0,false);
             }else{
                 g.drawString(mc.font,ControllerClient.hasSelection()?"Selection ready | Delete: reclaim":"Right-click / drag to use tool",x+8,y+54,0xbfcbd0,false);
-                g.drawString(mc.font,"Backspace: clear selection",x+8,y+66,0xbfcbd0,false);
+                g.drawString(mc.font,"Ctrl+Z: undo | Backspace: clear",x+8,y+66,0xbfcbd0,false);
             }
         }
     }
@@ -89,6 +93,6 @@ public final class ClientEvents {
     }
     @EventBusSubscriber(modid=GrayMatter.ID,value=Dist.CLIENT,bus=EventBusSubscriber.Bus.MOD)
     public static final class ModEvents {
-        @SubscribeEvent public static void particles(RegisterParticleProvidersEvent event){event.registerSpriteSet(GrayMatter.SWARM.get(),NaniteParticle.Provider::new);}
+        @SubscribeEvent public static void particles(RegisterParticleProvidersEvent event){event.registerSpriteSet(GrayMatter.SWARM.get(),NaniteParticle.Provider::new);event.registerSpriteSet(GrayMatter.FAST_SWARM.get(),NaniteParticle.Provider::new);event.registerSpriteSet(GrayMatter.TENDRIL.get(),NaniteParticle.Provider::new);}
     }
 }

@@ -10,29 +10,30 @@ import net.minecraft.world.InteractionHand;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-public record AreaCommand(int tool, BlockPos first, BlockPos second) implements CustomPacketPayload {
+public record AreaCommand(int tool, BlockPos first, BlockPos second, int speed) implements CustomPacketPayload {
     public static final Type<AreaCommand> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(GrayMatter.ID,"area_command"));
     public static final StreamCodec<RegistryFriendlyByteBuf,AreaCommand> CODEC = new StreamCodec<>() {
         @Override public AreaCommand decode(RegistryFriendlyByteBuf buf) {
-            return new AreaCommand(buf.readVarInt(),buf.readBlockPos(),buf.readBlockPos());
+            return new AreaCommand(buf.readVarInt(),buf.readBlockPos(),buf.readBlockPos(),buf.readVarInt());
         }
         @Override public void encode(RegistryFriendlyByteBuf buf, AreaCommand msg) {
-            buf.writeVarInt(msg.tool); buf.writeBlockPos(msg.first); buf.writeBlockPos(msg.second);
+            buf.writeVarInt(msg.tool); buf.writeBlockPos(msg.first); buf.writeBlockPos(msg.second); buf.writeVarInt(msg.speed);
         }
     };
     @Override public Type<AreaCommand> type() { return TYPE; }
     public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("2").playToServer(TYPE,CODEC,AreaCommand::handle);
+        event.registrar("3").playToServer(TYPE,CODEC,AreaCommand::handle)
+            .playToServer(ControlCommand.TYPE,ControlCommand.CODEC,ControlCommand::handle);
     }
     private static void handle(AreaCommand msg, IPayloadContext ctx) {
         ctx.enqueueWork(() -> {
             if (!(ctx.player() instanceof ServerPlayer p)) return;
             if (msg.tool<0||msg.tool>=BuildShape.values().length) return;
             BuildShape shape=BuildShape.values()[msg.tool];
-            if(shape==BuildShape.SELECT) return;
+            if(shape==BuildShape.SELECT||shape==BuildShape.MOVEMENT) return;
             InteractionHand hand=p.getMainHandItem().getItem() instanceof ControllerItem?InteractionHand.MAIN_HAND:
                 p.getOffhandItem().getItem() instanceof ControllerItem?InteractionHand.OFF_HAND:null;
-            if(hand!=null) AssemblyJobs.area(p,shape,msg.first,msg.second,hand);
+            if(hand!=null) AssemblyJobs.area(p,shape,msg.first,msg.second,hand,Math.clamp(msg.speed,0,100));
         });
     }
 }

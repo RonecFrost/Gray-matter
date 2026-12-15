@@ -20,7 +20,13 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 public final class AssemblyJobs {
     public static final int RANGE=32;
-    private static final int DURATION=20, ACTIVE_PER_PLAYER=8, MAX_BATCHES=16;
+    private static final int MAX_BATCHES=16, GLOBAL_ACTIVE=128;
+    private static int particleBudget;
+    private record Location(ServerLevel level,BlockPos pos){}
+    private record Placement(Location location,BlockState state,long id){}
+    private static long nextId;
+    private static final Map<Location,Long> LIVE=new HashMap<>();
+    private static final Map<UUID,ArrayDeque<List<Placement>>> HISTORY=new HashMap<>();
     private static final Map<UUID,Batch> BATCHES=new LinkedHashMap<>();
     private static final class Task {
         final BlockPos pos; int age;
@@ -30,8 +36,12 @@ public final class AssemblyJobs {
         final ServerLevel level; final InteractionHand hand; final boolean remove;
         final ArrayDeque<BlockPos> pending; final List<Task> active=new ArrayList<>();
         int done, skipped;
-        Batch(ServerPlayer p,InteractionHand hand,boolean remove,List<BlockPos> blocks){
+        final int parallel,duration;
+        final List<Placement> placed=new ArrayList<>();
+        Map<BlockPos,Placement> undo;
+        Batch(ServerPlayer p,InteractionHand hand,boolean remove,List<BlockPos> blocks,int speed){
             level=p.serverLevel();this.hand=hand;this.remove=remove;pending=new ArrayDeque<>(blocks);
+            parallel=8+(56*speed/100);duration=20-(14*speed/100);
         }
     }
     private static void message(ServerPlayer p,String text){p.displayClientMessage(Component.literal(text),true);}
@@ -47,7 +57,7 @@ public final class AssemblyJobs {
     private static boolean canPlace(ServerPlayer p,BlockPos pos,InteractionHand h){
         return allowed(p,pos)&&p.mayUseItemAt(pos,Direction.UP,p.getItemInHand(h))&&empty(p.serverLevel(),pos);
     }
-    public static void area(ServerPlayer p,BuildShape shape,BlockPos a,BlockPos b,InteractionHand hand){
+    public static void area(ServerPlayer p,BuildShape shape,BlockPos a,BlockPos b,InteractionHand hand,int speed){
         if(!allowed(p,a)||!allowed(p,b)||!BuildShape.validBounds(a,b)){
             message(p,"Area outside construction range");return;
         }
@@ -64,59 +74,67 @@ public final class AssemblyJobs {
         if(eligible.isEmpty()){message(p,remove?"No nanomaterial in selection":"No empty build positions");return;}
         if(!remove&&Supplies.total(p)<eligible.size()){message(p,"Not enough nanites: "+eligible.size()+" required");return;}
         if(remove&&Supplies.find(p,true).isEmpty()&&Supplies.find(p,false).isEmpty()){message(p,"No compatible reservoir");return;}
-        BATCHES.put(p.getUUID(),new Batch(p,hand,remove,eligible));
+        BATCHES.put(p.getUUID(),new Batch(p,hand,remove,eligible,speed));
         message(p,(remove?"Reclaiming ":"Assembling ")+eligible.size()+" blocks");
     }
     public static void tick(ServerTickEvent.Post event){
+        particleBudget=1000;
+        int globalActive=BATCHES.values().stream().mapToInt(x->x.active.size()).sum();
         Iterator<Map.Entry<UUID,Batch>> it=BATCHES.entrySet().iterator();
         while(it.hasNext()){
             var entry=it.next();Batch b=entry.getValue();
             ServerPlayer p=event.getServer().getPlayerList().getPlayer(entry.getKey());
             if(p==null||p.serverLevel()!=b.level||!p.isAlive()||p.isSpectator()){
-                it.remove();continue;
+                remember(entry.getKey(),b);globalActive-=b.active.size();it.remove();continue;
             }
             // Switching tools cancels outstanding work safely; completed blocks remain.
             if(!(p.getItemInHand(b.hand).getItem() instanceof ControllerItem)){
-                message(p,"Nanite operation cancelled");it.remove();continue;
+                message(p,"Nanite operation cancelled");remember(entry.getKey(),b);globalActive-=b.active.size();it.remove();continue;
             }
             if(b.remove){
-                for(int n=0;n<2&&!b.pending.isEmpty();n++){
-                    if(reclaim(p,b.pending.remove(),b.hand))b.done++;else b.skipped++;
+                for(int n=0;n<Math.max(2,b.parallel/4)&&!b.pending.isEmpty();n++){
+                    BlockPos pos=b.pending.remove();
+                    Placement expected=b.undo==null?null:b.undo.get(pos);
+                    if(b.undo!=null&&(expected==null||!Objects.equals(LIVE.get(expected.location),expected.id)||!allowed(p,pos)||!b.level.getBlockState(pos).equals(expected.state))){b.skipped++;forget(expected);continue;}
+                    if(reclaim(p,pos,b.hand,b.parallel>16)){b.done++;}else b.skipped++;
+                    if(b.undo!=null)forget(expected);
                 }
             }else{
                 // Bound both job count and work when obstructed.
-                for(int n=0;n<16&&b.active.size()<ACTIVE_PER_PLAYER&&!b.pending.isEmpty();n++){
+                for(int n=0;n<128&&globalActive<GLOBAL_ACTIVE&&b.active.size()<b.parallel&&!b.pending.isEmpty();n++){
                     BlockPos pos=b.pending.remove();
-                    if(canPlace(p,pos,b.hand))b.active.add(new Task(pos));else b.skipped++;
+                    if(canPlace(p,pos,b.hand)){b.active.add(new Task(pos));globalActive++;}else b.skipped++;
                 }
                 Iterator<Task> tasks=b.active.iterator();
                 while(tasks.hasNext()){
                     Task t=tasks.next();
-                    if(!canPlace(p,t.pos,b.hand)){tasks.remove();b.skipped++;continue;}
-                    if(t.age<=10&&t.age%2==0)emitWave(b.level,t.pos,t.age,p,b.hand);
-                    if(++t.age>=DURATION){
-                        if(finish(b.level,t.pos,p,b.hand))b.done++;else b.skipped++;
-                        tasks.remove();
+                    if(!canPlace(p,t.pos,b.hand)){tasks.remove();globalActive--;b.skipped++;continue;}
+                    if(t.age<=Math.max(0,b.duration-5)&&t.age%Math.max(1,b.duration/5)==0)emitWave(b.level,t.pos,t.age,p,b.hand,b.parallel,b.duration);
+                    if(++t.age>=b.duration){
+                        Placement placed=finish(b.level,t.pos,p,b.hand);
+                        if(placed!=null){b.done++;b.placed.add(placed);}else b.skipped++;
+                        tasks.remove();globalActive--;
                     }
                 }
             }
             if(b.pending.isEmpty()&&b.active.isEmpty()){
-                message(p,(b.remove?"Reclaimed ":"Built ")+b.done+" blocks"+(b.skipped>0?" ("+b.skipped+" skipped)":""));it.remove();
+                message(p,(b.undo!=null?"Undid ":b.remove?"Reclaimed ":"Built ")+b.done+" blocks"+(b.skipped>0?" ("+b.skipped+" skipped)":""));remember(entry.getKey(),b);it.remove();
             }
         }
     }
-    private static boolean finish(ServerLevel l,BlockPos pos,ServerPlayer p,InteractionHand hand){
+    private static Placement finish(ServerLevel l,BlockPos pos,ServerPlayer p,InteractionHand hand){
         ItemStack supply=Supplies.find(p,false);
-        if(supply.isEmpty()||!canPlace(p,pos,hand))return false;
+        if(supply.isEmpty()||!canPlace(p,pos,hand))return null;
         boolean paid=ReservoirItem.amount(supply)!=Long.MAX_VALUE;
         BlockSnapshot snapshot=BlockSnapshot.create(l.dimension(),l,pos,Block.UPDATE_ALL);
         BlockState state=GrayMatter.MATERIAL.get().defaultBlockState().setValue(NaniteBlock.PAID,paid);
-        if(!l.setBlock(pos,state,Block.UPDATE_ALL))return false;
+        if(!l.setBlock(pos,state,Block.UPDATE_ALL))return null;
         if(EventHooks.onBlockPlace(p,snapshot,Direction.UP)){
-            l.setBlock(pos,Blocks.AIR.defaultBlockState(),Block.UPDATE_ALL);return false;
+            l.setBlock(pos,Blocks.AIR.defaultBlockState(),Block.UPDATE_ALL);return null;
         }
         if(paid)ReservoirItem.set(supply,ReservoirItem.amount(supply)-1);
-        p.getInventory().setChanged();return true;
+        p.getInventory().setChanged();
+        Location loc=new Location(l,pos.immutable());long id=++nextId;LIVE.put(loc,id);return new Placement(loc,state,id);
     }
     private static Vec3 handPosition(ServerPlayer p,InteractionHand hand){
         Vec3 look=p.getLookAngle();
@@ -127,15 +145,17 @@ public final class AssemblyJobs {
     private static Vec3 lattice(BlockPos pos,int n){
         return new Vec3(pos.getX()+.12+(n%4)*.25,pos.getY()+.12+((n/4)%4)*.25,pos.getZ()+.12+(n/16)*.25);
     }
-    private static void emitWave(ServerLevel level,BlockPos pos,int age,ServerPlayer p,InteractionHand hand){
+    private static void emitWave(ServerLevel level,BlockPos pos,int age,ServerPlayer p,InteractionHand hand,int parallel,int duration){
         Vec3 from=handPosition(p,hand);
-        for(int i=0;i<12;i++)send(level,from,lattice(pos,(age/2*12+i)%64));
+        int count=parallel>32?5:parallel>16?8:12;
+        for(int i=0;i<count;i++)send(level,from,lattice(pos,(age*13+i*7)%64),duration<=10?4:8);
     }
-    private static void send(ServerLevel l,Vec3 from,Vec3 to){
+    private static void send(ServerLevel l,Vec3 from,Vec3 to,int travel){
+        if(particleBudget--<=0)return;
         Vec3 v=to.subtract(from).scale(1./8.);
-        l.sendParticles(GrayMatter.SWARM.get(),from.x,from.y,from.z,0,v.x,v.y,v.z,1.);
+        l.sendParticles((travel==4?GrayMatter.FAST_SWARM:GrayMatter.SWARM).get(),from.x,from.y,from.z,0,v.x,v.y,v.z,1.);
     }
-    private static boolean reclaim(ServerPlayer p,BlockPos pos,InteractionHand hand){
+    private static boolean reclaim(ServerPlayer p,BlockPos pos,InteractionHand hand,boolean fast){
         if(!allowed(p,pos)||!p.mayUseItemAt(pos,Direction.UP,p.getItemInHand(hand)))return false;
         ServerLevel l=p.serverLevel();BlockState state=l.getBlockState(pos);
         if(!state.is(GrayMatter.MATERIAL.get()))return false;
@@ -145,8 +165,43 @@ public final class AssemblyJobs {
         if(!p.gameMode.destroyBlock(pos))return false;
         if(paid&&ReservoirItem.amount(supply)!=Long.MAX_VALUE)ReservoirItem.set(supply,ReservoirItem.amount(supply)+1);
         p.getInventory().setChanged();Vec3 to=handPosition(p,hand);
-        for(int n=0;n<64;n++)send(l,lattice(pos,n),to);
+        LIVE.remove(new Location(l,pos));
+        for(int n=0;n<64;n+=fast?4:1)send(l,lattice(pos,n),to,fast?4:8);
         return true;
     }
-    public static void stop(ServerStoppedEvent e){BATCHES.clear();}
+    private static void forget(Placement p){if(p!=null)LIVE.remove(p.location,p.id);}
+    private static void remember(UUID owner,Batch b){
+        if(b.placed.isEmpty())return;
+        var h=HISTORY.computeIfAbsent(owner,k->new ArrayDeque<>());
+        h.addLast(List.copyOf(b.placed));
+        while(h.size()>10)for(Placement p:h.removeFirst())forget(p);
+    }
+    public static void undo(ServerPlayer p,InteractionHand hand){
+        if(!p.isAlive()||p.isSpectator())return;
+        Batch current=BATCHES.get(p.getUUID());
+        if(current!=null&&current.remove){message(p,"Wait for reclamation to finish");return;}
+        if(current!=null){
+            BATCHES.remove(p.getUUID());
+            if(current.placed.isEmpty()){message(p,"Unfinished construction cancelled");return;}
+            remember(p.getUUID(),current);
+        }
+        var h=HISTORY.get(p.getUUID());
+        if(h==null||h.isEmpty()){message(p,"Nothing to undo");return;}
+        List<Placement> last=h.peekLast();
+        if(last.getFirst().location.level!=p.serverLevel()){message(p,"Return to the original dimension to undo");return;}
+        if(last.stream().anyMatch(x->Objects.equals(LIVE.get(x.location),x.id)&&!allowed(p,x.location.pos))){
+            message(p,"Move within range of the previous build to undo");return;
+        }
+        long paid=last.stream().filter(x->Objects.equals(LIVE.get(x.location),x.id)&&x.state.getValue(NaniteBlock.PAID)).count();
+        if(paid>0&&Supplies.find(p,true).isEmpty()){message(p,"Need reservoir space to undo");return;}
+        h.removeLast();
+        Map<BlockPos,Placement> expected=new LinkedHashMap<>();
+        for(Placement x:last)expected.put(x.location.pos,x);
+        Batch b=new Batch(p,hand,true,new ArrayList<>(expected.keySet()),100);
+        b.undo=expected;BATCHES.put(p.getUUID(),b);message(p,"Undoing previous construction");
+    }
+    public static void broken(net.neoforged.neoforge.event.level.BlockEvent.BreakEvent e){
+        if(e.getLevel() instanceof ServerLevel l)LIVE.remove(new Location(l,e.getPos()));
+    }
+    public static void stop(ServerStoppedEvent e){BATCHES.clear();HISTORY.clear();LIVE.clear();}
 }

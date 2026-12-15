@@ -7,11 +7,11 @@ import net.minecraft.core.BlockPos;
 /** Pure shared geometry: the client preview and server use exactly the same voxel set. */
 public enum BuildShape {
     SINGLE("Single"), LINE("Line"), PLANE("Plane"), SOLID("Cuboid"), HOLLOW("Hollow"),
-    SPHERE("Sphere"), CYLINDER("Cylinder"), SELECT("Select"), RECLAIM("Reclaim"), DELETE("Delete area");
+    SPHERE("Sphere"), CYLINDER("Cylinder"), SELECT("Select"), RECLAIM("Reclaim"), DELETE("Delete area"), MOVEMENT("Movement");
     public final String label;
     BuildShape(String label) { this.label = label; }
     public boolean removing() { return this == RECLAIM || this == DELETE; }
-    public boolean drag() { return this != SINGLE && this != RECLAIM && this != DELETE; }
+    public boolean drag() { return this != SINGLE && this != RECLAIM && this != DELETE && this != MOVEMENT; }
     public static final int MAX_AXIS = 24, MAX_BLOCKS = 4096;
     public static boolean validBounds(BlockPos a, BlockPos b) {
         return Math.abs((long)a.getX()-b.getX()) < MAX_AXIS &&

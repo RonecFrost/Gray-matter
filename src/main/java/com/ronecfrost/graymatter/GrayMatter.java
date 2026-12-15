@@ -29,6 +29,10 @@ public final class GrayMatter {
         ITEMS.register("nanite_controller", ControllerItem::new);
     public static final net.neoforged.neoforge.registries.DeferredHolder<net.minecraft.core.particles.ParticleType<?>, SimpleParticleType> SWARM =
         PARTICLES.register("nanite", () -> new SimpleParticleType(false));
+    public static final net.neoforged.neoforge.registries.DeferredHolder<net.minecraft.core.particles.ParticleType<?>, SimpleParticleType> TENDRIL =
+        PARTICLES.register("tendril", () -> new SimpleParticleType(false));
+    public static final net.neoforged.neoforge.registries.DeferredHolder<net.minecraft.core.particles.ParticleType<?>, SimpleParticleType> FAST_SWARM =
+        PARTICLES.register("fast_nanite", () -> new SimpleParticleType(false));
     public GrayMatter(IEventBus bus) {
         bus.addListener(AreaCommand::register);
         BLOCKS.register(bus); ITEMS.register(bus); PARTICLES.register(bus); TABS.register(bus);
@@ -40,5 +44,10 @@ public final class GrayMatter {
             }).build());
         NeoForge.EVENT_BUS.addListener(AssemblyJobs::tick);
         NeoForge.EVENT_BUS.addListener(AssemblyJobs::stop);
+        NeoForge.EVENT_BUS.addListener(AssemblyJobs::broken);
+        NeoForge.EVENT_BUS.addListener(Movement::tick);
+        NeoForge.EVENT_BUS.addListener(Movement::logout);
+        NeoForge.EVENT_BUS.addListener(Movement::login);
+        NeoForge.EVENT_BUS.addListener(Movement::shutdown);
     }
 }

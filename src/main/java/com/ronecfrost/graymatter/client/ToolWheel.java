@@ -3,6 +3,7 @@ package com.ronecfrost.graymatter.client;
 import com.ronecfrost.graymatter.BuildShape;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.components.AbstractSliderButton;
 import net.minecraft.network.chat.Component;
 
 /** Mouse-selected radial sectors, drawn without external assets. */
@@ -10,7 +11,15 @@ public final class ToolWheel extends Screen {
     private static final BuildShape[] TOOLS=BuildShape.values();
     public ToolWheel(){super(Component.literal("Nanite Controller"));}
     @Override public boolean isPauseScreen(){return false;}
-    private int radius(){return Math.max(44,Math.min(114,Math.min(width/2-6,height/2-24)));}
+    private int radius(){return Math.max(40,Math.min(114,Math.min(width/2-6,height/2-42)));}
+    @Override protected void init(){
+        int w=Math.min(220,width-12);
+        addRenderableWidget(new AbstractSliderButton((width-w)/2,height-23,w,20,Component.empty(),ControllerClient.speed/100.0){
+            {updateMessage();}
+            @Override protected void updateMessage(){setMessage(Component.literal("Assembly speed: "+Math.round(value*100)+"%"));}
+            @Override protected void applyValue(){ControllerClient.speed=(int)Math.round(value*100);}
+        });
+    }
     private int sector(double x,double y){
         double a=Math.atan2(y-height/2.,x-width/2.)+Math.PI/2+Math.PI/TOOLS.length;
         return (int)Math.floor(((a%(2*Math.PI)+2*Math.PI)%(2*Math.PI))*TOOLS.length/(2*Math.PI));
@@ -45,11 +54,12 @@ public final class ToolWheel extends Screen {
         }
         g.drawCenteredString(font,"NANITES",cx,cy-4,0x9be5e9);
         g.drawCenteredString(font,h<0?"Choose a tool":TOOLS[h].label,cx,Math.max(5,cy-r-15),0xffffff);
-        g.drawCenteredString(font,"Click to select  |  Esc to close",cx,Math.min(height-10,cy+r+8),0xc4d4db);
+        g.drawCenteredString(font,"Click to select  |  Esc to close",cx,Math.min(height-34,cy+r+7),0xc4d4db);
+        super.render(g,mouseX,mouseY,partial);
     }
     @Override public boolean mouseClicked(double x,double y,int button){
         int i=hover(x,y);
-        if(button==0&&i>=0){
+        if(button==0&&i>=0&&y<height-25){
             minecraft.setScreen(null);ControllerClient.selectTool(TOOLS[i]);return true;
         }
         return super.mouseClicked(x,y,button);
