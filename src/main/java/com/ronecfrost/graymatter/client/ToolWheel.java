@@ -12,7 +12,9 @@ import net.minecraft.network.chat.Component;
 public final class ToolWheel extends Screen {
     enum Page{HOME,BUILD,ACTIONS,AREAS,MOVEMENT}
     private final Page page;
-    private static final BuildShape[] TOOLS={BuildShape.SINGLE,BuildShape.LINE,BuildShape.PLANE,BuildShape.SOLID,BuildShape.HOLLOW,BuildShape.SPHERE,BuildShape.CYLINDER,BuildShape.AREA,BuildShape.SELECT,BuildShape.RECLAIM};
+    private static Page lastPage=Page.HOME;
+    static void resetPage(){lastPage=Page.HOME;}
+    private static final BuildShape[] TOOLS={BuildShape.SINGLE,BuildShape.LINE,BuildShape.PLANE,BuildShape.SOLID,BuildShape.HOLLOW,BuildShape.SPHERE,BuildShape.CYLINDER,BuildShape.AREA,BuildShape.SELECT,BuildShape.RECLAIM,BuildShape.MIMIC,BuildShape.ROTATE,BuildShape.UNMIMIC};
     private final List<net.minecraft.client.gui.components.AbstractWidget> widgets=new ArrayList<>();
     private int x,y,w,h,listPage;
     private Button movementToggle,movementPageToggle;
@@ -22,8 +24,8 @@ public final class ToolWheel extends Screen {
         if(movementToggle!=null)movementToggle.setMessage(Component.literal(toggleLabel()));
         if(movementPageToggle!=null)movementPageToggle.setMessage(Component.literal(ControllerClient.movementEnabled?"Disable movement":"Enable movement"));
     }
-    public ToolWheel(){this(Page.HOME);}
-    ToolWheel(Page page){super(Component.literal("Nanite Tablet"));this.page=page;}
+    public ToolWheel(){this(lastPage);}
+    ToolWheel(Page page){super(Component.literal("Nanite Tablet"));this.page=page;lastPage=page;}
     @Override public boolean isPauseScreen(){return false;}
     private void go(Page p){minecraft.setScreen(new ToolWheel(p));}
     private Button button(String text,int bx,int by,int bw,int bh,Runnable action){
@@ -46,12 +48,17 @@ public final class ToolWheel extends Screen {
             int bw=Math.min(176,w-26);
             movementPageToggle=button(ControllerClient.movementEnabled?"Disable movement":"Enable movement",mid-bw/2,top+42,bw,26,this::toggle);
         }else if(page==Page.BUILD){
-            int cols=w>=300?3:2,bw=(w-26-(cols-1)*4)/cols,rows=(TOOLS.length+cols-1)/cols;
+            int cols=w>=245?3:2,bw=(w-26-(cols-1)*4)/cols,rows=(TOOLS.length+1+cols-1)/cols;
             int bh=Math.min(24,Math.max(12,(h-79)/rows));
             for(int i=0;i<TOOLS.length;i++){
                 BuildShape t=TOOLS[i];
-                button((t==ControllerClient.tool?"> ":"")+t.label,left+(i%cols)*(bw+4),top+(i/cols)*(bh+2),bw,bh,()->{ControllerClient.selectTool(t);minecraft.setScreen(null);});
+                button((t==ControllerClient.tool?"> ":"")+t.label,left+(i%cols)*(bw+4),top+(i/cols)*(bh+2),bw,bh,()->{
+                    if(t==BuildShape.MIMIC&&ControllerClient.brushMaterial==null){minecraft.setScreen(new MimicPalette(null,null));return;}
+                    ControllerClient.selectTool(t);minecraft.setScreen(null);
+                });
             }
+            int i=TOOLS.length;
+            button("Mimic palette",left+(i%cols)*(bw+4),top+(i/cols)*(bh+2),bw,bh,()->minecraft.setScreen(new MimicPalette(null,null)));
             int sw=Math.min(230,w-26);
             var slider=addRenderableWidget(new AbstractSliderButton(mid-sw/2,y+h-29,sw,20,Component.empty(),ControllerClient.speed/100.0){
                 {updateMessage();}
@@ -64,7 +71,7 @@ public final class ToolWheel extends Screen {
             button("Reclaim",left,by,bw,22,()->ControllerClient.areaAction(BuildShape.DELETE)).active=selected;
             button("Mine",right-bw,by,bw,22,()->ControllerClient.areaAction(BuildShape.MINE)).active=selected;
             button("Mimic appearance",left,by+27,bw,22,()->ControllerClient.mimic(false)).active=selected;
-            button("Reset appearance",right-bw,by+27,bw,22,()->ControllerClient.mimic(true)).active=selected;
+            button("Unmimic area",right-bw,by+27,bw,22,()->ControllerClient.mimic(true)).active=selected;
             button("Deselect",left,by+54,bw,22,()->{AreaStore.clear();minecraft.setScreen(null);}).active=selected;
             button("Delete area marker",right-bw,by+54,bw,22,()->{ControllerClient.selectTool(BuildShape.SELECT);ControllerClient.delete();}).active=AreaStore.selected!=null;
         }else{

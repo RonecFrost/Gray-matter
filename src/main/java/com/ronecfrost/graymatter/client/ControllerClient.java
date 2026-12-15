@@ -6,6 +6,7 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.*;
 import net.neoforged.api.distmarker.Dist;
@@ -31,6 +32,9 @@ public final class ControllerClient {
     static BlockPos anchor;
     static BlockPos mimicA,mimicB;
     static boolean sampling=false;
+    static ResourceLocation brushMaterial=null;
+    static int brushRotation=0;
+    static String brushName="Choose a block";
     private static Object world;
     private static boolean freeAim=false, captured=false;
     private static double depth=6;
@@ -42,7 +46,7 @@ public final class ControllerClient {
     }
     static BlockPos target(Minecraft mc){
         if(mc.player==null)return null;
-        boolean existing=tool==BuildShape.AREA||tool==BuildShape.SELECT||tool.removing();
+        boolean existing=tool==BuildShape.AREA||tool==BuildShape.SELECT||tool.removing()||tool.appearanceTool();
         HitResult hit=mc.player.pick(24,1f,false);
         if(!freeAim&&hit instanceof BlockHitResult b&&hit.getType()==HitResult.Type.BLOCK)
             return existing?b.getBlockPos():b.getBlockPos().relative(b.getDirection());
@@ -58,6 +62,16 @@ public final class ControllerClient {
         sampling=false;
         if(next==BuildShape.DELETE){delete();return;}
         if(next!=BuildShape.MOVEMENT)tool=next;
+    }
+    static void chooseBrush(ResourceLocation id,int rotation,String name){
+        brushMaterial=id;brushRotation=rotation;brushName=name;selectTool(BuildShape.MIMIC);
+    }
+    static void useAppearanceTool(BlockPos pos,boolean reverse){
+        if(tool==BuildShape.MIMIC){
+            if(brushMaterial==null){Minecraft.getInstance().setScreen(new MimicPalette(null,null));return;}
+            PacketDistributor.sendToServer(new MimicCommand(pos,pos,brushMaterial,0,brushRotation));
+        }else if(tool==BuildShape.ROTATE)PacketDistributor.sendToServer(new MimicCommand(pos,pos,MimicCommand.NONE,reverse?3:2,0));
+        else if(tool==BuildShape.UNMIMIC)PacketDistributor.sendToServer(new MimicCommand(pos,pos,MimicCommand.NONE,1,0));
     }
     static void notifyPlayer(String s){
         Minecraft mc=Minecraft.getInstance();
@@ -90,7 +104,7 @@ public final class ControllerClient {
         if(held(mc).isEmpty()){notifyPlayer("Hold the tablet to perform this operation");return;}
         mimicA=first();mimicB=second();sampling=false;
         if(reset){
-            PacketDistributor.sendToServer(new MimicCommand(mimicA,mimicB,net.minecraft.resources.ResourceLocation.withDefaultNamespace("air"),true));mc.setScreen(null);
+            PacketDistributor.sendToServer(new MimicCommand(mimicA,mimicB,MimicCommand.NONE,1,0));mc.setScreen(null);
         }else mc.setScreen(new MimicPalette(mimicA,mimicB));
     }
     private static void clickSelect(Minecraft mc){
@@ -112,7 +126,7 @@ public final class ControllerClient {
     }
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
         Minecraft mc=Minecraft.getInstance();
-        if(world!=mc.level){world=mc.level;anchor=null;sampling=false;tool=BuildShape.SINGLE;captured=false;freeAim=false;movementSent=false;movementEnabled=false;lastInput=-1;lastInputTick=-100;}
+        if(world!=mc.level){world=mc.level;anchor=null;sampling=false;tool=BuildShape.SINGLE;ToolWheel.resetPage();captured=false;freeAim=false;movementSent=false;movementEnabled=false;lastInput=-1;lastInputTick=-100;}
         AreaStore.sync(mc);
         boolean holding=!held(mc).isEmpty();
         boolean carrying=Supplies.hasController(mc.player);
@@ -171,6 +185,7 @@ public final class ControllerClient {
         event.setCanceled(true);captured=true;
         if(tool==BuildShape.SELECT){clickSelect(mc);return;}
         BlockPos pos=target(mc);if(pos==null)return;
+        if(tool.appearanceTool()){useAppearanceTool(pos,mc.player.isShiftKeyDown());return;}
         if(!tool.drag()){send(tool,pos,pos);return;}
         anchor=pos;
         depth=Math.clamp(mc.player.getEyePosition().distanceTo(Vec3.atCenterOf(pos)),2.,24.);

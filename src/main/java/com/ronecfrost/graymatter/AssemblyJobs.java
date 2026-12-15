@@ -40,6 +40,7 @@ public final class AssemblyJobs {
         final List<Placement> placed=new ArrayList<>();
         Map<BlockPos,Placement> undo;
         boolean mining,mimicking;
+        int mimicAction;
         BlockState appearance;
         Batch(ServerPlayer p,InteractionHand hand,boolean remove,List<BlockPos> blocks,int speed){
             level=p.serverLevel();this.hand=hand;this.remove=remove;pending=new ArrayDeque<>(blocks);
@@ -99,7 +100,7 @@ public final class AssemblyJobs {
                     BlockPos pos=b.pending.remove();
                     Placement expected=b.undo==null?null:b.undo.get(pos);
                     if(b.undo!=null&&(expected==null||!Objects.equals(LIVE.get(expected.location),expected.id)||!allowed(p,pos)||!b.level.getBlockState(pos).equals(expected.state))){b.skipped++;forget(expected);continue;}
-                    if(b.mining?mine(p,pos,b.hand):b.mimicking?applyMimic(p,pos,b.hand,b.appearance):reclaim(p,pos,b.hand,b.parallel>16)){b.done++;}else b.skipped++;
+                    if(b.mining?mine(p,pos,b.hand):b.mimicking?applyMimic(p,pos,b.hand,b.appearance,b.mimicAction):reclaim(p,pos,b.hand,b.parallel>16)){b.done++;}else b.skipped++;
                     if(b.undo!=null)forget(expected);
                 }
             }else{
@@ -192,34 +193,58 @@ public final class AssemblyJobs {
         if(ok){Vec3 to=handPosition(p,hand);for(int n=0;n<32;n+=4)send(p.serverLevel(),lattice(pos,n),to,4);}
         return ok;
     }
-    public static void mimic(ServerPlayer p,BlockPos a,BlockPos b,net.minecraft.resources.ResourceLocation material,boolean reset,InteractionHand hand){
-        if(!allowed(p,a)||!allowed(p,b)||!BuildShape.validBounds(a,b)||BATCHES.containsKey(p.getUUID())||BATCHES.size()>=MAX_BATCHES){message(p,"Area unavailable or operation already running");return;}
-        var list=BuildShape.SOLID.blocks(a,b);if(list.size()>BuildShape.MAX_BLOCKS)return;
+    private static net.minecraft.world.level.block.Rotation rotation(int turns){
+        return switch(turns){case 1->net.minecraft.world.level.block.Rotation.CLOCKWISE_90;
+            case 2->net.minecraft.world.level.block.Rotation.CLOCKWISE_180;
+            case 3->net.minecraft.world.level.block.Rotation.COUNTERCLOCKWISE_90;
+            default->net.minecraft.world.level.block.Rotation.NONE;};
+    }
+    public static void mimic(ServerPlayer p,BlockPos a,BlockPos b,net.minecraft.resources.ResourceLocation material,int action,int turns,InteractionHand hand){
+        if(!allowed(p,a)||!allowed(p,b)||!BuildShape.validBounds(a,b)){message(p,"Area unavailable");return;}
+        var list=BuildShape.SOLID.blocks(a,b);if(list.isEmpty()||list.size()>BuildShape.MAX_BLOCKS)return;
         BlockState appearance=null;ServerLevel l=p.serverLevel();
-        if(!reset){
+        if(action==0){
             var block=net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(material);
             appearance=block.defaultBlockState();
-            if(!MimicBlock.supported(appearance)){
-                message(p,"This block requires an unsupported special renderer or has no solid model");return;
-            }
+            if(!MimicBlock.supported(appearance)){message(p,"Unsupported mimic appearance");return;}
+            appearance=appearance.rotate(rotation(turns));
+            if(!MimicBlock.supported(appearance))return;
         }
         List<BlockPos> eligible=new ArrayList<>();
-        for(BlockPos pos:list)if(allowed(p,pos)&&NaniteBlock.isMaterial(l.getBlockState(pos)))eligible.add(pos);
-        if(eligible.isEmpty()){message(p,"No nanomaterial in selection");return;}
-        if(Supplies.total(p)<=0){message(p,"Need available nanites");return;}
-        Batch batch=new Batch(p,hand,true,eligible,65);batch.mimicking=true;batch.appearance=appearance;BATCHES.put(p.getUUID(),batch);
+        for(BlockPos pos:list)if(allowed(p,pos)&&(action==0?NaniteBlock.isMaterial(l.getBlockState(pos)):l.getBlockState(pos).is(GrayMatter.MIMIC.get())))eligible.add(pos);
+        if(eligible.isEmpty()){message(p,action==0?"No nanomaterial in selection":"No mimicked blocks in selection");return;}
+        // A brush click is immediate; the independent client-side reveal animation continues afterwards.
+        // Do not interfere with another queued operation on the same player.
+        if(BATCHES.containsKey(p.getUUID())){message(p,"Nanite operation already running");return;}
+        if(list.size()==1){
+            if(applyMimic(p,a,hand,appearance,action))message(p,action==1?"Restored nanomaterial":action>=2?"Rotated appearance":"Mimic applied");
+            return;
+        }
+        if(BATCHES.size()>=MAX_BATCHES){message(p,"Nanite operation already running");return;}
+        Batch batch=new Batch(p,hand,true,eligible,65);batch.mimicking=true;batch.appearance=appearance;batch.mimicAction=action;BATCHES.put(p.getUUID(),batch);
         message(p,"Updating "+eligible.size()+" nanomaterial appearances");
     }
-    private static boolean applyMimic(ServerPlayer p,BlockPos pos,InteractionHand hand,BlockState appearance){
-        if(!allowed(p,pos)||!p.mayUseItemAt(pos,Direction.UP,p.getItemInHand(hand))||Supplies.total(p)<=0)return false;
+    private static boolean applyMimic(ServerPlayer p,BlockPos pos,InteractionHand hand,BlockState appearance,int action){
+        if(!allowed(p,pos)||!p.mayUseItemAt(pos,Direction.UP,p.getItemInHand(hand)))return false;
         ServerLevel l=p.serverLevel();BlockState old=l.getBlockState(pos);
         if(!NaniteBlock.isMaterial(old))return false;
+        var entity=l.getBlockEntity(pos);
+        if(action>=2){
+            if(!(entity instanceof MimicEntity e))return false;
+            BlockState rotated=e.appearance().rotate(rotation(action==2?1:3));
+            if(rotated.equals(e.appearance())||!MimicBlock.supported(rotated))return false;
+            BlockSnapshot snap=BlockSnapshot.create(l.dimension(),l,pos,Block.UPDATE_ALL);
+            if(EventHooks.onBlockPlace(p,snap,Direction.UP))return false;
+            e.setAppearance(rotated,false);return true;
+        }
+        if(action==1&&!old.is(GrayMatter.MIMIC.get()))return false;
+        if(action==0&&entity instanceof MimicEntity e&&e.appearance().equals(appearance))return false;
         boolean paid=old.getValue(NaniteBlock.PAID);
         BlockSnapshot snap=BlockSnapshot.create(l.dimension(),l,pos,Block.UPDATE_ALL);
-        BlockState next=(appearance==null?GrayMatter.MATERIAL.get():GrayMatter.MIMIC.get()).defaultBlockState().setValue(NaniteBlock.PAID,paid);
+        BlockState next=(action==1?GrayMatter.MATERIAL.get():GrayMatter.MIMIC.get()).defaultBlockState().setValue(NaniteBlock.PAID,paid);
         if(!old.equals(next)&&!l.setBlock(pos,next,Block.UPDATE_ALL))return false;
         if(EventHooks.onBlockPlace(p,snap,Direction.UP)){if(!old.equals(next))snap.restore();return false;}
-        if(appearance!=null&&l.getBlockEntity(pos) instanceof MimicEntity e)e.setAppearance(appearance);
+        if(action==0&&l.getBlockEntity(pos) instanceof MimicEntity e)e.setAppearance(appearance);
         LIVE.remove(new Location(l,pos));return true;
     }
     private static void forget(Placement p){if(p!=null)LIVE.remove(p.location,p.id);}

@@ -53,7 +53,7 @@ public final class ClientEvents {
                 g.drawString(mc.font,valid?AreaStore.dimensions(a,b)+" | "+n+" voxels":"Selection exceeds limits",x+8,y+54,valid?0xffffff:0xff7777,false);
                 g.drawString(mc.font,"Scroll: adjust depth | Release: apply",x+8,y+66,0xbfcbd0,false);
             }else{
-                g.drawString(mc.font,ControllerClient.sampling?"Right-click a block to copy appearance":shape==BuildShape.SELECT?"Click area or block for actions":shape==BuildShape.AREA?"Drag to save an area":"Right-click / drag to use tool",x+8,y+54,0xbfcbd0,false);
+                g.drawString(mc.font,shape==BuildShape.MIMIC?"Mimic: "+mc.font.plainSubstrByWidth(ControllerClient.brushName+" / "+(ControllerClient.brushRotation*90)+"°",184):shape==BuildShape.ROTATE?"Click to rotate | Shift: reverse":shape==BuildShape.UNMIMIC?"Click to restore silver nanomaterial":shape==BuildShape.SELECT?"Click area or block for actions":shape==BuildShape.AREA?"Drag to save an area":"Right-click / drag to use tool",x+8,y+54,0xbfcbd0,false);
                 g.drawString(mc.font,AreaStore.selected!=null?AreaStore.selected.name()+": "+AreaStore.selected.dimensions()+" ("+AreaStore.selected.volume()+")":"Ctrl+Z: undo | Backspace: deselect",x+8,y+66,0xbfcbd0,false);
             }
         }
@@ -88,13 +88,13 @@ public final class ClientEvents {
             BuildShape shape=ControllerClient.tool;
             List<BlockPos> positions=shape.blocks(a,b);
             boolean valid=BuildShape.validBounds(a,b)&&positions.size()<=BuildShape.MAX_BLOCKS&&
-                (shape==BuildShape.AREA||shape.removing()||Supplies.total(mc.player)>0);
+                (shape==BuildShape.AREA||shape.appearanceTool()||shape.removing()||Supplies.total(mc.player)>0);
             float red=valid?(shape.removing()?1f:.25f):1f,green=valid?(shape.removing()?.55f:.9f):.2f,blue=valid&&!shape.removing()?1f:.2f;
             if(positions.size()>512||!valid){
                 AABB box=bounds(a,b).inflate(.004).move(-cam.x,-cam.y,-cam.z);
                 LevelRenderer.renderLineBox(pose,buffer.getBuffer(RenderType.lines()),box,red,green,blue,.95f);
             }else for(BlockPos pos:positions){
-                boolean ok=shape==BuildShape.AREA||(shape.removing()?NaniteBlock.isMaterial(mc.level.getBlockState(pos)):mc.level.getBlockState(pos).isAir());
+                boolean ok=shape==BuildShape.AREA||(shape==BuildShape.ROTATE||shape==BuildShape.UNMIMIC?mc.level.getBlockState(pos).is(GrayMatter.MIMIC.get()):shape==BuildShape.MIMIC||shape.removing()?NaniteBlock.isMaterial(mc.level.getBlockState(pos)):mc.level.getBlockState(pos).isAir());
                 float rr=ok?red:1f,gg=ok?green:.18f,bb=ok?blue:.18f;
                 AABB box=new AABB(pos).inflate(.002).move(-cam.x,-cam.y,-cam.z);
                 if(positions.size()<=64)DebugRenderer.renderFilledBox(pose,buffer,box.minX,box.minY,box.minZ,box.maxX,box.maxY,box.maxZ,rr,gg,bb,.12f);

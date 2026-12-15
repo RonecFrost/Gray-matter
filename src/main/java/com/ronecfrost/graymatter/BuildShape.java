@@ -7,11 +7,12 @@ import net.minecraft.core.BlockPos;
 /** Pure shared geometry: the client preview and server use exactly the same voxel set. */
 public enum BuildShape {
     SINGLE("Single"), LINE("Line"), PLANE("Plane"), SOLID("Cuboid"), HOLLOW("Hollow"),
-    SPHERE("Sphere"), CYLINDER("Cylinder"), SELECT("Select"), RECLAIM("Reclaim"), DELETE("Delete area"), MOVEMENT("Movement"), AREA("Areas"), MINE("Mine");
+    SPHERE("Sphere"), CYLINDER("Cylinder"), SELECT("Select"), RECLAIM("Reclaim"), DELETE("Delete area"), MOVEMENT("Movement"), AREA("Areas"), MINE("Mine"), MIMIC("Mimic"), ROTATE("Rotate"), UNMIMIC("Unmimic");
     public final String label;
     BuildShape(String label) { this.label = label; }
     public boolean removing() { return this == RECLAIM || this == DELETE || this == MINE; }
-    public boolean drag() { return this != SINGLE && this != RECLAIM && this != DELETE && this != MOVEMENT && this != SELECT && this != MINE; }
+    public boolean drag() { return this != SINGLE && this != RECLAIM && this != DELETE && this != MOVEMENT && this != SELECT && this != MINE && !appearanceTool(); }
+    public boolean appearanceTool(){return this==MIMIC||this==ROTATE||this==UNMIMIC;}
     public static final int MAX_AXIS = 24, MAX_BLOCKS = 4096;
     public static boolean validBounds(BlockPos a, BlockPos b) {
         return Math.abs((long)a.getX()-b.getX()) < MAX_AXIS &&
@@ -20,7 +21,7 @@ public enum BuildShape {
     }
     public List<BlockPos> blocks(BlockPos a, BlockPos b) {
         if (!validBounds(a,b)) return List.of();
-        if (this == SINGLE || this == RECLAIM) return List.of(a);
+        if (this == SINGLE || this == RECLAIM || appearanceTool()) return List.of(a);
         List<BlockPos> out = new ArrayList<>();
         int dx = b.getX()-a.getX(), dy=b.getY()-a.getY(), dz=b.getZ()-a.getZ();
         int steps = Math.max(Math.abs(dx), Math.max(Math.abs(dy), Math.abs(dz)));

@@ -17,8 +17,9 @@ public final class MimicEntity extends BlockEntity {
     public BlockState appearance(){return appearance;}
     public long transitionStart(){return transitionStart;}
     public boolean reshape(){return reshape;}
-    public void setAppearance(BlockState state){
-        appearance=state;transitionStart=level==null?-1:level.getGameTime();
+    public void setAppearance(BlockState state){setAppearance(state,true);}
+    public void setAppearance(BlockState state,boolean animate){
+        appearance=state;transitionStart=level==null||!animate?-1:level.getGameTime();
         reshape=level!=null&&!state.isCollisionShapeFullBlock(level,worldPosition);
         setChanged();
         if(level!=null){
