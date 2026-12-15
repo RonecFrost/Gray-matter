@@ -23,6 +23,9 @@ public final class ControllerClient {
     static BuildShape tool=BuildShape.SINGLE;
     static int speed=65;
     private static boolean movementSent=false;
+    static boolean movementEnabled=false;
+    public static final KeyMapping MOVEMENT=new KeyMapping("key.graymatter.movement",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_V,"key.categories.graymatter");
+    static void toggleMovement(){movementEnabled=!movementEnabled;Minecraft mc=Minecraft.getInstance();if(mc.player!=null)movement(movementEnabled&&!held(mc).isEmpty()&&Supplies.total(mc.player)>0&&!mc.player.isSpectator());}
     private static void movement(boolean enabled){if(movementSent!=enabled){movementSent=enabled;PacketDistributor.sendToServer(new ControlCommand(enabled?1:0));}}
     static BlockPos anchor,selectionA,selectionB;
     private static Object world;
@@ -35,7 +38,7 @@ public final class ControllerClient {
         return ItemStack.EMPTY;
     }
     static BlockPos target(Minecraft mc){
-        if(mc.player==null||tool==BuildShape.MOVEMENT)return null;
+        if(mc.player==null)return null;
         boolean existing=tool==BuildShape.SELECT||tool.removing();
         HitResult hit=mc.player.pick(24,1f,false);
         if(!freeAim&&hit instanceof BlockHitResult b&&hit.getType()==HitResult.Type.BLOCK)
@@ -47,8 +50,8 @@ public final class ControllerClient {
     static boolean hasSelection(){return selectionA!=null&&selectionB!=null;}
     static void selectTool(BuildShape next){
         anchor=null;freeAim=false;
-        if(next==BuildShape.DELETE){movement(false);if(tool==BuildShape.MOVEMENT)tool=BuildShape.SINGLE;delete();return;}
-        tool=next;movement(next==BuildShape.MOVEMENT);
+        if(next==BuildShape.DELETE){delete();return;}
+        if(next!=BuildShape.MOVEMENT)tool=next;
     }
     private static void notifyPlayer(String s){
         Minecraft mc=Minecraft.getInstance();
@@ -71,12 +74,15 @@ public final class ControllerClient {
     }
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
         Minecraft mc=Minecraft.getInstance();
-        if(world!=mc.level){world=mc.level;anchor=selectionA=selectionB=null;tool=BuildShape.SINGLE;captured=false;freeAim=false;movementSent=false;}
+        if(world!=mc.level){world=mc.level;anchor=selectionA=selectionB=null;tool=BuildShape.SINGLE;captured=false;freeAim=false;movementSent=false;movementEnabled=false;}
         boolean holding=!held(mc).isEmpty();
         if(mc.player!=null&&mc.getConnection()!=null){
-            movement(holding&&tool==BuildShape.MOVEMENT&&Supplies.total(mc.player)>0&&!mc.player.isSpectator());
+            if(!holding||!mc.player.isAlive()||mc.player.isSpectator())movementEnabled=false;
+            movement(holding&&movementEnabled&&Supplies.total(mc.player)>0&&mc.player.isAlive()&&!mc.player.isSpectator());
         }
         if(!holding||mc.screen!=null){anchor=null;freeAim=false;}
+        LegRenderer.tick();
+        while(MOVEMENT.consumeClick())if(holding&&mc.screen==null)toggleMovement();
         while(MENU.consumeClick())if(holding&&mc.screen==null)mc.setScreen(new ToolWheel());
         while(DELETE.consumeClick())if(holding&&mc.screen==null)delete();
         while(CLEAR.consumeClick())if(holding&&mc.screen==null){anchor=selectionA=selectionB=null;freeAim=false;notifyPlayer("Selection cleared");}
@@ -105,7 +111,7 @@ public final class ControllerClient {
             }
             anchor=null;freeAim=false;return;
         }
-        if(mc.screen!=null||held(mc).isEmpty()||mc.player.isSpectator()||tool==BuildShape.MOVEMENT)return;
+        if(mc.screen!=null||held(mc).isEmpty()||mc.player.isSpectator() )return;
         if(event.getAction()!=GLFW.GLFW_PRESS)return;
         event.setCanceled(true);captured=true;
         BlockPos pos=target(mc);if(pos==null)return;
@@ -119,6 +125,6 @@ public final class ControllerClient {
     }
     @EventBusSubscriber(modid=GrayMatter.ID,value=Dist.CLIENT,bus=EventBusSubscriber.Bus.MOD)
     public static final class ModEvents {
-        @SubscribeEvent public static void keys(RegisterKeyMappingsEvent event){event.register(MENU);event.register(DELETE);event.register(CLEAR);}
+        @SubscribeEvent public static void keys(RegisterKeyMappingsEvent event){event.register(MENU);event.register(DELETE);event.register(CLEAR);event.register(MOVEMENT);}
     }
 }

@@ -8,5 +8,6 @@
   "key.graymatter.menu": "Controller radial menu",
   "key.graymatter.delete": "Reclaim selected area",
   "key.graymatter.clear": "Clear selection",
-  "graymatter.controller.help": "Open the Controller radial menu (R by default)"
+  "graymatter.controller.help": "Open the Controller radial menu (R by default)",
+  "key.graymatter.movement": "Toggle nanotube movement"
 }

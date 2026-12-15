@@ -59,4 +59,4 @@ jobs:
           fi
           jar="build/libs/gray-matter-neoforge-1.21.1-$VERSION.jar"
           test -f "$jar"
-          gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | NeoForge 1.21.1" --notes "Minecraft 1.21.1 / NeoForge / Java 21. v0.3.0 adds adjustable assembly speed, Ctrl+Z placement undo, and particle-tendril movement mode. See README for controls. Compilation is not in-game testing." --latest
+          gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | NeoForge 1.21.1" --notes "Minecraft 1.21.1 / NeoForge / Java 21. v0.3.1 fixes radial menu layering and separates movement into a side toggle; replaces particle tendrils with procedural four-legged nanotube meshes and terrain-seeking gait. See README for controls. Compilation is not in-game testing." --latest

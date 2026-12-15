@@ -1,10 +1,10 @@
-# Gray Matter — 0.3.0
+# Gray Matter — 0.3.1
 Minecraft 1.21.1 / NeoForge 21.1.209 / Java 21.
 
 ## Controller
 - R menu includes a 0–100% assembly speed slider (defaults to 65%). At maximum, up to 64 concurrent blocks per player with 6-tick assembly; global cap 128. Particle budget adapts to load.
 - Ctrl+Z cancels unfinished placement and reclaims the last completed build (up to 10 session-local placement operations). Only unchanged recorded nanomaterial is targeted. Refunds depend on reservoir space; deleted structures are not restored.
-- Movement mode: select in R menu, hold controller and carry nanites. Space rises, Shift descends, WASD moves using vanilla flight controls. Four particle tendrils reach toward terrain, no blocks placed. Lift shuts off without terrain within 12 blocks below; use caution near cliffs. Changing mode or putting controller away disables granted flight.
+- Movement toggle: use the independent side button in the R menu or V (configurable). Build, select, reclaim, and undo while moving. Four continuous 3D nanotube legs plant on collision surfaces and alternate diagonal stepping pairs toward movement direction; no blocks or movement particles. Space rises, Shift descends, WASD moves via vanilla flight controls. Support range is approximately 12 blocks; losing terrain disables lift. Putting the controller away disables movement.
 - Hold controller and press R (configurable) to open the radial menu; click a sector.
 - Single / Reclaim: right-click once.
 - Line, Plane, Cuboid, Hollow, Sphere (ellipsoid), Cylinder: hold right-click, aim at second corner, release to build.

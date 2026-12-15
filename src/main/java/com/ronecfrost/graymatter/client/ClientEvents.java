@@ -25,7 +25,7 @@ public final class ClientEvents {
         if(!(held.getItem() instanceof ReservoirItem))held=mc.player.getOffhandItem();
         boolean storage=held.getItem() instanceof ReservoirItem;
         if(ctl.isEmpty()&&!storage)return;
-        GuiGraphics g=event.getGuiGraphics();int x=8,y=8,w=242,h=ctl.isEmpty()?45:86;
+        GuiGraphics g=event.getGuiGraphics();int x=8,y=8,w=242,h=ctl.isEmpty()?45:100;
         String amount=storage?ReservoirItem.describe(held):Supplies.display(mc.player);
         g.fill(x,y,x+w,y+h,0xd018222a);g.fill(x,y,x+2,y+h,0xff78d4dc);
         g.drawString(mc.font,"GRAY MATTER // RESERVES",x+8,y+7,0x9be5e9,false);
@@ -37,10 +37,7 @@ public final class ClientEvents {
         if(!ctl.isEmpty()){
             BuildShape shape=ControllerClient.tool;
             g.drawString(mc.font,"Tool: "+shape.label+"  |  "+ControllerClient.MENU.getTranslatedKeyMessage().getString()+": menu",x+8,y+42,0x9be5e9,false);
-            if(shape==BuildShape.MOVEMENT){
-                g.drawString(mc.font,"Space: rise | Shift: descend",x+8,y+54,0xbfcbd0,false);
-                g.drawString(mc.font,"12-block support limit | R: tools",x+8,y+66,0xbfcbd0,false);return;
-            }
+            g.drawString(mc.font,"Movement: "+(ControllerClient.movementEnabled?"ON":"OFF")+"  |  "+ControllerClient.MOVEMENT.getTranslatedKeyMessage().getString()+": toggle",x+8,y+82,ControllerClient.movementEnabled?0x9be5e9:0xbfcbd0,false);
             BlockPos a=ControllerClient.anchor,b=ControllerClient.target(mc);
             if(a!=null&&b!=null){
                 int n=shape.blocks(a,b).size();
@@ -62,6 +59,7 @@ public final class ClientEvents {
     }
     @SubscribeEvent public static void preview(RenderLevelStageEvent event){
         if(event.getStage()!=RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS)return;
+        LegRenderer.render(event);
         Minecraft mc=Minecraft.getInstance();
         if(mc.level==null||ControllerClient.held(mc).isEmpty()||mc.options.hideGui)return;
         var buffer=mc.renderBuffers().bufferSource();
