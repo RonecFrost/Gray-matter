@@ -86,7 +86,7 @@ public final class ClientEvents {
         if(b!=null&&ControllerClient.tool!=BuildShape.SELECT&&!ControllerClient.sampling){
             BlockPos a=ControllerClient.anchor==null?b:ControllerClient.anchor;
             BuildShape shape=ControllerClient.tool;
-            List<BlockPos> positions=shape.blocks(a,b);
+            List<BlockPos> positions=ControllerClient.blocks(shape,a,b);
             boolean valid=BuildShape.validBounds(a,b)&&positions.size()<=BuildShape.MAX_BLOCKS&&
                 (shape==BuildShape.AREA||shape.appearanceTool()||shape.removing()||Supplies.total(mc.player)>0);
             float red=valid?(shape.removing()?1f:.25f):1f,green=valid?(shape.removing()?.55f:.9f):.2f,blue=valid&&!shape.removing()?1f:.2f;
