@@ -24,6 +24,7 @@ public final class ControllerClient {
     public static final KeyMapping DELETE=new KeyMapping("key.graymatter.delete",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_DELETE,"key.categories.graymatter");
     public static final KeyMapping CLEAR=new KeyMapping("key.graymatter.clear",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_BACKSPACE,"key.categories.graymatter");
     public static final KeyMapping SELECT_TOOL=new KeyMapping("key.graymatter.select_tool",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_G,"key.categories.graymatter");
+    public static final KeyMapping BLUEPRINT_ROTATE=new KeyMapping("key.graymatter.blueprint_rotate",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_H,"key.categories.graymatter");
     static BuildShape tool=BuildShape.SINGLE;
     private static boolean miningHeld=false;
     private static int nextMineTick=0;
@@ -117,7 +118,7 @@ public final class ControllerClient {
         anchor=null;freeAim=false;miningHeld=false;
         sampling=false;
         if(next==BuildShape.DELETE){delete();return;}
-        if(next!=BuildShape.MOVEMENT)tool=next;
+        if(next!=BuildShape.MOVEMENT){if(next!=BuildShape.BLUEPRINT_PLACE)BlueprintLibrary.repositioning=false;tool=next;}
         if(next.placement())placement=next;
     }
     static void chooseBrush(ResourceLocation id,int rotation,String name){
@@ -174,6 +175,10 @@ public final class ControllerClient {
         Vec3 eye=mc.player.getEyePosition(),end=eye.add(mc.player.getLookAngle().scale(24));
         HitResult hit=mc.player.pick(24,1f,false);
         double limit=hit.getType()==HitResult.Type.BLOCK?eye.distanceTo(hit.getLocation()):24;
+        if(!multi&&!Screen.hasShiftDown()&&BlueprintLibrary.hit(eye,end,limit)){
+            if(remove){BlueprintLibrary.cancel();return;}
+            mc.setScreen(new BlueprintAdjustScreen(ToolWheel.Page.ACTIONS));return;
+        }
         // Sneak-select bypasses areas so individual blocks within an area can be selected.
         AreaStore.Area area=mc.player.isShiftKeyDown()?null:AreaStore.pick(eye,end,limit);
         if(remove){if(area!=null){AreaStore.remove(area);notifyPlayer(area.name()+" deleted | Ctrl+Z: undo");}return;}
@@ -200,7 +205,7 @@ public final class ControllerClient {
     }
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
         Minecraft mc=Minecraft.getInstance();
-        if(world!=mc.level){world=mc.level;miningHeld=false;nextMineTick=0;BlueprintLibrary.active=null;anchor=null;sampling=false;tool=BuildShape.SINGLE;placement=BuildShape.SINGLE;ToolWheel.resetPage();undoOrder.clear();debugProperties.clear();captured=false;freeAim=false;movementSent=false;movementEnabled=false;lastInput=-1;lastInputTick=-100;}
+        if(world!=mc.level){world=mc.level;miningHeld=false;nextMineTick=0;BlueprintLibrary.reset();anchor=null;sampling=false;tool=BuildShape.SINGLE;placement=BuildShape.SINGLE;ToolWheel.resetPage();undoOrder.clear();debugProperties.clear();captured=false;freeAim=false;movementSent=false;movementEnabled=false;lastInput=-1;lastInputTick=-100;}
         AreaStore.sync(mc);
         boolean holding=!held(mc).isEmpty();
         boolean carrying=Supplies.hasController(mc.player);
@@ -228,6 +233,7 @@ public final class ControllerClient {
         }
         if(!holding)sampling=false;
         LegRenderer.tick();
+        while(BLUEPRINT_ROTATE.consumeClick())if(holding&&mc.screen==null&&tool==BuildShape.BLUEPRINT_PLACE)BlueprintLibrary.rotateAim(Screen.hasShiftDown()?-1:1);
         while(MOVEMENT.consumeClick())if(carrying&&mc.screen==null)toggleMovement();
         while(SELECT_TOOL.consumeClick())if(holding&&mc.screen==null){selectTool(BuildShape.SELECT);notifyPlayer("Select tool | Ctrl+left: multi-select");}
         while(MENU.consumeClick())if(carrying&&mc.screen==null)mc.setScreen(new ToolWheel());
@@ -244,6 +250,9 @@ public final class ControllerClient {
     }
     @SubscribeEvent public static void mouse(InputEvent.MouseButton.Pre event){
         Minecraft mc=Minecraft.getInstance();
+        if(mc.screen==null&&!held(mc).isEmpty()&&tool==BuildShape.BLUEPRINT_PLACE&&event.getButton()==GLFW.GLFW_MOUSE_BUTTON_LEFT){
+            event.setCanceled(true);if(event.getAction()==GLFW.GLFW_PRESS)BlueprintLibrary.cancelAim();return;
+        }
         if(mc.screen==null&&!held(mc).isEmpty()&&tool.mining()&&event.getButton()==GLFW.GLFW_MOUSE_BUTTON_LEFT){
             event.setCanceled(true);
             if(event.getAction()==GLFW.GLFW_PRESS){anchor=null;freeAim=false;miningHeld=false;PacketDistributor.sendToServer(new ControlCommand(3));notifyPlayer("Mining cancelled");}
@@ -292,6 +301,6 @@ public final class ControllerClient {
     }
     @EventBusSubscriber(modid=GrayMatter.ID,value=Dist.CLIENT,bus=EventBusSubscriber.Bus.MOD)
     public static final class ModEvents {
-        @SubscribeEvent public static void keys(RegisterKeyMappingsEvent event){event.register(MENU);event.register(DELETE);event.register(CLEAR);event.register(MOVEMENT);event.register(SELECT_TOOL);}
+        @SubscribeEvent public static void keys(RegisterKeyMappingsEvent event){event.register(MENU);event.register(DELETE);event.register(CLEAR);event.register(MOVEMENT);event.register(SELECT_TOOL);event.register(BLUEPRINT_ROTATE);}
     }
 }

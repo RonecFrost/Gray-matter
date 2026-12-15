@@ -13,6 +13,22 @@ import net.minecraft.world.level.block.state.BlockState;
 public final class BlueprintData{
     public static final int MAX_AXIS=48,MAX_BLOCKS=4096,MAX_VOLUME=48*48*48;
     public record Plan(BlockPos size,Map<BlockPos,BlockState> blocks,int skipped){}
+    /** Rotate around the minimum corner and normalize the new footprint. */
+    public static Plan rotate(Plan plan,int turns){
+        int n=Math.floorMod(turns,4);if(n==0)return plan;
+        var rotation=switch(n){case 1->net.minecraft.world.level.block.Rotation.CLOCKWISE_90;case 2->net.minecraft.world.level.block.Rotation.CLOCKWISE_180;default->net.minecraft.world.level.block.Rotation.COUNTERCLOCKWISE_90;};
+        BlockPos size=plan.size();Map<BlockPos,BlockState> blocks=new LinkedHashMap<>();
+        for(var entry:plan.blocks().entrySet()){
+            BlockPos p=entry.getKey();
+            BlockPos dest=switch(n){
+                case 1->new BlockPos(size.getZ()-1-p.getZ(),p.getY(),p.getX());
+                case 2->new BlockPos(size.getX()-1-p.getX(),p.getY(),size.getZ()-1-p.getZ());
+                default->new BlockPos(p.getZ(),p.getY(),size.getX()-1-p.getX());
+            };
+            blocks.put(dest,entry.getValue().rotate(rotation));
+        }
+        return new Plan(n%2==0?size:new BlockPos(size.getZ(),size.getY(),size.getX()),Collections.unmodifiableMap(blocks),plan.skipped());
+    }
     public static ListTag coords(BlockPos p){
         ListTag l=new ListTag();l.add(IntTag.valueOf(p.getX()));l.add(IntTag.valueOf(p.getY()));l.add(IntTag.valueOf(p.getZ()));return l;
     }

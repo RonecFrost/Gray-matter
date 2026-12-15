@@ -1,0 +1,58 @@
+package com.ronecfrost.graymatter.client;
+
+import java.util.*;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.network.chat.Component;
+
+final class BlueprintAdjustScreen extends Screen{
+    private final ToolWheel.Page parent;
+    private final List<Button> widgets=new ArrayList<>();
+    private int x,y,w,h,blocked;
+    private Button fabricate,cancel;
+    BlueprintAdjustScreen(ToolWheel.Page parent){super(Component.literal("Adjust blueprint"));this.parent=parent;}
+    @Override public boolean isPauseScreen(){return false;}
+    private Button button(String label,int x,int y,int w,int h,Runnable run){
+        Button b=addRenderableWidget(Button.builder(Component.literal(label),v->run.run()).bounds(x,y,w,h).build());widgets.add(b);return b;
+    }
+    private void nudge(int x,int y,int z){BlueprintLibrary.nudge(x,y,z);blocked=BlueprintLibrary.obstructed();}
+    private void rotate(int d){BlueprintLibrary.rotateStaged(d);blocked=BlueprintLibrary.obstructed();}
+    @Override protected void init(){
+        widgets.clear();w=Math.min(350,width-12);h=Math.min(236,height-12);x=(width-w)/2;y=(height-h)/2;
+        int left=x+12,right=x+w-12,bw=(w-30)/2,mid=x+w/2;
+        button("<",x+9,y+8,20,18,()->minecraft.setScreen(new ToolWheel(parent)));
+        button("Home",x+33,y+8,38,18,()->{ToolWheel.home();minecraft.setScreen(new ToolWheel());});
+        button("Legs: "+(ControllerClient.movementEnabled?"ON":"OFF"),x+w-73,y+8,64,18,()->{ControllerClient.toggleMovement();rebuildWidgets();});
+        int nudgeY=y+76,nb=(w-36)/3;
+        button("X -",left,nudgeY,nb,20,()->nudge(-1,0,0));button("X +",left,nudgeY+23,nb,20,()->nudge(1,0,0));
+        button("Y -",left+nb+6,nudgeY,nb,20,()->nudge(0,-1,0));button("Y +",left+nb+6,nudgeY+23,nb,20,()->nudge(0,1,0));
+        button("Z -",left+2*(nb+6),nudgeY,nb,20,()->nudge(0,0,-1));button("Z +",left+2*(nb+6),nudgeY+23,nb,20,()->nudge(0,0,1));
+        button("Rotate -90",left,y+124,bw,20,()->rotate(-1));button("Rotate +90",right-bw,y+124,bw,20,()->rotate(1));
+        button("Reposition",left,y+149,bw,20,()->{BlueprintLibrary.startReposition();minecraft.setScreen(null);});
+        button("Inspect / close",right-bw,y+149,bw,20,()->minecraft.setScreen(null));
+        cancel=button("Cancel hologram",left,y+h-30,bw,22,()->{BlueprintLibrary.cancel();minecraft.setScreen(null);});
+        fabricate=button("Fabricate",right-bw,y+h-30,bw,22,()->{
+            if(BlueprintLibrary.fabricate())minecraft.setScreen(null);
+        });
+        blocked=BlueprintLibrary.obstructed();
+    }
+    @Override public void tick(){
+        if(BlueprintLibrary.staged==null){minecraft.setScreen(null);return;}
+        boolean busy=BlueprintLibrary.busy();
+        cancel.active=!busy;fabricate.active=!busy;
+    }
+    @Override public void render(GuiGraphics g,int mx,int my,float partial){
+        g.fill(0,0,width,height,0x70080c10);g.fill(x,y,x+w,y+h,0xff52616a);g.fill(x+4,y+4,x+w-4,y+h-4,0xff17242c);
+        g.drawCenteredString(font,"BLUEPRINT",x+w/2,y+13,0x9ce2e9);
+        var p=BlueprintLibrary.staged;
+        if(p!=null){
+            var s=p.plan().size();
+            g.drawCenteredString(font,font.plainSubstrByWidth(p.source().name(),w-24),x+w/2,y+32,0xdbe9ec);
+            g.drawCenteredString(font,s.getX()+" x "+s.getY()+" x "+s.getZ()+" | "+p.turns()*90+"° | "+p.plan().blocks().size()+" blocks",x+w/2,y+44,0x9ce2e9);
+            g.drawCenteredString(font,"Origin: "+p.origin().toShortString()+" | Nudge 1 block",x+w/2,y+57,0xc4d9df);
+            g.drawCenteredString(font,blocked>0?blocked+" occupied / unloaded positions":"Preview only - no blocks changed",x+w/2,y+h-44,blocked>0?0xffa580:0x9ce2e9);
+        }
+        for(Button b:widgets)b.render(g,mx,my,partial);
+    }
+}

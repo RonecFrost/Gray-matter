@@ -22,12 +22,13 @@ public record AreaCommand(int tool, BlockPos first, BlockPos second, int speed,b
     };
     @Override public Type<AreaCommand> type() { return TYPE; }
     public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("12").playToServer(TYPE,CODEC,AreaCommand::handle)
+        event.registrar("13").playToServer(TYPE,CODEC,AreaCommand::handle)
             .playToServer(ControlCommand.TYPE,ControlCommand.CODEC,ControlCommand::handle)
             .playToClient(LegPose.TYPE,LegPose.CODEC,LegPose::handle)
             .playToServer(MimicCommand.TYPE,MimicCommand.CODEC,MimicCommand::handle)
             .playToServer(RegionCommand.TYPE,RegionCommand.CODEC,RegionCommand::handle)
-            .playToServer(BlueprintCommand.TYPE,BlueprintCommand.CODEC,BlueprintCommand::handle);
+            .playToServer(BlueprintCommand.TYPE,BlueprintCommand.CODEC,BlueprintCommand::handle)
+            .playToClient(BlueprintResult.TYPE,BlueprintResult.CODEC,BlueprintResult::handle);
     }
     private static void handle(AreaCommand msg, IPayloadContext ctx) {
         ctx.enqueueWork(() -> {

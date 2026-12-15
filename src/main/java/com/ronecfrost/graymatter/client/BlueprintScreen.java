@@ -55,7 +55,7 @@ final class BlueprintScreen extends Screen{
             button("Refresh",x+18+2*bw,y+63,bw,20,this::refresh);
             prev=button("<",x+12,y+h-30,24,22,()->page=Math.max(0,page-1));
             next=button(">",x+40,y+h-30,24,22,()->page=Math.min(maxPage(),page+1));
-            use=button("Equip blueprint",x+w-137,y+h-30,125,22,()->{if(selected!=null){BlueprintLibrary.active=selected;ControllerClient.selectTool(BuildShape.BLUEPRINT_PLACE);minecraft.setScreen(null);}});
+            use=button("Equip blueprint",x+w-137,y+h-30,125,22,()->{if(selected!=null){if(BlueprintLibrary.equip(selected)){ControllerClient.selectTool(BuildShape.BLUEPRINT_PLACE);minecraft.setScreen(null);}}});
             refresh();
         }
         setInitialFocus(search);

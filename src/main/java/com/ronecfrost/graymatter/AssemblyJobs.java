@@ -140,22 +140,22 @@ public final class AssemblyJobs {
     public static void cancelMining(ServerPlayer p){
         Batch b=BATCHES.get(p.getUUID());if(b!=null&&b.mining){BATCHES.remove(p.getUUID());message(p,"Mining cancelled");}
     }
-    public static void blueprint(ServerPlayer p,BlockPos origin,net.minecraft.nbt.CompoundTag data,int speed,InteractionHand hand){
-        if(!ResourceTankItem.available(p)||Supplies.total(p)<=0){message(p,"Blueprint fabrication requires a resource tank and available nanites");return;}
-        if(BATCHES.containsKey(p.getUUID())||BATCHES.size()>=MAX_BATCHES){message(p,"Nanite operation already running");return;}
+    public static boolean blueprint(ServerPlayer p,BlockPos origin,net.minecraft.nbt.CompoundTag data,int speed,InteractionHand hand){
+        if(!ResourceTankItem.available(p)||Supplies.total(p)<=0){message(p,"Blueprint fabrication requires a resource tank and available nanites");return false;}
+        if(BATCHES.containsKey(p.getUUID())||BATCHES.size()>=MAX_BATCHES){message(p,"Nanite operation already running");return false;}
         try{
             BlueprintData.Plan plan=BlueprintData.parse(data,p.serverLevel().registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.BLOCK));
             Map<BlockPos,BlockState> target=new LinkedHashMap<>();
             for(var e:plan.blocks().entrySet()){
                 BlockPos pos=origin.offset(e.getKey());
-                if(!allowed(p,pos)){message(p,"Blueprint outside loaded construction range");return;}
+                if(!allowed(p,pos)){message(p,"Blueprint outside loaded construction range");return false;}
                 if(canPlace(p,pos,hand))target.put(pos,e.getValue());
             }
-            if(target.isEmpty()){message(p,"No empty printable positions");return;}
+            if(target.isEmpty()){message(p,"No empty printable positions");return false;}
             List<BlockPos> order=new ArrayList<>(target.keySet());order.sort(Comparator.comparingInt(BlockPos::getY));
             Batch b=new Batch(p,hand,false,order,speed);b.blueprint=target;BATCHES.put(p.getUUID(),b);
-            message(p,"Fabricating "+target.size()+" real blocks ("+plan.skipped()+" unsupported skipped)");
-        }catch(RuntimeException e){message(p,"Invalid schematic: "+e.getMessage());}
+            message(p,"Fabricating "+target.size()+" real blocks ("+plan.skipped()+" unsupported skipped)");return true;
+        }catch(RuntimeException e){message(p,"Invalid schematic: "+e.getMessage());return false;}
     }
     private static boolean finishBlueprint(ServerLevel l,BlockPos pos,ServerPlayer p,InteractionHand hand,BlockState state){
         if(state==null||!ResourceTankItem.available(p)||Supplies.total(p)<=0||!canPlace(p,pos,hand)||!BlueprintData.printable(state))return false;
