@@ -21,6 +21,10 @@ public final class ClientEvents {
     @SubscribeEvent public static void hud(RenderGuiEvent.Post event){
         Minecraft mc=Minecraft.getInstance();
         if(mc.player==null||mc.options.hideGui)return;
+        if(SwarmConfig.SHOW_COUNT.get()){
+            String count="Nanite grains: "+SwarmRenderer.count()+" / "+SwarmConfig.MAX_GRAINS.get();
+            var g=event.getGuiGraphics();g.drawString(mc.font,count,g.guiWidth()-mc.font.width(count)-8,8,0x9be5e9,true);
+        }
         ItemStack ctl=ControllerClient.held(mc),held=mc.player.getMainHandItem();
         if(!(held.getItem() instanceof ReservoirItem))held=mc.player.getOffhandItem();
         boolean storage=held.getItem() instanceof ReservoirItem;
@@ -67,7 +71,7 @@ public final class ClientEvents {
     }
     @SubscribeEvent public static void preview(RenderLevelStageEvent event){
         if(event.getStage()!=RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS)return;
-        LegRenderer.render(event);
+        LegRenderer.render(event);SwarmRenderer.render(event);
         Minecraft mc=Minecraft.getInstance();
         if(mc.level==null||mc.options.hideGui)return;
         boolean holding=!ControllerClient.held(mc).isEmpty();

@@ -59,4 +59,4 @@ jobs:
           fi
           jar="build/libs/gray-matter-neoforge-1.21.1-$VERSION.jar"
           test -f "$jar"
-          gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | NeoForge 1.21.1" --notes "Minecraft 1.21.1 / NeoForge / Java 21. v0.5.2 adds translucent block-model blueprint previews, horizontal rotation, persistent staging and Select-based nudge/reposition/cancel/fabricate controls." --latest
+          gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | NeoForge 1.21.1" --notes "Minecraft 1.21.1 / NeoForge / Java 21. v0.5.3 adds a configurable high-density batched nanite swarm renderer, independent of vanilla particle limits, with per-client density and grain caps." --latest

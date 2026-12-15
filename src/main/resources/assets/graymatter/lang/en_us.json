@@ -12,5 +12,9 @@
   "key.graymatter.movement": "Toggle nanotube movement",
   "key.graymatter.select_tool": "Select tool shortcut",
   "item.graymatter.creative_resource_tank": "Creative Resource Tank",
-  "key.graymatter.blueprint_rotate": "Rotate blueprint preview"
+  "key.graymatter.blueprint_rotate": "Rotate blueprint preview",
+  "graymatter.config.density": "Nanite density multiplier",
+  "graymatter.config.max_grains": "Maximum active nanite grains",
+  "graymatter.config.range": "Swarm render distance",
+  "graymatter.config.show_count": "Show live grain count"
 }

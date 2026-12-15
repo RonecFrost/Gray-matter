@@ -232,7 +232,7 @@ public final class ControllerClient {
             if(GLFW.glfwGetMouseButton(mc.getWindow().getWindow(),GLFW.GLFW_MOUSE_BUTTON_RIGHT)==GLFW.GLFW_PRESS)mineHeld(mc);else miningHeld=false;
         }
         if(!holding)sampling=false;
-        LegRenderer.tick();
+        LegRenderer.tick();SwarmRenderer.tick();
         while(BLUEPRINT_ROTATE.consumeClick())if(holding&&mc.screen==null&&tool==BuildShape.BLUEPRINT_PLACE)BlueprintLibrary.rotateAim(Screen.hasShiftDown()?-1:1);
         while(MOVEMENT.consumeClick())if(carrying&&mc.screen==null)toggleMovement();
         while(SELECT_TOOL.consumeClick())if(holding&&mc.screen==null){selectTool(BuildShape.SELECT);notifyPlayer("Select tool | Ctrl+left: multi-select");}

@@ -1,4 +1,4 @@
-# Gray Matter — 0.5.2
+# Gray Matter — 0.5.3
 Minecraft 1.21.1 / NeoForge 21.1.209 / Java 21.
 
 ## Controller
@@ -28,3 +28,6 @@ Build > Place opens a radial submenu for Single, Line, Plane, Cuboid, Circle, Cy
 
 ### Mining and blueprints
 Mining app: Single holds right-click and continuously targets blocks; Plane/Cuboid drag and release without confirmation. Left-click cancels the selection or unfinished mining. Blueprint app saves named compressed vanilla structure NBT files into the shared `schematics` directory (Create-compatible format); use Capture or Save as blueprint on a saved area. Search, refresh, open folder, equip and right-click to fabricate real blocks. Preview uses translucent textured baked block models, with red obstruction markers and outlines for special-renderer blocks. Right-click positions a client-only hologram (no construction). H rotates the aiming preview 90 degrees; Shift+H reverses. G selects, then right-click the hologram to nudge X/Y/Z, rotate, reposition, inspect, cancel or fabricate. Only Fabricate sends a construction request; rejected requests retain the preview. One staged hologram per play session/dimension. Requires Creative Resource Tank and available nanites; the tank is uncraftable and works in Survival. Capture limits 24 blocks per axis/4,096 voxels. Printing limits 48 blocks per axis/4,096 supported non-air blocks and existing 32-block range. No overwriting, entity data, copied block entity data, fluids or protected/admin blocks; missing or unsupported blocks skipped. Supported block entities start with default data (no copied inventories or machine settings). Compressed multiplayer print payload capped at 30 KB. No data-version migration or automatic multi-block dependency repair yet.
+
+### Dense swarms
+Nanite construction, fabrication, mining and reclaim use a dedicated batched grain renderer, independent of Minecraft's ordinary particle count and video particle setting. The server sends up to 1,000 seed paths per tick in compact batches; clients generate 1–32 grains per path. Mods > Gray Matter > Config (client) or `config/graymatter-client.toml` controls densityMultiplier (default 8), maxActiveGrains (64,000 default, 1,000–200,000), renderDistance (64 default, 16–128 blocks), and showGrainCount. Settings affect visuals only. High values are experimental, and older clouds are discarded at the cap. Leg geometry and mimicry animation are unchanged.

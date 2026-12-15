@@ -84,7 +84,7 @@ public final class AssemblyJobs {
         message(p,(batch.mining?"Mining ":remove?"Reclaiming ":"Assembling ")+eligible.size()+" blocks");
     }
     public static void tick(ServerTickEvent.Post event){
-        particleBudget=1000;
+        particleBudget=SwarmRoutes.MAX_ROUTES;SwarmRoutes.begin();
         int globalActive=BATCHES.values().stream().mapToInt(x->x.active.size()).sum();
         Iterator<Map.Entry<UUID,Batch>> it=BATCHES.entrySet().iterator();
         while(it.hasNext()){
@@ -136,6 +136,7 @@ public final class AssemblyJobs {
                 message(p,(b.undo!=null?"Undid ":b.mining?"Mined ":b.mimicking?"Reskinned ":b.blueprint!=null?"Fabricated ":b.remove?"Reclaimed ":"Built ")+b.done+" blocks"+(b.skipped>0?" ("+b.skipped+" skipped)":""));remember(entry.getKey(),b);it.remove();
             }
         }
+        SwarmRoutes.flush();
     }
     public static void cancelMining(ServerPlayer p){
         Batch b=BATCHES.get(p.getUUID());if(b!=null&&b.mining){BATCHES.remove(p.getUUID());message(p,"Mining cancelled");}
@@ -193,9 +194,8 @@ public final class AssemblyJobs {
         for(int i=0;i<count;i++)send(level,from,lattice(pos,(age*13+i*7)%64),duration<=10?4:8);
     }
     private static void send(ServerLevel l,Vec3 from,Vec3 to,int travel){
-        if(particleBudget--<=0)return;
-        Vec3 v=to.subtract(from).scale(1./8.);
-        l.sendParticles((travel==4?GrayMatter.FAST_SWARM:GrayMatter.SWARM).get(),from.x,from.y,from.z,0,v.x,v.y,v.z,1.);
+        if(particleBudget<=0)return;
+        particleBudget--;SwarmRoutes.add(l,from,to,travel);
     }
     private static boolean reclaim(ServerPlayer p,BlockPos pos,InteractionHand hand,boolean fast){
         if(!allowed(p,pos)||!p.mayUseItemAt(pos,Direction.UP,p.getItemInHand(hand)))return false;

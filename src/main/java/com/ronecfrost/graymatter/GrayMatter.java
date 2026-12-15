@@ -39,7 +39,9 @@ public final class GrayMatter {
         PARTICLES.register("tendril", () -> new SimpleParticleType(false));
     public static final net.neoforged.neoforge.registries.DeferredHolder<net.minecraft.core.particles.ParticleType<?>, SimpleParticleType> FAST_SWARM =
         PARTICLES.register("fast_nanite", () -> new SimpleParticleType(false));
-    public GrayMatter(IEventBus bus) {
+    public GrayMatter(IEventBus bus,net.neoforged.fml.ModContainer container) {
+        container.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT,SwarmConfig.SPEC);
+        if(net.neoforged.fml.loading.FMLEnvironment.dist==net.neoforged.api.distmarker.Dist.CLIENT)com.ronecfrost.graymatter.client.SwarmConfigScreen.register(container);
         bus.addListener(AreaCommand::register);
         BLOCKS.register(bus); BLOCK_ENTITIES.register(bus); ITEMS.register(bus); PARTICLES.register(bus); TABS.register(bus);
         TABS.register("tools", () -> CreativeModeTab.builder()
