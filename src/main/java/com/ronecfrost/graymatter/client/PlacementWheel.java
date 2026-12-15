@@ -1,0 +1,63 @@
+package com.ronecfrost.graymatter.client;
+
+import com.ronecfrost.graymatter.BuildShape;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.components.Button;
+import net.minecraft.network.chat.Component;
+
+/** Placement-only radial menu. Hollow is an independent modifier, not another shape. */
+final class PlacementWheel extends Screen {
+    private static final BuildShape[] SHAPES={BuildShape.SINGLE,BuildShape.LINE,BuildShape.PLANE,BuildShape.SOLID,BuildShape.CIRCLE,BuildShape.CYLINDER,BuildShape.SPHERE};
+    private int x,y,w,h,cx,cy,r;
+    private Button back,home,hollow,movement;
+    PlacementWheel(){super(Component.literal("Placement tools"));}
+    @Override public boolean isPauseScreen(){return false;}
+    private String hollowLabel(){return "Hollow: "+(ControllerClient.hollow?"ON":"OFF");}
+    private String movementLabel(){return "Legs: "+(ControllerClient.movementEnabled?"ON":"OFF");}
+    @Override protected void init(){
+        w=Math.min(356,width-12);h=Math.min(244,height-12);x=(width-w)/2;y=(height-h)/2;
+        cx=x+w/2;cy=y+32+(h-65)/2;r=Math.max(12,Math.min(85,Math.min(w/2-12,(h-69)/2)));
+        back=addRenderableWidget(Button.builder(Component.literal("<"),b->minecraft.setScreen(new ToolWheel(ToolWheel.Page.BUILD))).bounds(x+9,y+8,20,18).build());
+        home=addRenderableWidget(Button.builder(Component.literal("Home"),b->{ToolWheel.home();minecraft.setScreen(new ToolWheel());}).bounds(x+33,y+8,38,18).build());
+        movement=addRenderableWidget(Button.builder(Component.literal(movementLabel()),b->{ControllerClient.toggleMovement();b.setMessage(Component.literal(movementLabel()));}).bounds(x+w-73,y+8,64,18).build());
+        hollow=addRenderableWidget(Button.builder(Component.literal(hollowLabel()),b->{ControllerClient.hollow=!ControllerClient.hollow;b.setMessage(Component.literal(hollowLabel()));}).bounds(cx-57,y+h-26,114,19).build());
+    }
+    private int sector(double xx,double yy){
+        double a=Math.atan2(yy-cy,xx-cx)+Math.PI/2+Math.PI/SHAPES.length;
+        return (int)Math.floor(((a%(2*Math.PI)+2*Math.PI)%(2*Math.PI))*SHAPES.length/(2*Math.PI));
+    }
+    private int hover(double xx,double yy){
+        double d=Math.hypot(xx-cx,yy-cy);return d>=r*.33&&d<=r?sector(xx,yy):-1;
+    }
+    @Override public void render(GuiGraphics g,int mx,int my,float partial){
+        g.fill(0,0,width,height,0x70080c10);g.fill(x,y,x+w,y+h,0xff52616a);g.fill(x+4,y+4,x+w-4,y+h-4,0xff17242c);
+        g.drawCenteredString(font,"PLACEMENT",x+w/2,y+13,0x9ce2e9);
+        int hover=hover(mx,my);
+        for(int yy=-r;yy<=r;yy++){
+            int last=0,start=-r;
+            for(int xx=-r;xx<=r+1;xx++){
+                double d=Math.hypot(xx,yy);int color=0;
+                if(xx<=r&&d<=r&&d>=r*.33){
+                    int s=sector(cx+xx,cy+yy);
+                    double a=Math.atan2(yy,xx)+Math.PI/2+Math.PI/SHAPES.length;
+                    double f=((a/(2*Math.PI)*SHAPES.length)%1+1)%1;
+                    color=d>r-2||d<r*.33+2||f<.02||f>.98?0xff78b7c0:s==hover?0xff497f8b:SHAPES[s]==ControllerClient.placement?0xff365b65:0xff293b45;
+                }
+                if(color!=last){if(last!=0)g.fill(cx+start,cy+yy,cx+xx,cy+yy+1,last);start=xx;last=color;}
+            }
+        }
+        for(int i=0;i<SHAPES.length;i++){
+            double a=i*2*Math.PI/SHAPES.length-Math.PI/2;
+            g.drawCenteredString(font,SHAPES[i].label,cx+(int)(Math.cos(a)*r*.70),cy+(int)(Math.sin(a)*r*.70)-4,0xdbe9ec);
+        }
+        g.drawCenteredString(font,ControllerClient.hollow?"HOLLOW":"SOLID",cx,cy-4,0x9ce2e9);
+        back.render(g,mx,my,partial);home.render(g,mx,my,partial);movement.render(g,mx,my,partial);hollow.render(g,mx,my,partial);
+    }
+    @Override public boolean mouseClicked(double mx,double my,int button){
+        if(super.mouseClicked(mx,my,button))return true;
+        int i=hover(mx,my);
+        if(button==0&&i>=0){ControllerClient.selectTool(SHAPES[i]);minecraft.setScreen(null);return true;}
+        return false;
+    }
+}

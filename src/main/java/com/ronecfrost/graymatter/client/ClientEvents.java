@@ -44,17 +44,17 @@ public final class ClientEvents {
         }
         if(!ctl.isEmpty()){
             BuildShape shape=ControllerClient.tool;
-            g.drawString(mc.font,"Tool: "+shape.label+"  |  "+ControllerClient.MENU.getTranslatedKeyMessage().getString()+": menu",x+8,y+42,0x9be5e9,false);
+            g.drawString(mc.font,"Tool: "+(shape.hollowable()&&ControllerClient.hollow?"Hollow ":"")+shape.label+"  |  "+ControllerClient.MENU.getTranslatedKeyMessage().getString()+": menu",x+8,y+42,0x9be5e9,false);
             g.drawString(mc.font,"Movement: "+(ControllerClient.movementEnabled?"ON":"OFF")+"  |  "+ControllerClient.MOVEMENT.getTranslatedKeyMessage().getString()+": toggle",x+8,y+82,ControllerClient.movementEnabled?0x9be5e9:0xbfcbd0,false);
             BlockPos a=ControllerClient.anchor,b=ControllerClient.target(mc);
             if(a!=null&&b!=null){
-                int n=shape.blocks(a,b).size();
+                int n=ControllerClient.blocks(shape,a,b).size();
                 boolean valid=BuildShape.validBounds(a,b)&&n<=BuildShape.MAX_BLOCKS;
                 g.drawString(mc.font,valid?AreaStore.dimensions(a,b)+" | "+n+" voxels":"Selection exceeds limits",x+8,y+54,valid?0xffffff:0xff7777,false);
                 g.drawString(mc.font,"Scroll: adjust depth | Release: apply",x+8,y+66,0xbfcbd0,false);
             }else{
-                g.drawString(mc.font,shape==BuildShape.MIMIC?"Mimic: "+mc.font.plainSubstrByWidth(ControllerClient.brushName+" / "+(ControllerClient.brushRotation*90)+"°",184):shape==BuildShape.ROTATE?(ControllerClient.debugStick?mc.font.plainSubstrByWidth(ControllerClient.debugLabel(mc),226):"Brush: "+mc.font.plainSubstrByWidth(ControllerClient.stateBrushLabel(),188)):shape==BuildShape.UNMIMIC?"Click to restore silver nanomaterial":shape==BuildShape.SELECT?"Ctrl+L: multi | Ctrl+R: delete":shape==BuildShape.AREA?"Drag to save an area":"Right-click / drag to use tool",x+8,y+54,0xbfcbd0,false);
-                g.drawString(mc.font,shape==BuildShape.ROTATE&&ControllerClient.debugStick?"L: property | R: value | Shift: reverse":ControllerClient.hasSelection()?AreaStore.summary():"Ctrl+Z: undo | Backspace: deselect",x+8,y+66,0xbfcbd0,false);
+                g.drawString(mc.font,shape==BuildShape.MIMIC?"Mimic: "+mc.font.plainSubstrByWidth(ControllerClient.brushName+" / "+(ControllerClient.brushRotation*90)+"°",184):shape==BuildShape.ROTATE?(ControllerClient.debugStick?mc.font.plainSubstrByWidth(ControllerClient.debugLabel(mc),226):"Brush: "+mc.font.plainSubstrByWidth(ControllerClient.stateBrushLabel(),188)):shape==BuildShape.UNMIMIC?"Click to restore silver nanomaterial":shape==BuildShape.SELECT?"Ctrl+L: add | Ctrl+Shift+L: block":shape==BuildShape.AREA?"Drag to save an area":"Right-click / drag to use tool",x+8,y+54,0xbfcbd0,false);
+                g.drawString(mc.font,shape==BuildShape.ROTATE&&ControllerClient.debugStick?"L: property | R: value | Shift: reverse":ControllerClient.hasSelection()?AreaStore.summary():ControllerClient.SELECT_TOOL.getTranslatedKeyMessage().getString()+": select | Ctrl+Z: undo",x+8,y+66,0xbfcbd0,false);
             }
         }
     }
@@ -78,8 +78,8 @@ public final class ClientEvents {
             AABB box=area.box().inflate(.006).move(-cam.x,-cam.y,-cam.z);
             LevelRenderer.renderLineBox(pose,buffer.getBuffer(RenderType.lines()),box,selected?1f:.65f,selected?.8f:.45f,selected?.25f:1f,selected?1f:.65f);
         }
-        if(AreaStore.selectedBlock!=null){
-            AABB box=new AABB(AreaStore.selectedBlock).inflate(.008).move(-cam.x,-cam.y,-cam.z);
+        for(BlockPos selected:AreaStore.selectedBlocks){
+            AABB box=new AABB(selected).inflate(.008).move(-cam.x,-cam.y,-cam.z);
             LevelRenderer.renderLineBox(pose,buffer.getBuffer(RenderType.lines()),box,1f,.8f,.25f,1f);
         }
         BlockPos b=ControllerClient.target(mc);

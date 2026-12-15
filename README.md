@@ -1,4 +1,4 @@
-# Gray Matter — 0.4.5
+# Gray Matter — 0.4.6
 Minecraft 1.21.1 / NeoForge 21.1.209 / Java 21.
 
 ## Controller
@@ -22,3 +22,6 @@ Creative reservoir has no crafting recipe and works in Survival; obtain via Crea
 ## Build
 Java 21, Gradle 8.10.2: gradle build
 GitHub Actions builds and publishes new versions under Releases. Compilation is not in-game validation.
+
+### Placement and selection
+Build > Place opens a radial submenu for Single, Line, Plane, Cuboid, Circle, Cylinder and Sphere. Hollow toggles a one-block shell/outline for compatible shapes (cylinders are open-ended). Circle is a flat ellipse on the shortest drag axis. The same geometry is used for preview and construction. G (configurable) selects the Select tool while holding the tablet. Ctrl+left-click adds/removes areas or individual blocks; Ctrl+Shift+left-click bypasses area markers. Selected blocks and areas can be mixed, up to 128 targets and 4,096 unique blocks per operation. Ctrl+Z reverses selection changes; Ctrl+right-click still deletes markers only.

@@ -61,12 +61,12 @@ public final class AssemblyJobs {
     private static boolean canPlace(ServerPlayer p,BlockPos pos,InteractionHand h){
         return allowed(p,pos)&&p.mayUseItemAt(pos,Direction.UP,p.getItemInHand(h))&&empty(p.serverLevel(),pos);
     }
-    public static void area(ServerPlayer p,BuildShape shape,BlockPos a,BlockPos b,InteractionHand hand,int speed){
+    public static void area(ServerPlayer p,BuildShape shape,BlockPos a,BlockPos b,InteractionHand hand,int speed,boolean hollow){
         if(!allowed(p,a)||!allowed(p,b)||!BuildShape.validBounds(a,b)){
             message(p,"Area outside construction range");return;
         }
         if(BATCHES.containsKey(p.getUUID())||BATCHES.size()>=MAX_BATCHES){message(p,"Nanite operation already running");return;}
-        List<BlockPos> blocks=shape.blocks(a,b);
+        List<BlockPos> blocks=shape.blocks(a,b,hollow&&shape.hollowable());
         if(blocks.isEmpty()||blocks.size()>BuildShape.MAX_BLOCKS){message(p,"Selection too large (4,096 blocks maximum)");return;}
         boolean remove=shape.removing();
         List<BlockPos> eligible=new ArrayList<>();

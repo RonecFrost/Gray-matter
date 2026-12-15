@@ -18,7 +18,7 @@ public final class ToolWheel extends Screen {
     static void home(){history.clear();lastPage=Page.HOME;}
     static Page backPage(){return history.isEmpty()?Page.HOME:history.removeLast();}
     private static void visit(Page p){if(lastPage!=p){history.addLast(lastPage);while(history.size()>16)history.removeFirst();lastPage=p;}}
-    private static final BuildShape[] TOOLS={BuildShape.SINGLE,BuildShape.LINE,BuildShape.PLANE,BuildShape.SOLID,BuildShape.HOLLOW,BuildShape.SPHERE,BuildShape.CYLINDER,BuildShape.AREA,BuildShape.SELECT,BuildShape.RECLAIM,BuildShape.MIMIC,BuildShape.ROTATE};
+    private static final BuildShape[] TOOLS={BuildShape.AREA,BuildShape.SELECT,BuildShape.RECLAIM,BuildShape.MIMIC,BuildShape.ROTATE};
     private final List<net.minecraft.client.gui.components.AbstractWidget> widgets=new ArrayList<>();
     private int x,y,w,h,listPage;
     private Button movementToggle,movementPageToggle;
@@ -53,10 +53,11 @@ public final class ToolWheel extends Screen {
             int bw=Math.min(176,w-26);
             movementPageToggle=button(ControllerClient.movementEnabled?"Disable movement":"Enable movement",mid-bw/2,top+42,bw,26,this::toggle);
         }else if(page==Page.BUILD){
-            int cols=w>=245?3:2,bw=(w-26-(cols-1)*4)/cols,rows=(TOOLS.length+cols-1)/cols;
+            int cols=w>=245?3:2,bw=(w-26-(cols-1)*4)/cols,rows=(TOOLS.length+1+cols-1)/cols;
             int bh=Math.min(24,Math.max(12,(h-79)/rows));
-            for(int i=0;i<TOOLS.length;i++){
-                BuildShape t=TOOLS[i];
+            button("Place: "+ControllerClient.placement.label,left,top,bw,bh,()->minecraft.setScreen(new PlacementWheel()));
+            for(int i=1;i<=TOOLS.length;i++){
+                BuildShape t=TOOLS[i-1];
                 button((t==ControllerClient.tool?"> ":"")+t.label,left+(i%cols)*(bw+4),top+(i/cols)*(bh+2),bw,bh,()->{
                     if(t==BuildShape.MIMIC){minecraft.setScreen(new MimicPalette(null,null));return;}
                     if(t==BuildShape.ROTATE){minecraft.setScreen(new PropertyPad(List.of(),Page.BUILD));return;}
@@ -112,7 +113,7 @@ public final class ToolWheel extends Screen {
         }else if(page==Page.ACTIONS){
             String label=AreaStore.summary();
             g.drawCenteredString(font,label,x+w/2,y+39,0xc4d9df);
-            if(AreaStore.count()==1)g.drawCenteredString(font,AreaStore.selected.volume()+" total blocks (X x Y x Z)",x+w/2,y+49,0x90a7b0);
+            if(AreaStore.count()==1&&AreaStore.selectedBlocks.isEmpty())g.drawCenteredString(font,AreaStore.selected.volume()+" total blocks (X x Y x Z)",x+w/2,y+49,0x90a7b0);
         }
         for(var widget:widgets)widget.render(g,mx,my,partial);
     }

@@ -23,7 +23,11 @@ public final class ControllerClient {
     public static final KeyMapping MENU=new KeyMapping("key.graymatter.menu",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_R,"key.categories.graymatter");
     public static final KeyMapping DELETE=new KeyMapping("key.graymatter.delete",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_DELETE,"key.categories.graymatter");
     public static final KeyMapping CLEAR=new KeyMapping("key.graymatter.clear",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_BACKSPACE,"key.categories.graymatter");
+    public static final KeyMapping SELECT_TOOL=new KeyMapping("key.graymatter.select_tool",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_G,"key.categories.graymatter");
     static BuildShape tool=BuildShape.SINGLE;
+    static BuildShape placement=BuildShape.SINGLE;
+    static boolean hollow=false;
+    static List<BlockPos> blocks(BuildShape shape,BlockPos a,BlockPos b){return shape.blocks(a,b,hollow&&shape.hollowable());}
     static int speed=65;
     private static boolean movementSent=false;
     private static int lastInput=-1,lastInputTick=-100;
@@ -106,14 +110,13 @@ public final class ControllerClient {
         Vec3 p=mc.player.getEyePosition().add(mc.player.getLookAngle().scale(depth));
         return BlockPos.containing(p);
     }
-    static boolean hasSelection(){return AreaStore.selected!=null||AreaStore.selectedBlock!=null;}
-    static BlockPos first(){return AreaStore.selected==null?AreaStore.selectedBlock:AreaStore.selected.a();}
-    static BlockPos second(){return AreaStore.selected==null?AreaStore.selectedBlock:AreaStore.selected.b();}
+    static boolean hasSelection(){return AreaStore.hasSelection();}
     static void selectTool(BuildShape next){
         anchor=null;freeAim=false;
         sampling=false;
         if(next==BuildShape.DELETE){delete();return;}
         if(next!=BuildShape.MOVEMENT)tool=next;
+        if(next.placement())placement=next;
     }
     static void chooseBrush(ResourceLocation id,int rotation,String name){
         brushMaterial=id;brushRotation=rotation;brushName=name;selectTool(BuildShape.MIMIC);
@@ -172,21 +175,25 @@ public final class ControllerClient {
         // Sneak-select bypasses areas so individual blocks within an area can be selected.
         AreaStore.Area area=mc.player.isShiftKeyDown()?null:AreaStore.pick(eye,end,limit);
         if(remove){if(area!=null){AreaStore.remove(area);notifyPlayer(area.name()+" deleted | Ctrl+Z: undo");}return;}
-        if(multi){if(area!=null){AreaStore.toggle(area);notifyPlayer(AreaStore.summary());}return;}
+        if(multi){
+            if(area!=null)AreaStore.toggle(area);
+            else if(hit instanceof BlockHitResult b&&hit.getType()==HitResult.Type.BLOCK)AreaStore.toggleBlock(b.getBlockPos());
+            notifyPlayer(AreaStore.summary());return;
+        }
         if(area!=null){if(!AreaStore.isSelected(area))AreaStore.select(area);}
-        else if(hit instanceof BlockHitResult b&&hit.getType()==HitResult.Type.BLOCK)AreaStore.selectBlock(b.getBlockPos().immutable());
+        else if(hit instanceof BlockHitResult b&&hit.getType()==HitResult.Type.BLOCK){if(!AreaStore.selectedBlocks.contains(b.getBlockPos()))AreaStore.selectBlock(b.getBlockPos().immutable());}
         else{AreaStore.clear();notifyPlayer("No area or block selected");return;}
         mc.setScreen(new ToolWheel(ToolWheel.Page.ACTIONS));
     }
     private static void send(BuildShape shape,BlockPos a,BlockPos b){
-        if(!BuildShape.validBounds(a,b)||shape.blocks(a,b).size()>BuildShape.MAX_BLOCKS){
+        if(!BuildShape.validBounds(a,b)||blocks(shape,a,b).size()>BuildShape.MAX_BLOCKS){
             notifyPlayer("Area too large: 24 blocks per axis / 4,096 voxels");return;
         }
-        if(!shape.removing())noteBuild();PacketDistributor.sendToServer(new AreaCommand(shape.ordinal(),a,b,speed));
+        if(!shape.removing())noteBuild();PacketDistributor.sendToServer(new AreaCommand(shape.ordinal(),a,b,speed,hollow&&shape.hollowable()));
     }
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
         Minecraft mc=Minecraft.getInstance();
-        if(world!=mc.level){world=mc.level;anchor=null;sampling=false;tool=BuildShape.SINGLE;ToolWheel.resetPage();undoOrder.clear();debugProperties.clear();captured=false;freeAim=false;movementSent=false;movementEnabled=false;lastInput=-1;lastInputTick=-100;}
+        if(world!=mc.level){world=mc.level;anchor=null;sampling=false;tool=BuildShape.SINGLE;placement=BuildShape.SINGLE;ToolWheel.resetPage();undoOrder.clear();debugProperties.clear();captured=false;freeAim=false;movementSent=false;movementEnabled=false;lastInput=-1;lastInputTick=-100;}
         AreaStore.sync(mc);
         boolean holding=!held(mc).isEmpty();
         boolean carrying=Supplies.hasController(mc.player);
@@ -212,6 +219,7 @@ public final class ControllerClient {
         if(!holding)sampling=false;
         LegRenderer.tick();
         while(MOVEMENT.consumeClick())if(carrying&&mc.screen==null)toggleMovement();
+        while(SELECT_TOOL.consumeClick())if(holding&&mc.screen==null){selectTool(BuildShape.SELECT);notifyPlayer("Select tool | Ctrl+left: multi-select");}
         while(MENU.consumeClick())if(carrying&&mc.screen==null)mc.setScreen(new ToolWheel());
         while(DELETE.consumeClick())if(holding&&mc.screen==null)delete();
         while(CLEAR.consumeClick())if(holding&&mc.screen==null){anchor=null;sampling=false;freeAim=false;AreaStore.clear();notifyPlayer("Selection cleared (areas retained)");}
@@ -266,6 +274,6 @@ public final class ControllerClient {
     }
     @EventBusSubscriber(modid=GrayMatter.ID,value=Dist.CLIENT,bus=EventBusSubscriber.Bus.MOD)
     public static final class ModEvents {
-        @SubscribeEvent public static void keys(RegisterKeyMappingsEvent event){event.register(MENU);event.register(DELETE);event.register(CLEAR);event.register(MOVEMENT);}
+        @SubscribeEvent public static void keys(RegisterKeyMappingsEvent event){event.register(MENU);event.register(DELETE);event.register(CLEAR);event.register(MOVEMENT);event.register(SELECT_TOOL);}
     }
 }
