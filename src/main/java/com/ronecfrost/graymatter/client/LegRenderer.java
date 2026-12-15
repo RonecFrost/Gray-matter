@@ -45,9 +45,9 @@ public final class LegRenderer {
         for(int i=0;i<LegPose.LIMBS;i++){
             float size=s.size(i,ticks);
             double distance=s.feet[i].distanceToSqr(p.feet()[i]);
-            boolean slide=distance<=.36&&size>.85f&&p.extension()[i]>.85f;
-            prior[i]=slide?s.point(i,ticks):p.feet()[i];
-            previous[i]=distance>.0001&&!slide?0:size;
+            // Footholds never slide. Change coordinates only at zero extension.
+            prior[i]=p.feet()[i];
+            previous[i]=distance>.0001?0:size;
         }
         s.feet=p.feet();s.priorFeet=prior;s.from=previous;s.to=p.extension();s.updated=ticks;
     }

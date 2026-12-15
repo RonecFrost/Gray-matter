@@ -28,38 +28,34 @@ public final class Movement {
         Vec3 point(){return vertex.add(normal().scale(.018));}
     }
     private static final class Foot {
-        Anchor anchor,goal,departing;
-        Vec3 from,to,point,scrape;
-        int age,length,scratchTicks,retractTicks,growTicks;
+        Anchor anchor,goal;
+        Vec3 from,to,point;
+        int age,length,retractTicks,growTicks;
         double initialExtension;
         boolean stepping(){return age<length;}
-        Anchor support(){return !stepping()?anchor:age<scratchTicks?departing:null;}
+        Anchor support(){return stepping()?null:anchor;}
         double extension(){
             if(!stepping())return anchor==null?0:1;
-            if(age<=scratchTicks)return initialExtension;
-            int t=age-scratchTicks;
-            if(t<=retractTicks)return retractTicks==0?0:initialExtension*(1-t/(double)retractTicks);
+            if(age<=retractTicks)return retractTicks==0?0:initialExtension*(1-age/(double)retractTicks);
             if(goal==null||growTicks==0)return 0;
-            return Math.clamp((t-retractTicks-1)/(double)growTicks,0.,1.);
+            return Math.clamp((age-retractTicks-1)/(double)growTicks,0.,1.);
         }
-        void reset(Vec3 p,Anchor a){anchor=goal=a;departing=null;point=from=to=scrape=p;age=length=0;scratchTicks=retractTicks=growTicks=0;initialExtension=a==null?0:1;}
-        void begin(Vec3 p,Anchor a,int duration){begin(p,a,duration,null);}
-        void begin(Vec3 p,Anchor a,int duration,Vec3 scratch){
-            initialExtension=extension();departing=anchor;from=point;to=p;goal=a;age=0;
-            scrape=scratch==null?from:scratch;
-            scratchTicks=scratch!=null&&initialExtension>.95&&departing!=null?4:0;
-            retractTicks=initialExtension>.001?Math.max(6,duration/2):0;
+        void reset(Vec3 p,Anchor a){anchor=goal=a;point=from=to=p;age=length=retractTicks=growTicks=0;initialExtension=a==null?0:1;}
+        void begin(Vec3 p,Anchor a,int duration){
+            initialExtension=extension();from=point;to=p;goal=a;age=0;
+            retractTicks=initialExtension>.001?Math.max(5,duration/2):0;
             growTicks=a==null?0:Math.max(7,retractTicks==0?9:duration-retractTicks);
-            length=scratchTicks+retractTicks+1+growTicks;anchor=null;
-            if(retractTicks==0&&scratchTicks==0)point=to;
+            length=retractTicks+1+growTicks;anchor=null;
+            if(retractTicks==0)point=to;
         }
         void tick(){
             if(!stepping())return;
-            age++;
-            if(scratchTicks>0&&age<=scratchTicks)point=from.lerp(scrape,age/(double)scratchTicks);
-            else if(age<=scratchTicks+retractTicks)point=scrape;
-            else point=to;
-            if(age==length){point=to;anchor=goal;departing=null;}
+            age++;point=age<=retractTicks?from:to;
+            if(age==length){point=to;anchor=goal;}
+        }
+        void retarget(Anchor a){
+            // Switch only when fully dissolved, before the new limb becomes visible.
+            if(a!=null&&stepping()&&age==retractTicks+1){goal=a;to=point=a.point();}
         }
     }
     private static final class Session {
@@ -67,9 +63,10 @@ public final class Movement {
         final boolean originalMayfly,originalFlying;
         final Foot[] feet=new Foot[LegPose.LIMBS];
         double speed;
-        int extraWanted,quietTicks,lastExtraStep=-100;
-        Vec3 last,lastDirection;
-        int nextPair=0,mask=0,inputTick=-100;
+        int extraWanted,quietTicks,lastStep=-100;
+        int scanCursor;
+        Vec3 last,lastDirection,velocity=Vec3.ZERO;
+        int mask=0,inputTick=-100;
         boolean initialized;
         Session(ServerPlayer p){
             for(int i=0;i<feet.length;i++)feet[i]=new Foot();
@@ -148,7 +145,8 @@ public final class Movement {
         return false;
     }
     /** Find the nearest exposed corner on the actual face hit (including slabs and stairs). */
-    private static Anchor corner(ServerPlayer p,BlockHitResult h,Vec3 preferred,List<Anchor> occupied){
+    private static Anchor corner(ServerPlayer p,BlockHitResult h,Vec3 preferred,List<Anchor> occupied){return corner(p,h,preferred,occupied,null,0);}
+    private static Anchor corner(ServerPlayer p,BlockHitResult h,Vec3 preferred,List<Anchor> occupied,Vec3 direction,double minAhead){
         if(!hit(h))return null;
         BlockPos pos=h.getBlockPos().immutable();Direction face=h.getDirection();Vec3 impact=h.getLocation();
         Anchor best=null;double bestScore=Double.POSITIVE_INFINITY;
@@ -161,8 +159,10 @@ public final class Movement {
                 Vec3 center=b.getCenter(),normal=Vec3.atLowerCornerOf(face.getNormal());
                 Vec3 inward=center.subtract(v);inward=inward.subtract(normal.scale(inward.dot(normal)));
                 Vec3 sample=v.add(inward.scale(.12));Anchor a=new Anchor(pos,face,v,sample);
+                if(direction!=null&&v.subtract(body(p)).dot(direction)<minAhead)continue;
                 double score=v.distanceToSqr(preferred);
-                for(Anchor used:occupied)if(used!=null&&used.vertex.distanceToSqr(v)<.0025)score+=9;
+                boolean duplicate=false;for(Anchor used:occupied)if(used!=null&&used.vertex.distanceToSqr(v)<.01){duplicate=true;break;}
+                if(duplicate)continue;
                 if(score<bestScore&&visible(p,a)){best=a;bestScore=score;}
             }
         }
@@ -211,205 +211,184 @@ public final class Movement {
         boolean left=i<4?i==0||i==3:(i%2==0);
         return body(p).add(r.scale(left?-.8:.8)).subtract(f.scale(.7)).add(0,i<2||i==4||i==5?.4:-.5,0);
     }
-    private static Anchor leading(ServerPlayer p,Session s,int i,List<Anchor> occupied){
-        Anchor old=s.feet[i].anchor;Vec3 center=body(p),direction=s.lastDirection;
-        Vec3 horizontal=new Vec3(direction.x,0,direction.z).normalize();
-        if(horizontal.lengthSqr()<.01)horizontal=forward(p);
-        Vec3 lateral=right(horizontal).scale(i==0?-1:1);
-        Vec3[] targets={center.add(direction.scale(3.6)).add(lateral.scale(1.6)),
-            center.add(direction.scale(2.2)).add(lateral.scale(2.4)),
-            center.add(direction.scale(4.6)).add(lateral.scale(.8))};
-        Anchor best=null;double score=Double.POSITIVE_INFINITY;
-        for(Vec3 target:targets){
-            Anchor candidate=probe(p,target,old,occupied,direction.y>.35);
-            if(candidate==null||candidate.vertex.subtract(center).dot(direction)<.6)continue;
-            Vec3 miss=candidate.vertex.subtract(target);
-            if(miss.subtract(candidate.normal().scale(miss.dot(candidate.normal()))).length()>2.6)continue;
-            boolean taken=false;for(Anchor other:occupied)if(other!=null&&other.vertex.distanceToSqr(candidate.vertex)<.01){taken=true;break;}
-            if(taken)continue;
-            double cost=miss.lengthSqr();
-            if(old!=null&&old.vertex.distanceToSqr(candidate.vertex)<.04)cost+=2;
-            if(cost<score){best=candidate;score=cost;}
-            if(score<1)break;
-        }
-        return best!=null?best:valid(p,old)?old:null;
-    }
-    private static Anchor desired(ServerPlayer p,Session s,int i,Vec3 move,List<Anchor> occupied){
-        if(i<2)return leading(p,s,i,occupied);
-        Foot foot=s.feet[i];Anchor old=foot.anchor;
-        Vec3 f=forward(p),r=right(f),center=body(p);
-        double side=i==0||i==3?-1:1,fore=i<2?1:-1;
-        double spread=2.0;
-        Vec3 stance=center.add(r.scale(side*spread)).add(f.scale(fore*1.65));
-        if(old!=null&&old.face==Direction.UP)stance=new Vec3(stance.x,old.vertex.y,stance.z);
-        else if(old!=null&&old.face==Direction.DOWN)stance=new Vec3(stance.x,old.vertex.y,stance.z);
-        else if(old!=null)stance=stance.add(0,i<2?1:-1,0);
-        else stance=stance.add(0,-1,0);
-        if(move.lengthSqr()<.01){
-            if(valid(p,old))return old;
-            return probe(p,stance,old,occupied,false);
-        }
-        // Each step attempts a new corner two blocks in the requested movement direction.
-        // Limit the target relative to the body to avoid gradually running away from the player.
-        Vec3 ahead=(old==null?stance:old.vertex).add(move.scale(2));
-        if(new Vec3(ahead.x-center.x,0,ahead.z-center.z).length()>5.0||
-            Math.abs(ahead.y-center.y)>REACH)ahead=stance.add(move.scale(2));
-        Vec3 horizontal=new Vec3(move.x,0,move.z).normalize();
-        if(horizontal.lengthSqr()<.01)horizontal=f;
-        Vec3 left=right(horizontal).scale(-1);
-        Vec3[] targets={ahead,stance.subtract(move.scale(1.25)),
-            stance.add(left.scale(1.5)),stance.subtract(left.scale(1.5)),stance.add(0,2,0)};
-        for(int n=0;n<targets.length;n++){
-            Anchor a=probe(p,targets[n],old,occupied,n==4||move.y>.5);
-            if(a==null)continue;
-            if(old!=null&&a.vertex.distanceToSqr(old.vertex)<.01&&a.face==old.face)continue;
-            // Do not accept a corner far from the requested search column as a forward result.
-            Vec3 delta=a.vertex.subtract(targets[n]);
-            double tangentDistance=delta.subtract(a.normal().scale(delta.dot(a.normal()))).length();
-            if(tangentDistance>2.25)continue;
-            if(n==0&&old!=null&&a.vertex.subtract(old.vertex).dot(move)<.35)continue;
-            return a;
-        }
-        return valid(p,old)?old:null;
-    }
     private static List<Anchor> occupied(Session s,int exclude){
         List<Anchor> result=new ArrayList<>();
         for(int i=0;i<s.feet.length;i++)if(i!=exclude){Foot f=s.feet[i];Anchor a=f.stepping()?f.goal:f.anchor;if(a!=null)result.add(a);}
         return result;
     }
-    /** Test a short surface scrape, never a long sweep between unrelated footholds. */
-    private static Vec3 scrapePoint(ServerPlayer p,Foot foot,Vec3 movement){
-        Anchor old=foot.anchor;
-        if(old==null||!valid(p,old)||movement.lengthSqr()<.01)return null;
-        Vec3 n=old.normal(),tangent=movement.subtract(n.scale(movement.dot(n))).normalize();
-        if(tangent.lengthSqr()<.01)return null;
-        for(double distance:new double[]{.7,.45,.22}){
-            Vec3 end=old.sample.add(tangent.scale(distance));
-            boolean good=true;Vec3 contact=null;
-            for(int k=1;k<=3;k++){
-                Vec3 at=old.sample.lerp(end,k/3.);
-                BlockHitResult hit=ray(p,at.add(n.scale(.12)),at.subtract(n.scale(.09)));
-                if(!hit(hit)||hit.getDirection()!=old.face){good=false;break;}
-                contact=hit.getLocation().add(n.scale(.018));
-            }
-            if(good&&contact!=null&&within(p,contact)&&contact.distanceToSqr(foot.point)<1.0){
-                BlockHitResult sight=ray(p,body(p),contact.add(n.scale(.045)));
-                if(sight!=null&&(sight.getType()==HitResult.Type.MISS||sight.getLocation().distanceToSqr(contact)<.02))return contact;
-            }
-        }
-        return null;
-    }
     private static int supports(ServerPlayer p,Session s,int first,int end){
         int n=0;for(int i=first;i<end;i++)if(valid(p,s.feet[i].support()))n++;return n;
     }
-    private static Anchor extraAnchor(ServerPlayer p,Session s,int i){
-        Foot foot=s.feet[i];Vec3 d=s.lastDirection,center=body(p);
-        Vec3 horizontal=new Vec3(d.x,0,d.z).normalize();if(horizontal.lengthSqr()<.01)horizontal=forward(p);
-        double side=i%2==0?-1:1;Vec3 lateral=right(horizontal).scale(side);
-        double ahead=i<6?4.4:1.3;
-        List<Anchor> used=occupied(s,i);
-        Vec3[] targets={center.add(d.scale(ahead)).add(lateral.scale(2.8)),
-            center.add(d.scale(ahead+.8)).add(lateral.scale(1.8)),
-            center.add(lateral.scale(3.8)).add(d.scale(i<6?2.0:-.7))};
-        for(Vec3 target:targets){
-            Anchor a=probe(p,target,foot.anchor,used,d.y>.4);
-            if(a==null)continue;
-            boolean duplicate=false;for(Anchor b:used)if(b.vertex.distanceToSqr(a.vertex)<.01){duplicate=true;break;}
-            if(duplicate||a.vertex.distanceToSqr(center)>REACH*REACH)continue;
-            return a;
-        }
-        return valid(p,foot.anchor)?foot.anchor:null;
+    private static boolean left(int i){return i<4?i==0||i==3:i%2==0;}
+    private static Vec3 lateral(Session s,ServerPlayer p,int i){
+        Vec3 horizontal=new Vec3(s.lastDirection.x,0,s.lastDirection.z).normalize();
+        if(horizontal.lengthSqr()<.01)horizontal=forward(p);
+        return right(horizontal).scale(left(i)?-1:1);
     }
-    private static void extras(ServerPlayer p,Session s,Vec3 move,int baseSupports){
-        boolean moving=move.lengthSqr()>.01||s.speed>.12;
-        int wanted=0;
-        if(moving){
-            if(s.speed>.38||baseSupports<=1)wanted=4;
-            else if(s.speed>.20||baseSupports<3)wanted=2;
+    private static Anchor resting(ServerPlayer p,Session s,int i){
+        Anchor old=s.feet[i].anchor;
+        if(valid(p,old))return old;
+        Vec3 center=body(p),d=s.lastDirection;
+        Vec3 stance=center.add(lateral(s,p,i).scale(2.0)).add(d.scale(i<2?4.5:-1.6));
+        Anchor a=probe(p,stance,null,occupied(s,i),d.y>.5&&i<2);
+        return a;
+    }
+    /**
+     * New contacts are sampled around the predicted player, never oldFoot + movement.
+     * Reject behind-body hits at the corner-selection stage, so a nearer rear corner
+     * cannot win over an otherwise valid forward corner on the same face.
+     */
+    private static Anchor predictive(ServerPlayer p,Session s,int i,boolean growing){
+        Vec3 center=body(p),d=s.lastDirection,side=lateral(s,p,i);
+        List<Anchor> used=occupied(s,i);
+        // 4–5 blocks in front of the predicted body at contact time.
+        // Limit prediction so near terrain remains within the original reach envelope.
+        double anticipation=Math.clamp(s.speed*(growing?7:12),0.,4.0);
+        double lead=4.5+anticipation;
+        double spread=i<2?1.55:i<4?2.65:i<6?3.4:1.0;
+        double offset=i<2?.35:i<4?-.45:i<6?-.1:.7;
+        Vec3 target=center.add(d.scale(lead+offset)).add(side.scale(spread));
+        // Search the projected footprint and progressively shorter forward offsets.
+        // The shorter passes are for walls, cliffs, ceilings and cramped spaces.
+        for(double distance:new double[]{lead+offset,Math.max(4.0,lead-1.5),3.5,2.0}){
+            Vec3 preferred=center.add(d.scale(distance)).add(side.scale(spread));
+            double minAhead=Math.max(.8,distance-1.25);
+            Anchor best=null;double bestScore=Double.POSITIVE_INFINITY;
+            List<BlockHitResult> hits=new ArrayList<>();
+            // Probe directly above/below the future foot column, not beneath the player.
+            for(double lateralShift:new double[]{0,-.65,.65}){
+                Vec3 column=preferred.add(side.scale(lateralShift));
+                // Start from a height near the predicted body (not at the player's current height
+                // when ascending), then search toward both terrain surfaces.
+                Vec3 high=column.add(0,1.0,0),low=column.add(0,-1.0,0);
+                hits.add(ray(p,high,high.add(0,-REACH-1,0)));
+                hits.add(ray(p,low,low.add(0,REACH+1,0)));
+            }
+            // Wall and ceiling approaches: trace from the real body into the forward region.
+            // Unlike the old probe, there is no three-block cap on the forward coordinate.
+            Vec3 outward=new Vec3(d.x,0,d.z).normalize();
+            if(outward.lengthSqr()<.01)outward=forward(p);
+            Vec3[] probes={preferred,preferred.add(0,1.5,0),preferred.add(0,-1.5,0),
+                preferred.add(side.scale(1.2)),preferred.add(outward.scale(3)),
+                preferred.add(side.scale(3)),preferred.subtract(side.scale(3))};
+            for(Vec3 endpoint:probes){
+                Vec3 delta=endpoint.subtract(center);
+                if(delta.lengthSqr()<.01)continue;
+                Vec3 end=center.add(delta.normalize().scale(Math.min(REACH,delta.length()+2.5)));
+                hits.add(ray(p,center,end));
+            }
+            for(BlockHitResult hit:hits){
+                Anchor a=corner(p,hit,preferred,used,d,minAhead);
+                if(a==null)continue;
+                Vec3 diff=a.vertex.subtract(preferred);
+                double tangent=diff.subtract(a.normal().scale(diff.dot(a.normal()))).length();
+                if(tangent>2.7)continue;
+                // Strongly favor the intended lead distance and distinct lateral stance.
+                double cost=diff.lengthSqr()+Math.abs(a.vertex.subtract(center).dot(d)-distance)*1.6;
+                if(cost<bestScore){best=a;bestScore=cost;}
+            }
+            if(best!=null)return best;
         }
-        if(wanted>s.extraWanted){s.extraWanted=wanted;s.quietTicks=0;}
-        else if(wanted<s.extraWanted){
-            if(++s.quietTicks>=12){
-                s.extraWanted=Math.max(wanted,s.extraWanted-2);s.quietTicks=0;
-            }
-        }else s.quietTicks=0;
-        // A reserve foothold is retained until the primary legs can support the player.
-        if(baseSupports==0&&supports(p,s,4,s.feet.length)>0)s.extraWanted=Math.max(2,s.extraWanted);
-        if(p.tickCount-s.lastExtraStep<3)return;
-        for(int i=4;i<s.feet.length;i++){
-            Foot f=s.feet[i];if(f.stepping())continue;
-            boolean has=valid(p,f.anchor),needed=i<4+s.extraWanted;
-            if(!needed){
-                if(f.extension()>.001&&(baseSupports>0||supports(p,s,0,s.feet.length)>1)){
-                    f.begin(tucked(p,i),null,14);s.lastExtraStep=p.tickCount;return;
-                }
-                continue;
-            }
-            if(has){
-                Vec3 rel=f.anchor.vertex.subtract(body(p));
-                if(!moving||rel.dot(s.lastDirection)>1.1&&rel.length()<REACH-2)continue;
-                if(supports(p,s,0,s.feet.length)<=1)continue;
-            }
-            // Stagger searches for unplanted reserve limbs; only one new transition per interval.
-            if(!has&&p.tickCount%4!=i%4)continue;
-            Anchor a=extraAnchor(p,s,i);
-            if(a!=null&&(!has||a.vertex.distanceToSqr(f.anchor.vertex)>.04||a.face!=f.anchor.face)){
-                f.begin(a.point(),a,14,scrapePoint(p,f,s.lastDirection));s.lastExtraStep=p.tickCount;return;
-            }
+        // Never choose a new trailing/below-body contact just to complete a step.
+        // Existing real supports may remain planted until a replacement is available.
+        return null;
+    }
+    private static void updateDirection(ServerPlayer p,Session s,Vec3 delta,Vec3 input){
+        // Server-observed displacement is authoritative. View yaw is used only for
+        // initial direction or a first movement input before displacement begins.
+        if(delta.length()>5){s.velocity=Vec3.ZERO;s.speed=0;return;}
+        s.velocity=s.velocity.scale(.45).add(delta.scale(.55));
+        s.speed=s.speed*.65+delta.length()*.35;
+        if(delta.lengthSqr()>.0009){
+            Vec3 actual=delta.normalize();
+            if(input.lengthSqr()>.01||Math.abs(delta.y)<.12||delta.horizontalDistanceSqr()>.0025)
+                s.lastDirection=actual;
+        }else if(input.lengthSqr()>.01&&s.speed<.04){
+            s.lastDirection=input.normalize();
         }
     }
     private static void gait(ServerPlayer p,Session s,Vec3 move){
         Vec3 delta=p.position().subtract(s.last);s.last=p.position();
-        if(move.lengthSqr()>.01){
-            if(delta.lengthSqr()>.0009&&delta.length()<5&&delta.normalize().dot(move)>.35)s.lastDirection=delta.normalize();
-            else s.lastDirection=move.normalize();
-        }else if(delta.lengthSqr()>.0036&&delta.length()<5&&Math.abs(delta.y)<.12)s.lastDirection=delta.normalize();
+        updateDirection(p,s,delta,move);
         if(!s.initialized||delta.length()>5){
-            s.speed=0;s.extraWanted=s.quietTicks=0;s.lastExtraStep=-100;
+            s.extraWanted=s.quietTicks=s.scanCursor=0;s.lastStep=-100;
             for(int i=0;i<s.feet.length;i++)s.feet[i].reset(tucked(p,i),null);
-            for(int i=0;i<4;i++){Anchor a=desired(p,s,i,move,occupied(s,i));s.feet[i].reset(a==null?tucked(p,i):a.point(),a);}
+            for(int i=0;i<4;i++){
+                Anchor a=move.lengthSqr()>.01?predictive(p,s,i,false):resting(p,s,i);
+                if(a==null)a=resting(p,s,i);
+                s.feet[i].reset(a==null?tucked(p,i):a.point(),a);
+            }
             s.initialized=true;return;
         }
-        s.speed=s.speed*.72+delta.length()*.28;
-        boolean stepping=false;
+        boolean moving=s.speed>.075||move.lengthSqr()>.01;
         for(int i=0;i<s.feet.length;i++){
             Foot f=s.feet[i];f.tick();
             if(!f.stepping()&&f.anchor!=null&&!valid(p,f.anchor))f.begin(tucked(p,i),null,12);
             if(f.stepping()&&f.goal!=null&&!valid(p,f.goal))f.begin(tucked(p,i),null,12);
-            if(i<4)stepping|=f.stepping();
+            // A retracted limb can refresh its target after the body has advanced,
+            // without any visible sliding or switching a partly formed limb.
+            if(moving&&f.goal!=null&&f.stepping()&&f.age==f.retractTicks+1&&
+                f.goal.vertex.subtract(body(p)).dot(s.lastDirection)<4.0){
+                Anchor a=predictive(p,s,i,true);if(a!=null)f.retarget(a);
+            }
         }
         int baseSupports=supports(p,s,0,4);
-        extras(p,s,move,baseSupports);
-        if(stepping)return;
-        for(int attempt=0;attempt<2;attempt++){
-            int pair=(s.nextPair+attempt)%2;
-            int[] ids=pair==0?new int[]{0,2}:new int[]{1,3};
-            boolean moved=false;
-            int remaining=supports(p,s,0,s.feet.length);
-            for(int i:ids){
-                Foot f=s.feet[i];boolean has=valid(p,f.anchor);
-                if(move.lengthSqr()<.01&&has&&(i>=2||f.anchor.vertex.subtract(body(p)).dot(s.lastDirection)>.6))continue;
-                if(i<2&&move.lengthSqr()<.01&&p.tickCount%5!=0)continue;
-                if(has){
-                    // Do not deliberately remove the last planted anchor while a new one is growing.
-                    if(remaining<=1)continue;
-                    if(move.lengthSqr()>.01){
-                        Vec3 rel=f.anchor.vertex.subtract(body(p)),normal=f.anchor.normal();
-                        Vec3 direction=i<2?s.lastDirection:move;
-                        Vec3 along=direction.subtract(normal.scale(direction.dot(normal)));
-                        if(along.lengthSqr()>.01&&rel.dot(along.normalize())>1.9&&rel.length()<REACH-1.5&&(i>=2||rel.dot(s.lastDirection)>.6))continue;
-                    }
-                }
-                Anchor a=desired(p,s,i,move,occupied(s,i));
-                if(a==null){
-                    if(!has&&f.extension()>.001){f.begin(tucked(p,i),null,12);moved=true;}
-                }else if(!has||a.vertex.distanceToSqr(f.anchor.vertex)>.04||a.face!=f.anchor.face){
-                    f.begin(a.point(),a,Math.clamp((int)Math.round(17-s.speed*3),14,17),scrapePoint(p,f,s.lastDirection));
-                    if(has)remaining--;moved=true;
-                }
-            }
-            if(moved){s.nextPair=1-pair;break;}
+        int total=supports(p,s,0,s.feet.length);
+        int ahead=0;
+        for(Foot f:s.feet)if(f.support()!=null&&f.support().vertex.subtract(body(p)).dot(s.lastDirection)>1.5&&valid(p,f.support()))ahead++;
+        int wanted=0;
+        if(moving){
+            // Deploy reserve limbs before the existing contacts fall behind the body.
+            if(s.speed>.28||ahead<=1||baseSupports<=1)wanted=4;
+            else if(s.speed>.13||ahead<3||baseSupports<3)wanted=2;
         }
+        if(wanted>s.extraWanted){s.extraWanted=wanted;s.quietTicks=0;}
+        else if(wanted<s.extraWanted){if(++s.quietTicks>=12){s.extraWanted=Math.max(wanted,s.extraWanted-2);s.quietTicks=0;}}
+        else s.quietTicks=0;
+        if(baseSupports==0&&total>0)s.extraWanted=Math.max(2,s.extraWanted);
+        if(p.tickCount-s.lastStep<2)return;
+
+        // Independent staggered transitions: prioritize unformed reserve limbs and
+        // contacts that will be behind the body soon, instead of waiting for a pair.
+        List<Integer> candidates=new ArrayList<>();
+        for(int i=0;i<s.feet.length;i++){
+            Foot f=s.feet[i];if(f.stepping())continue;
+            boolean needed=i<4+s.extraWanted;
+            if(!needed){
+                if(f.anchor!=null&&(baseSupports>0||total>1)){
+                    f.begin(tucked(p,i),null,14);s.lastStep=p.tickCount;return;
+                }
+                continue;
+            }
+            if(f.anchor==null){candidates.add(i);continue;}
+            if(!moving){
+                if(i<2&&f.anchor.vertex.subtract(body(p)).dot(s.lastDirection)<.6&&total>1)candidates.add(i);
+                continue;
+            }
+            if(total<=1)continue;
+            double projection=f.anchor.vertex.subtract(body(p)).dot(s.lastDirection);
+            // Start retracting before a leg actually trails behind.
+            double threshold=1.8+Math.clamp(s.speed*8,0.,3.2);
+            if(projection<threshold||f.anchor.vertex.distanceToSqr(body(p))>(REACH-2)*(REACH-2))candidates.add(i);
+        }
+        candidates.sort(Comparator.comparingDouble(i->{
+            Foot f=s.feet[i];
+            if(f.anchor==null)return -100+(i-s.scanCursor+s.feet.length)%s.feet.length;
+            return f.anchor.vertex.subtract(body(p)).dot(s.lastDirection);
+        }));
+        int attempts=0;
+        for(int i:candidates){
+            if(attempts++>=3)break; // bounded searches per tick
+            Foot f=s.feet[i];boolean has=f.anchor!=null;
+            Anchor a=moving||i<2?predictive(p,s,i,false):resting(p,s,i);
+            if(a==null&&!moving&&!has)a=resting(p,s,i);
+            if(a==null||has&&a.vertex.distanceToSqr(f.anchor.vertex)<.04)continue;
+            if(has&&total<=1)continue;
+            // Keep the same slow dissolve/grow aesthetic, but overlap different limbs.
+            f.begin(a.point(),a,Math.clamp((int)Math.round(17-s.speed*3),14,17));
+            s.lastStep=p.tickCount;s.scanCursor=(i+1)%s.feet.length;return;
+        }
+        if(!candidates.isEmpty())s.scanCursor=(s.scanCursor+1)%s.feet.length;
     }
     public static void tick(ServerTickEvent.Post e){
         for(UUID id:new ArrayList<>(ACTIVE.keySet())){

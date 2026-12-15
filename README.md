@@ -1,4 +1,4 @@
-# Gray Matter — 0.5.7
+# Gray Matter — 0.5.8
 Minecraft 1.21.1 / NeoForge 21.1.209 / Java 21.
 
 ## Controller
@@ -43,3 +43,6 @@ Nine tapered articulated segments per leg. Upper legs scout the last deliberate 
 
 ### Adaptive support limbs
 Four primary nine-segment legs plus up to four reserve limbs. Smoothed travel speed and missing primary anchors trigger reserve deployment in staggered stages; slowing retracts them toward four. Reformation takes roughly 0.75–1.1 seconds, including up to four ticks of verified short surface scraping before retraction. A last valid support is preserved when possible; reserve limbs must find real terrain and cannot sustain unsupported flight.
+
+### Predictive movement
+All moving limbs search around a forward offset of 4.5 blocks plus a bounded prediction of travel during growth. Server-observed displacement determines direction, not camera yaw. New contacts are forward-only, with shorter forward fallback for confined terrain; existing supports may remain if no replacement is available. Independent staggered transitions replace paired waiting. Reserve limbs deploy early and retract toward four at rest. Foot vertices remain fixed until the limb has dissolved; no scraping or sliding.
