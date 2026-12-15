@@ -15,7 +15,7 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 public final class MimicBlock extends NaniteBlock implements EntityBlock {
     public MimicBlock(Properties p){super(p);}
     public static boolean supported(BlockState state){
-        return !state.isAir()&&!NaniteBlock.isMaterial(state)&&state.getFluidState().isEmpty()
+        return !state.isAir()&&!NaniteBlock.isMaterial(state)&&state.getBlock().defaultBlockState().getFluidState().isEmpty()
             &&state.getRenderShape()==RenderShape.MODEL&&state.getBlock().asItem() instanceof BlockItem;
     }
     @Override public BlockEntity newBlockEntity(BlockPos pos,BlockState state){return new MimicEntity(pos,state);}

@@ -18,16 +18,16 @@ public record RegionCommand(List<Region> regions,int action,ResourceLocation mat
         public RegionCommand decode(RegistryFriendlyByteBuf b){
             int n=b.readVarInt();if(n<1||n>128)throw new IllegalArgumentException("Invalid region count");
             List<Region> list=new ArrayList<>();for(int i=0;i<n;i++)list.add(new Region(b.readBlockPos(),b.readBlockPos()));
-            return new RegionCommand(list,b.readVarInt(),b.readResourceLocation(),b.readVarInt(),b.readUtf(64),b.readVarInt());
+            return new RegionCommand(list,b.readVarInt(),b.readResourceLocation(),b.readVarInt(),b.readUtf(256),b.readVarInt());
         }
         public void encode(RegistryFriendlyByteBuf b,RegionCommand p){
             b.writeVarInt(p.regions.size());for(Region r:p.regions){b.writeBlockPos(r.a);b.writeBlockPos(r.b);}
-            b.writeVarInt(p.action);b.writeResourceLocation(p.material);b.writeVarInt(p.rotation);b.writeUtf(p.property,64);b.writeVarInt(p.speed);
+            b.writeVarInt(p.action);b.writeResourceLocation(p.material);b.writeVarInt(p.rotation);b.writeUtf(p.property,256);b.writeVarInt(p.speed);
         }
     };
     public Type<RegionCommand> type(){return TYPE;}
     public static void handle(RegionCommand m,IPayloadContext ctx){ctx.enqueueWork(()->{
-        if(!(ctx.player() instanceof ServerPlayer p)||m.action<0||m.action>7||m.rotation<0||m.rotation>3)return;
+        if(!(ctx.player() instanceof ServerPlayer p)||m.action<0||m.action>8||m.rotation<0||m.rotation>3)return;
         InteractionHand hand=p.getMainHandItem().getItem() instanceof ControllerItem?InteractionHand.MAIN_HAND:
             p.getOffhandItem().getItem() instanceof ControllerItem?InteractionHand.OFF_HAND:null;
         if(hand!=null)AssemblyJobs.regions(p,m,hand);

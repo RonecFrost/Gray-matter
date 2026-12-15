@@ -5,69 +5,126 @@ import com.ronecfrost.graymatter.*;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.EditBox;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
-import net.minecraft.core.BlockPos;
-import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.properties.Property;
-import org.lwjgl.glfw.GLFW;
 
-/** D-pad: horizontal arrows select a state property, vertical arrows cycle its allowed values. */
+/** Global state catalogue, independent of whatever block the player is currently targeting. */
 final class PropertyPad extends Screen {
+    private static final String ROTATION="(rotate)";
     private final List<RegionCommand.Region> targets;
     private final ToolWheel.Page parent;
+    private final SortedMap<String,SortedSet<String>> catalogue=new TreeMap<>();
+    private List<String> properties=List.of(),values=List.of();
     private final List<Button> widgets=new ArrayList<>();
-    private final SortedMap<String,String> properties=new TreeMap<>();
-    private int x,y,w,h,index;
-    private String current="";
-    private Button up,down,left,right;
+    private String property=ControllerClient.stateAction==8?ControllerClient.stateProperty:ROTATION;
+    private String value=ControllerClient.stateAction==2?"clockwise_90":ControllerClient.stateAction==3?"counterclockwise_90":ControllerClient.stateValue;
+    private EditBox search;
+    private Button use,pPrev,pNext,vPrev,vNext,movement;
+    private int x,y,w,h,rows,gridY,left,right,colW,pOffset,vOffset;
     PropertyPad(List<RegionCommand.Region> targets,ToolWheel.Page parent){
-        super(Component.literal("Nanomaterial D-pad"));this.targets=List.copyOf(targets);this.parent=parent;
+        super(Component.literal("Nanomaterial state brush"));this.targets=List.copyOf(targets);this.parent=parent;
     }
     @Override public boolean isPauseScreen(){return false;}
     private Button button(String label,int x,int y,int w,int h,Runnable run){
         Button b=addRenderableWidget(Button.builder(Component.literal(label),v->run.run()).bounds(x,y,w,h).build());widgets.add(b);return b;
     }
-    private static <T extends Comparable<T>> String value(BlockState s,Property<T> p){return p.getName(s.getValue(p));}
-    private void scan(){
-        properties.clear();if(minecraft.level==null)return;
-        Set<BlockPos> seen=new HashSet<>();
-        outer:for(var region:targets)for(BlockPos pos:BuildShape.SOLID.blocks(region.a(),region.b())){
-            if(!seen.add(pos))continue;if(seen.size()>BuildShape.MAX_BLOCKS)break outer;
-            if(minecraft.level.getBlockEntity(pos) instanceof MimicEntity e){
-                BlockState state=e.appearance();
-                for(Property<?> p:state.getProperties()){
-                    String v=value(state,p);properties.merge(p.getName(),v,(a,b)->a.equals(b)?a:"Mixed");
-                }
+    private void loadCatalogue(){
+        if(!catalogue.isEmpty())return;
+        catalogue.put(ROTATION,new TreeSet<>(List.of("clockwise_90","counterclockwise_90")));
+        for(Block block:BuiltInRegistries.BLOCK){
+            if(!MimicBlock.supported(block.defaultBlockState()))continue;
+            for(Property<?> p:block.getStateDefinition().getProperties()){
+                catalogue.computeIfAbsent(p.getName(),k->new TreeSet<>()).addAll(StateBrush.values(p));
             }
         }
-        if(!properties.containsKey(current)){index=Math.min(index,Math.max(0,properties.size()-1));current=properties.isEmpty()?"":new ArrayList<>(properties.keySet()).get(index);}
-        else index=new ArrayList<>(properties.keySet()).indexOf(current);
     }
-    private void choose(int d){scan();if(properties.isEmpty())return;index=Math.floorMod(index+d,properties.size());current=new ArrayList<>(properties.keySet()).get(index);}
-    private void apply(int action){if((action==4||action==5)&&current.isEmpty())return;ControllerClient.regions(targets,action,MimicCommand.NONE,0,current);}
+    private String pretty(String s){
+        if(s.equals(ROTATION))return "Rotation";
+        return s.replace('_',' ');
+    }
+    private String movementLabel(){return "Legs: "+(ControllerClient.movementEnabled?"ON":"OFF");}
+    private void filter(){
+        String q=search.getValue().trim().toLowerCase(Locale.ROOT).replace(' ','_');
+        properties=catalogue.entrySet().stream().filter(e->e.getKey().contains(q)||e.getValue().stream().anyMatch(v->v.contains(q))).map(Map.Entry::getKey).toList();
+        pOffset=Math.clamp(pOffset,0,Math.max(0,properties.size()-rows));
+        if(!properties.contains(property)&&!properties.isEmpty()){property=properties.getFirst();value="";vOffset=0;}
+        values=properties.isEmpty()?List.of():new ArrayList<>(catalogue.getOrDefault(property,Collections.emptySortedSet()));
+        if(!values.contains(value))value=values.isEmpty()?"":values.getFirst();
+        vOffset=Math.clamp(vOffset,0,Math.max(0,values.size()-rows));
+        updateButtons();
+    }
+    private void updateButtons(){
+        if(use==null)return;
+        use.active=!properties.isEmpty()&&!value.isEmpty();
+        pPrev.active=pOffset>0;pNext.active=pOffset+rows<properties.size();
+        vPrev.active=vOffset>0;vNext.active=vOffset+rows<values.size();
+    }
+    private void selectProperty(String p){property=p;value="";vOffset=0;filter();}
+    private void apply(){
+        if(value.isEmpty()||properties.isEmpty())return;
+        int action=property.equals(ROTATION)?value.equals("clockwise_90")?2:3:8;
+        if(targets.isEmpty())ControllerClient.chooseStateBrush(property,value,action);
+        else ControllerClient.regions(targets,action,MimicCommand.NONE,0,property+"="+value);
+        minecraft.setScreen(null);
+    }
     @Override protected void init(){
-        widgets.clear();w=Math.min(330,width-12);h=Math.min(218,height-12);x=(width-w)/2;y=(height-h)/2;int mid=x+w/2,cy=y+Math.min(103,h/2+3);
+        widgets.clear();use=null;loadCatalogue();
+        w=Math.min(350,width-12);h=Math.min(246,height-12);x=(width-w)/2;y=(height-h)/2;
+        left=x+12;colW=(w-30)/2;right=left+colW+6;gridY=y+67;rows=Math.max(1,(h-135)/16);
         button("<",x+9,y+8,20,18,()->minecraft.setScreen(new ToolWheel(parent)));
         button("Home",x+33,y+8,38,18,()->{ToolWheel.home();minecraft.setScreen(new ToolWheel());});
-        button("Legs: "+(ControllerClient.movementEnabled?"ON":"OFF"),x+w-73,y+8,64,18,()->{ControllerClient.toggleMovement();rebuildWidgets();});
-        up=button("^",mid-18,cy-27,36,22,()->apply(4));down=button("v",mid-18,cy+23,36,22,()->apply(5));
-        left=button("<",mid-60,cy-2,36,22,()->choose(-1));right=button(">",mid+24,cy-2,36,22,()->choose(1));
-        int bw=Math.min(112,(w-30)/2);
-        button("Rotate -90",mid-bw-3,y+h-31,bw,20,()->apply(3));
-        button("Rotate +90",mid+3,y+h-31,bw,20,()->apply(2));
-        scan();
+        movement=button(movementLabel(),x+w-73,y+8,64,18,()->{ControllerClient.toggleMovement();movement.setMessage(Component.literal(movementLabel()));});
+        String prior=search==null?"":search.getValue();
+        search=addRenderableWidget(new EditBox(font,x+12,y+32,w-24,18,Component.literal("Search state properties")));
+        search.setMaxLength(80);search.setHint(Component.literal("Search properties or values..."));search.setValue(prior);
+        search.setResponder(v->{pOffset=vOffset=0;filter();});
+        int scrollY=gridY+rows*16+3;
+        pPrev=button("^",left,scrollY,24,18,()->{pOffset=Math.max(0,pOffset-rows);updateButtons();});
+        pNext=button("v",left+colW-24,scrollY,24,18,()->{pOffset=Math.min(Math.max(0,properties.size()-rows),pOffset+rows);updateButtons();});
+        vPrev=button("^",right,scrollY,24,18,()->{vOffset=Math.max(0,vOffset-rows);updateButtons();});
+        vNext=button("v",right+colW-24,scrollY,24,18,()->{vOffset=Math.min(Math.max(0,values.size()-rows),vOffset+rows);updateButtons();});
+        int bw=Math.min(174,w-24);
+        use=button(targets.isEmpty()?"Use brush":"Apply to selection",x+(w-bw)/2,y+h-26,bw,20,this::apply);
+        filter();
+        int selected=properties.indexOf(property);if(selected>=0)pOffset=Math.clamp(selected,0,Math.max(0,properties.size()-rows));
+        selected=values.indexOf(value);if(selected>=0)vOffset=Math.clamp(selected,0,Math.max(0,values.size()-rows));
+        updateButtons();setInitialFocus(search);
     }
-    @Override public boolean keyPressed(int key,int scan,int modifiers){
-        switch(key){case GLFW.GLFW_KEY_LEFT->choose(-1);case GLFW.GLFW_KEY_RIGHT->choose(1);case GLFW.GLFW_KEY_UP->apply(4);case GLFW.GLFW_KEY_DOWN->apply(5);default->{return super.keyPressed(key,scan,modifiers);}}
-        return true;
+    @Override public boolean mouseClicked(double mx,double my,int button){
+        if(super.mouseClicked(mx,my,button))return true;
+        if(button!=0||my<gridY||my>=gridY+rows*16)return false;
+        int row=(int)((my-gridY)/16);
+        if(mx>=left&&mx<left+colW&&pOffset+row<properties.size()){selectProperty(properties.get(pOffset+row));return true;}
+        if(mx>=right&&mx<right+colW&&vOffset+row<values.size()){value=values.get(vOffset+row);updateButtons();return true;}
+        return false;
     }
-    @Override public void tick(){scan();boolean active=!properties.isEmpty();up.active=down.active=left.active=right.active=active;}
+    @Override public boolean mouseScrolled(double mx,double my,double dx,double dy){
+        if(dy==0)return super.mouseScrolled(mx,my,dx,dy);
+        int step=dy<0?1:-1;
+        if(mx>=left&&mx<left+colW&&my>=gridY&&my<gridY+rows*16)pOffset=Math.clamp(pOffset+step,0,Math.max(0,properties.size()-rows));
+        else if(mx>=right&&mx<right+colW&&my>=gridY&&my<gridY+rows*16)vOffset=Math.clamp(vOffset+step,0,Math.max(0,values.size()-rows));
+        else return super.mouseScrolled(mx,my,dx,dy);
+        updateButtons();return true;
+    }
+    private void column(GuiGraphics g,List<String> list,int offset,int bx,String chosen,int mx,int my){
+        for(int i=0;i<rows;i++){
+            int yy=gridY+i*16;boolean inside=mx>=bx&&mx<bx+colW&&my>=yy&&my<yy+15;
+            String s=offset+i<list.size()?list.get(offset+i):"";
+            g.fill(bx,yy,bx+colW,yy+15,s.equals(chosen)&&!s.isEmpty()?0xff416f7b:inside&&!s.isEmpty()?0xff37515e:0xff24353e);
+            if(!s.isEmpty())g.drawString(font,font.plainSubstrByWidth(pretty(s),colW-8),bx+4,yy+4,0xdbe9ec,false);
+        }
+    }
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
         g.fill(0,0,width,height,0x70080c10);g.fill(x,y,x+w,y+h,0xff52616a);g.fill(x+4,y+4,x+w-4,y+h-4,0xff17242c);
-        g.drawCenteredString(font,"D-PAD",x+w/2,y+13,0x9ce2e9);
-        g.drawCenteredString(font,targets.size()+" target region(s) | nanomaterial only",x+w/2,y+36,0xc4d9df);
-        g.drawCenteredString(font,current.isEmpty()?"No editable properties":current+": "+properties.get(current),x+w/2,y+49,0xffffff);
-        g.drawCenteredString(font,"Property",x+w/2,y+Math.min(103,h/2+3)+5,0x9ce2e9);
-        for(Button b:widgets)b.render(g,mx,my,partial);
+        g.drawCenteredString(font,"STATE BRUSH",x+w/2,y+13,0x9ce2e9);
+        g.drawString(font,"Property ("+properties.size()+")",left,y+55,0x9ce2e9,false);
+        g.drawString(font,"Value ("+values.size()+")",right,y+55,0x9ce2e9,false);
+        column(g,properties,pOffset,left,property,mx,my);column(g,values,vOffset,right,value,mx,my);
+        String summary=properties.isEmpty()?"No matches":pretty(property)+": "+pretty(value);
+        g.drawCenteredString(font,font.plainSubstrByWidth(summary,w-24),x+w/2,y+h-39,0xc4d9df);
+        search.render(g,mx,my,partial);for(Button b:widgets)b.render(g,mx,my,partial);
     }
 }

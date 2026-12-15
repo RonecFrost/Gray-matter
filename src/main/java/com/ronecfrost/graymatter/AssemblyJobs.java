@@ -210,7 +210,7 @@ public final class AssemblyJobs {
             if(union.size()>BuildShape.MAX_BLOCKS){message(p,"Combined selection exceeds 4,096 blocks");return;}
         }
         List<BlockPos> list=new ArrayList<>(union);
-        if(cmd.action()<6){mimicPositions(p,list,cmd.material(),cmd.action(),cmd.rotation(),cmd.property(),hand);return;}
+        if(cmd.action()<6||cmd.action()==8){mimicPositions(p,list,cmd.material(),cmd.action(),cmd.rotation(),cmd.property(),hand);return;}
         if(BATCHES.containsKey(p.getUUID())||BATCHES.size()>=MAX_BATCHES){message(p,"Nanite operation already running");return;}
         boolean mining=cmd.action()==7;
         List<BlockPos> eligible=new ArrayList<>();
@@ -236,12 +236,14 @@ public final class AssemblyJobs {
         }
         List<BlockPos> eligible=new ArrayList<>();
         for(BlockPos pos:list)if(allowed(p,pos)&&(action==0?NaniteBlock.isMaterial(l.getBlockState(pos)):l.getBlockState(pos).is(GrayMatter.MIMIC.get())))eligible.add(pos);
+        if(action==8)eligible.removeIf(pos->!(l.getBlockEntity(pos) instanceof MimicEntity e)||StateBrush.apply(e.appearance(),property).equals(e.appearance()));
+        if(action==8&&eligible.isEmpty())return;
         if(eligible.isEmpty()){message(p,action==0?"No nanomaterial in selection":"No mimicked blocks in selection");return;}
         // A brush click is immediate; the independent client-side reveal animation continues afterwards.
         // Do not interfere with another queued operation on the same player.
         if(BATCHES.containsKey(p.getUUID())){message(p,"Nanite operation already running");return;}
         if(list.size()==1){
-            if(applyMimic(p,list.getFirst(),hand,appearance,action,property))message(p,action==1?"Restored nanomaterial":action>=2?"Rotated appearance":"Mimic applied");
+            if(applyMimic(p,list.getFirst(),hand,appearance,action,property))message(p,action==1?"Restored nanomaterial":action==8?"State brush applied":action>=2?"Edited appearance":"Mimic applied");
             return;
         }
         if(BATCHES.size()>=MAX_BATCHES){message(p,"Nanite operation already running");return;}
@@ -255,7 +257,7 @@ public final class AssemblyJobs {
         var entity=l.getBlockEntity(pos);
         if(action>=2){
             if(!(entity instanceof MimicEntity e))return false;
-            BlockState rotated=action>=4?cycleProperty(e.appearance(),property,action==4?1:-1):e.appearance().rotate(rotation(action==2?1:3));
+            BlockState rotated=action==8?StateBrush.apply(e.appearance(),property):action>=4?cycleProperty(e.appearance(),property,action==4?1:-1):e.appearance().rotate(rotation(action==2?1:3));
             if(rotated.equals(e.appearance())||!MimicBlock.supported(rotated))return false;
             BlockSnapshot snap=BlockSnapshot.create(l.dimension(),l,pos,Block.UPDATE_ALL);
             if(EventHooks.onBlockPlace(p,snap,Direction.UP))return false;

@@ -59,6 +59,7 @@ public final class ToolWheel extends Screen {
                 BuildShape t=TOOLS[i];
                 button((t==ControllerClient.tool?"> ":"")+t.label,left+(i%cols)*(bw+4),top+(i/cols)*(bh+2),bw,bh,()->{
                     if(t==BuildShape.MIMIC){minecraft.setScreen(new MimicPalette(null,null));return;}
+                    if(t==BuildShape.ROTATE){minecraft.setScreen(new PropertyPad(List.of(),Page.BUILD));return;}
                     ControllerClient.selectTool(t);minecraft.setScreen(null);
                 });
             }
@@ -74,7 +75,7 @@ public final class ToolWheel extends Screen {
             button("Reclaim",left,by,bw,22,()->ControllerClient.areaAction(BuildShape.DELETE)).active=selected;
             button("Mine",right-bw,by,bw,22,()->ControllerClient.areaAction(BuildShape.MINE)).active=selected;
             button("Mimic appearance",left,by+27,bw,22,()->ControllerClient.mimic(false)).active=selected;
-            button("D-pad editor",right-bw,by+27,bw,22,()->minecraft.setScreen(new PropertyPad(AreaStore.regions(),Page.ACTIONS))).active=selected;
+            button("State brush",right-bw,by+27,bw,22,()->minecraft.setScreen(new PropertyPad(AreaStore.regions(),Page.ACTIONS))).active=selected;
             button("Deselect",left,by+54,bw,22,()->{AreaStore.clear();minecraft.setScreen(null);}).active=selected;
             button("Delete area marker",right-bw,by+54,bw,22,()->{ControllerClient.selectTool(BuildShape.SELECT);ControllerClient.delete();}).active=AreaStore.selected!=null;
         }else{

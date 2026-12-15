@@ -36,6 +36,11 @@ public final class ControllerClient {
     static boolean sampling=false;
     static ResourceLocation brushMaterial=null;
     static int brushRotation=0;
+    static String stateProperty="facing",stateValue="north";
+    static int stateAction=8;
+    static String stateBrushLabel(){return stateAction==2?"Rotate +90°":stateAction==3?"Rotate -90°":stateProperty+" = "+stateValue;}
+    static void chooseStateBrush(String property,String value,int action){stateProperty=property;stateValue=value;stateAction=action;selectTool(BuildShape.ROTATE);}
+    static void applyStateBrush(List<RegionCommand.Region> targets){regions(targets,stateAction,MimicCommand.NONE,0,stateProperty+"="+stateValue);}
     private static final ArrayDeque<Boolean> undoOrder=new ArrayDeque<>();
     static void noteAreaEdit(){undoOrder.addLast(true);while(undoOrder.size()>32)undoOrder.removeFirst();}
     private static void noteBuild(){undoOrder.addLast(false);while(undoOrder.size()>32)undoOrder.removeFirst();}
@@ -79,7 +84,12 @@ public final class ControllerClient {
         if(tool==BuildShape.MIMIC){
             if(brushMaterial==null){Minecraft.getInstance().setScreen(new MimicPalette(null,null));return;}
             PacketDistributor.sendToServer(new MimicCommand(pos,pos,brushMaterial,brushMaterial.equals(MimicCommand.NONE)?1:0,brushRotation));
-        }else if(tool==BuildShape.ROTATE)Minecraft.getInstance().setScreen(new PropertyPad(List.of(new RegionCommand.Region(pos,pos)),ToolWheel.Page.BUILD));
+        }else if(tool==BuildShape.ROTATE){
+            Minecraft mc=Minecraft.getInstance();
+            if(!(mc.level.getBlockEntity(pos) instanceof MimicEntity e))return;
+            if(stateAction==8&&StateBrush.apply(e.appearance(),stateProperty+"="+stateValue).equals(e.appearance()))return;
+            applyStateBrush(List.of(new RegionCommand.Region(pos,pos)));
+        }
         else if(tool==BuildShape.UNMIMIC)PacketDistributor.sendToServer(new MimicCommand(pos,pos,MimicCommand.NONE,1,0));
     }
     static void notifyPlayer(String s){
