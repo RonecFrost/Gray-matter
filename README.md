@@ -1,4 +1,4 @@
-# Gray Matter — 0.5.4
+# Gray Matter — 0.5.5
 Minecraft 1.21.1 / NeoForge 21.1.209 / Java 21.
 
 ## Controller
@@ -34,3 +34,6 @@ Nanite construction, fabrication, mining and reclaim use a dedicated batched gra
 
 ### Physical item gathering
 Tablet Home > Gather dispatches swarms to nearby eligible dropped item stacks (24-block radius, up to 256 queued per activation). Mining > Auto Gather routes actual drops from that mining operation into the same transport queue. Items are surrounded for 12 ticks, then carried toward the moving player at about 5 blocks/s. Vanilla pickup handles delivery; remaining items are released near the player's feet. Carriage uses real item entities, bounded queues and collision checks, not copied stacks or fluid conversion. Up to 24 simultaneous per player / 128 global; no controller or supply, logout, timeout or blocked path releases items safely. Cancel gathering is available in the Gather app. Complex obstacle routing and material fluids are not implemented yet.
+
+### Through-block selection and cooperative cargo
+Active mining/area/blueprint-capture drag cages and selected markers render through terrain with one-block boundary grid lines; world blocks and depth buffer are unchanged. Compatible carried stacks owned by the same player search nearby swarms within 4.5 blocks. A larger/nearer stack slows while a follower converges, then they merge up to the item's normal maximum. Different components/ownership and custom item entities are kept separate. Failed rendezvous time out and carriers resume independent delivery.

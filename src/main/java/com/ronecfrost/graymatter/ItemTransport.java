@@ -9,6 +9,7 @@ import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
@@ -32,6 +33,8 @@ public final class ItemTransport {
         final UUID owner;final ItemEntity item;final ServerLevel level;
         boolean originalGravity;int age,stalled,escape;
         double bestDistance=Double.POSITIVE_INFINITY;
+        Task partner;boolean following;int rendezvous,mergeCooldown;
+        UUID pickupOwner;boolean mergeSafe;
         Task(ServerPlayer p,ItemEntity item){owner=p.getUUID();this.item=item;level=p.serverLevel();}
     }
     private static void msg(ServerPlayer p,String s){p.displayClientMessage(Component.literal(s),true);}
@@ -85,6 +88,7 @@ public final class ItemTransport {
         }
     }
     private static void release(Task t){
+        unlink(t);
         if(!t.item.isRemoved()){
             t.item.setNoGravity(t.originalGravity);t.item.getPersistentData().remove(MARK);
             t.item.setDefaultPickUpDelay();t.item.setDeltaMovement(Vec3.ZERO);t.item.hasImpulse=true;
@@ -94,6 +98,9 @@ public final class ItemTransport {
     private static void abandon(Task t){CLAIMED.remove(t.item.getUUID(),t);}
     private static void start(Task t,ServerPlayer p){
         ItemEntity item=t.item;t.originalGravity=item.isNoGravity();
+        CompoundTag saved=item.saveWithoutId(new CompoundTag());
+        t.pickupOwner=saved.hasUUID("Owner")?saved.getUUID("Owner"):null;
+        t.mergeSafe=item.getClass()==ItemEntity.class&&item.getPersistentData().isEmpty();
         item.getPersistentData().putBoolean(MARK,t.originalGravity);
         item.setNoGravity(true);item.setNeverPickUp();item.setDeltaMovement(Vec3.ZERO);item.hasImpulse=true;
         Vec3 from=p.getEyePosition().add(0,-.35,0),to=item.position().add(0,.15,0);
@@ -113,10 +120,12 @@ public final class ItemTransport {
         ItemEntity item=t.item;
         if(!ready(p)||!exists(t)||p.serverLevel()!=t.level||p.distanceToSqr(item)>48*48||++t.age>MAX_AGE)return false;
         item.setNeverPickUp();
+        if(t.mergeCooldown>0)t.mergeCooldown--;
         if(t.age<=12){item.setDeltaMovement(Vec3.ZERO);item.hasImpulse=true;return true;}
-        Vec3 goal=p.position().add(0,.45,0),delta=goal.subtract(item.position());
+        boolean joining=t.partner!=null&&t.following;
+        Vec3 goal=joining?t.partner.item.position():p.position().add(0,.45,0),delta=goal.subtract(item.position());
         double dist=delta.length();
-        if(dist<.8&&t.level.noCollision(item,item.getBoundingBox().move(delta))){
+        if(t.partner==null&&dist<.8&&t.level.noCollision(item,item.getBoundingBox().move(delta))){
             release(t);item.setNoPickUpDelay();
             // Use vanilla pickup, including NeoForge pickup events and stack/ownership checks.
             item.playerTouch(p);
@@ -126,9 +135,10 @@ public final class ItemTransport {
             }
             return false;
         }
-        if(dist<t.bestDistance-.15){t.bestDistance=dist;t.stalled=0;}else t.stalled++;
+        if(t.partner==null){if(dist<t.bestDistance-.15){t.bestDistance=dist;t.stalled=0;}else t.stalled++;}
         if(t.stalled>90)return false;
-        Vec3 direct=delta.normalize().scale(Math.min(.27,dist)),chosen=Vec3.ZERO;
+        double speed=t.partner==null?.27:joining?.34:.09;
+        Vec3 direct=delta.normalize().scale(Math.min(speed,dist)),chosen=Vec3.ZERO;
         // Prefer a direct route, then short vertical/lateral detours. Never pass through a solid block.
         Vec3 horizontal=new Vec3(delta.x,0,delta.z).normalize();
         Vec3 side=new Vec3(-horizontal.z,0,horizontal.x).scale(.22);
@@ -143,7 +153,61 @@ public final class ItemTransport {
         item.setDeltaMovement(chosen);item.hasImpulse=true;
         return true;
     }
+    private static void unlink(Task t){
+        Task other=t.partner;t.partner=null;t.following=false;t.rendezvous=0;t.mergeCooldown=16;t.stalled=0;t.bestDistance=Double.POSITIVE_INFINITY;
+        if(other!=null&&other.partner==t){other.partner=null;other.following=false;other.rendezvous=0;other.mergeCooldown=16;other.stalled=0;other.bestDistance=Double.POSITIVE_INFINITY;}
+    }
+    private static int room(Task t){ItemStack s=t.item.getItem();return Math.max(0,s.getMaxStackSize()-s.getCount());}
+    private static boolean compatible(Task a,Task b){
+        return a!=b&&a.level==b.level&&a.owner.equals(b.owner)&&a.mergeSafe&&b.mergeSafe
+            &&a.originalGravity==b.originalGravity&&Objects.equals(a.pickupOwner,b.pickupOwner)
+            &&exists(a)&&exists(b)&&ItemStack.isSameItemSameComponents(a.item.getItem(),b.item.getItem())
+            &&(room(a)>0||room(b)>0);
+    }
+    private static void merge(Task donor,Task receiver){
+        // The server thread owns both actual entities. Transfer only available capacity, never clone cargo.
+        ItemStack src=donor.item.getItem(),dst=receiver.item.getItem();
+        int n=Math.min(src.getCount(),room(receiver));if(n<=0){unlink(donor);return;}
+        ItemStack combined=dst.copy();combined.grow(n);
+        ItemStack remainder=src.copy();remainder.shrink(n);
+        Vec3 from=donor.item.position().add(0,.18,0),to=receiver.item.position().add(0,.18,0);
+        receiver.item.setItem(combined);
+        if(remainder.isEmpty()){donor.item.discard();CLAIMED.remove(donor.item.getUUID(),donor);}
+        else donor.item.setItem(remainder);
+        unlink(donor);
+        for(int i=0;i<6;i++){double a=i*Math.PI/3;SwarmRoutes.add(receiver.level,from.add(Math.cos(a)*.17,0,Math.sin(a)*.17),to.add(Math.cos(a)*.12,.08,Math.sin(a)*.12),4);}
+    }
+    private static void rendezvous(MinecraftServer server){
+        // Resolve existing meetings before assigning more. A slow carrier and a faster follower converge en route.
+        for(Task t:ACTIVE){
+            if(t.partner==null||!t.following)continue;
+            Task lead=t.partner;ServerPlayer p=server.getPlayerList().getPlayer(t.owner);
+            if(!ready(p)||p.serverLevel()!=t.level||lead.partner!=t||!compatible(t,lead)||room(lead)==0||++t.rendezvous>36
+                ||t.item.distanceToSqr(lead.item)>36){unlink(t);continue;}
+            Vec3 delta=lead.item.position().subtract(t.item.position());
+            if(delta.lengthSqr()<=.55*.55&&clear(t,delta))merge(t,lead);
+        }
+        if(server.getTickCount()%5!=0)return;
+        for(Task t:ACTIVE){
+            if(t.partner!=null||t.mergeCooldown>0||t.age<12||t.age>MAX_AGE-50||!t.mergeSafe||!exists(t)||room(t)==0)continue;
+            ServerPlayer p=server.getPlayerList().getPlayer(t.owner);
+            if(!ready(p)||p.serverLevel()!=t.level||p.distanceToSqr(t.item)<4)continue;
+            Task nearest=null;double best=4.5*4.5;
+            for(Task other:ACTIVE){
+                if(other.partner!=null||other.mergeCooldown>0||other.age<12||other.age>MAX_AGE-50||room(other)==0||!compatible(t,other)||p.distanceToSqr(other.item)<4)continue;
+                double d=t.item.distanceToSqr(other.item);if(d<best){best=d;nearest=other;}
+            }
+            if(nearest==null)continue;
+            // Prefer filling the larger stack; tie-break toward the player.
+            Task lead=t,donor=nearest;
+            if(nearest.item.getItem().getCount()>t.item.getItem().getCount()||
+                (nearest.item.getItem().getCount()==t.item.getItem().getCount()&&p.distanceToSqr(nearest.item)<p.distanceToSqr(t.item))){lead=nearest;donor=t;}
+            lead.partner=donor;lead.following=false;donor.partner=lead;donor.following=true;
+            donor.rendezvous=0;lead.escape=donor.escape=0;
+        }
+    }
     public static void tick(MinecraftServer server){
+        rendezvous(server);
         Map<UUID,Integer> counts=new HashMap<>();
         for(Iterator<Task> it=ACTIVE.iterator();it.hasNext();){
             Task t=it.next();ServerPlayer p=server.getPlayerList().getPlayer(t.owner);

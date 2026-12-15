@@ -2,6 +2,7 @@ package com.ronecfrost.graymatter.client;
 
 import com.ronecfrost.graymatter.*;
 import java.util.List;
+import java.util.ArrayList;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.renderer.LevelRenderer;
@@ -81,13 +82,16 @@ public final class ClientEvents {
         if(!holding)return;
         var buffer=mc.renderBuffers().bufferSource();
         var pose=event.getPoseStack();Vec3 cam=event.getCamera().getPosition();
+        List<SelectionXray.Outline> xray=new ArrayList<>();
         for(AreaStore.Area area:AreaStore.areas){
             if(area.box().getCenter().distanceToSqr(cam)>128*128)continue;
             boolean selected=AreaStore.isSelected(area);
+            if(selected)xray.add(new SelectionXray.Outline(area.box(),1f,.8f,.25f,.7f,true));
             AABB box=area.box().inflate(.006).move(-cam.x,-cam.y,-cam.z);
             LevelRenderer.renderLineBox(pose,buffer.getBuffer(RenderType.lines()),box,selected?1f:.65f,selected?.8f:.45f,selected?.25f:1f,selected?1f:.65f);
         }
         for(BlockPos selected:AreaStore.selectedBlocks){
+            xray.add(new SelectionXray.Outline(new AABB(selected),1f,.8f,.25f,.7f,false));
             AABB box=new AABB(selected).inflate(.008).move(-cam.x,-cam.y,-cam.z);
             LevelRenderer.renderLineBox(pose,buffer.getBuffer(RenderType.lines()),box,1f,.8f,.25f,1f);
         }
@@ -101,6 +105,16 @@ public final class ClientEvents {
             boolean valid=BuildShape.validBounds(a,b)&&positions.size()<=BuildShape.MAX_BLOCKS&&
                 (shape==BuildShape.AREA||shape==BuildShape.BLUEPRINT_CAPTURE||shape.appearanceTool()||shape.removing()||Supplies.total(mc.player)>0);
             float red=valid?(shape.removing()?1f:.25f):1f,green=valid?(shape.removing()?.55f:.9f):.2f,blue=valid&&!shape.removing()?1f:.2f;
+            if(ControllerClient.anchor!=null&&(shape.mining()||shape==BuildShape.AREA||shape==BuildShape.BLUEPRINT_CAPTURE)){
+                // Use the actual generated shape, particularly the projected plane, rather than raw drag corners.
+                AABB cage=bounds(a,b);
+                if(valid&&!positions.isEmpty()){
+                    int minX=Integer.MAX_VALUE,minY=Integer.MAX_VALUE,minZ=Integer.MAX_VALUE,maxX=Integer.MIN_VALUE,maxY=Integer.MIN_VALUE,maxZ=Integer.MIN_VALUE;
+                    for(BlockPos p:positions){minX=Math.min(minX,p.getX());minY=Math.min(minY,p.getY());minZ=Math.min(minZ,p.getZ());maxX=Math.max(maxX,p.getX());maxY=Math.max(maxY,p.getY());maxZ=Math.max(maxZ,p.getZ());}
+                    cage=new AABB(minX,minY,minZ,maxX+1,maxY+1,maxZ+1);
+                }
+                xray.add(new SelectionXray.Outline(cage,red,green,blue,.85f,valid));
+            }
             if(positions.size()>512||!valid){
                 AABB box=bounds(a,b).inflate(.004).move(-cam.x,-cam.y,-cam.z);
                 LevelRenderer.renderLineBox(pose,buffer.getBuffer(RenderType.lines()),box,red,green,blue,.95f);
@@ -113,6 +127,7 @@ public final class ClientEvents {
             }
         }
         buffer.endBatch();
+        SelectionXray.render(pose.last().pose(),cam,xray);
     }
     @EventBusSubscriber(modid=GrayMatter.ID,value=Dist.CLIENT,bus=EventBusSubscriber.Bus.MOD)
     public static final class ModEvents {
