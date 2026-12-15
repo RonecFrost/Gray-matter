@@ -139,7 +139,7 @@ public final class ControllerClient {
         while(MOVEMENT.consumeClick())if(carrying&&mc.screen==null)toggleMovement();
         while(MENU.consumeClick())if(carrying&&mc.screen==null)mc.setScreen(new ToolWheel());
         while(DELETE.consumeClick())if(holding&&mc.screen==null)delete();
-        while(CLEAR.consumeClick())if(holding&&mc.screen==null){anchor=selectionA=selectionB=null;freeAim=false;notifyPlayer("Selection cleared");}
+        while(CLEAR.consumeClick())if(holding&&mc.screen==null){anchor=null;sampling=false;freeAim=false;AreaStore.clear();notifyPlayer("Selection cleared (areas retained)");}
     }
     @SubscribeEvent public static void undoKey(InputEvent.Key event){
         Minecraft mc=Minecraft.getInstance();
