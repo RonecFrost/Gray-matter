@@ -1,4 +1,4 @@
-# Gray Matter — 0.5.10
+# Gray Matter — 0.5.11
 Minecraft 1.21.1 / NeoForge 21.1.209 / Java 21.
 
 ## Controller
@@ -52,3 +52,6 @@ Upper limbs (including upper reserves) keep predictive forward targeting; lower 
 
 ### Clear sightline
 Limb targets use shared curved-leg geometry to penalize the player's actual sightline, including pitch. Obstructing limbs are prioritized after four ticks, search wider offsets and retain support if no better anchor is available. A local first-person-only rendering guard suppresses portions inside a narrow aiming corridor or near the camera; third-person and other players see full limbs. Front/rear stance, travel prediction and non-sliding reformation remain intact.
+
+### Inventory Placement
+Tablet Home > Placement > Choose inventory block displays supported block items and combined counts, with search and shape wheel. Uses the same Single, Line, Plane, Cuboid, Circle, Cylinder, Sphere and Hollow geometry as Build; actual item stacks go through normal Minecraft placement, not mimicry or creative resource fabrication. Requires available nanites and inventory items. Occupied/invalid positions are skipped, stock exhaustion stops unfinished work, and left-click cancels pending work. Vanilla placement orientation, support and component behavior apply. Existing construction limits remain; real-block placement is not included in nanomaterial undo history.

@@ -11,14 +11,16 @@ final class PlacementWheel extends Screen {
     private static final BuildShape[] SHAPES={BuildShape.SINGLE,BuildShape.LINE,BuildShape.PLANE,BuildShape.SOLID,BuildShape.CIRCLE,BuildShape.CYLINDER,BuildShape.SPHERE};
     private int x,y,w,h,cx,cy,r;
     private Button back,home,hollow,movement;
-    PlacementWheel(){super(Component.literal("Placement tools"));}
+    private final boolean inventory;
+    PlacementWheel(){this(false);}
+    PlacementWheel(boolean inventory){super(Component.literal("Placement tools"));this.inventory=inventory;}
     @Override public boolean isPauseScreen(){return false;}
     private String hollowLabel(){return "Hollow: "+(ControllerClient.hollow?"ON":"OFF");}
     private String movementLabel(){return "Legs: "+(ControllerClient.movementEnabled?"ON":"OFF");}
     @Override protected void init(){
         w=Math.min(356,width-12);h=Math.min(244,height-12);x=(width-w)/2;y=(height-h)/2;
         cx=x+w/2;cy=y+32+(h-65)/2;r=Math.max(12,Math.min(85,Math.min(w/2-12,(h-69)/2)));
-        back=addRenderableWidget(Button.builder(Component.literal("<"),b->minecraft.setScreen(new ToolWheel(ToolWheel.Page.BUILD))).bounds(x+9,y+8,20,18).build());
+        back=addRenderableWidget(Button.builder(Component.literal("<"),b->minecraft.setScreen(new ToolWheel(inventory?ToolWheel.Page.PLACEMENT:ToolWheel.Page.BUILD))).bounds(x+9,y+8,20,18).build());
         home=addRenderableWidget(Button.builder(Component.literal("Home"),b->{ToolWheel.home();minecraft.setScreen(new ToolWheel());}).bounds(x+33,y+8,38,18).build());
         movement=addRenderableWidget(Button.builder(Component.literal(movementLabel()),b->{ControllerClient.toggleMovement();b.setMessage(Component.literal(movementLabel()));}).bounds(x+w-73,y+8,64,18).build());
         hollow=addRenderableWidget(Button.builder(Component.literal(hollowLabel()),b->{ControllerClient.hollow=!ControllerClient.hollow;b.setMessage(Component.literal(hollowLabel()));}).bounds(cx-57,y+h-26,114,19).build());
@@ -42,7 +44,7 @@ final class PlacementWheel extends Screen {
                     int s=sector(cx+xx,cy+yy);
                     double a=Math.atan2(yy,xx)+Math.PI/2+Math.PI/SHAPES.length;
                     double f=((a/(2*Math.PI)*SHAPES.length)%1+1)%1;
-                    color=d>r-2||d<r*.33+2||f<.02||f>.98?0xff78b7c0:s==hover?0xff497f8b:SHAPES[s]==ControllerClient.placement?0xff365b65:0xff293b45;
+                    color=d>r-2||d<r*.33+2||f<.02||f>.98?0xff78b7c0:s==hover?0xff497f8b:SHAPES[s]==(inventory?ControllerClient.inventoryShape:ControllerClient.placement)?0xff365b65:0xff293b45;
                 }
                 if(color!=last){if(last!=0)g.fill(cx+start,cy+yy,cx+xx,cy+yy+1,last);start=xx;last=color;}
             }
@@ -57,7 +59,7 @@ final class PlacementWheel extends Screen {
     @Override public boolean mouseClicked(double mx,double my,int button){
         if(super.mouseClicked(mx,my,button))return true;
         int i=hover(mx,my);
-        if(button==0&&i>=0){ControllerClient.selectTool(SHAPES[i]);minecraft.setScreen(null);return true;}
+        if(button==0&&i>=0){if(inventory)ControllerClient.selectInventoryTool(SHAPES[i]);else ControllerClient.selectTool(SHAPES[i]);minecraft.setScreen(null);return true;}
         return false;
     }
 }

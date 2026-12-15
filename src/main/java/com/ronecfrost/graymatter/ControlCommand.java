@@ -27,6 +27,7 @@ public record ControlCommand(int action) implements CustomPacketPayload {
             if(h==null||p.isSpectator())return;
             if(m.action==2)AssemblyJobs.undo(p,h);
             if(m.action==3)AssemblyJobs.cancelMining(p);
+            if(m.action==6)AssemblyJobs.cancelInventoryPlacement(p);
         });
     }
 }

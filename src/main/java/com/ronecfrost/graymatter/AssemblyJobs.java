@@ -41,6 +41,8 @@ public final class AssemblyJobs {
         Map<BlockPos,Placement> undo;
         boolean mining,mimicking,autoGather;
         Map<BlockPos,BlockState> blueprint;
+        net.minecraft.resources.ResourceLocation inventoryItem;
+        Direction placementFace=Direction.UP;
         int mimicAction;
         String property="";
         BlockState appearance;
@@ -115,6 +117,9 @@ public final class AssemblyJobs {
                     if(b.undo!=null)forget(expected);
                 }
             }else{
+                if(b.inventoryItem!=null&&(Supplies.total(p)<=0||InventoryPlacement.count(p,b.inventoryItem)==0)){
+                    b.skipped+=b.pending.size()+b.active.size();globalActive-=b.active.size();b.pending.clear();b.active.clear();
+                }
                 // Bound both job count and work when obstructed.
                 for(int n=0;n<128&&globalActive<GLOBAL_ACTIVE&&b.active.size()<b.parallel&&!b.pending.isEmpty();n++){
                     BlockPos pos=b.pending.remove();
@@ -126,18 +131,53 @@ public final class AssemblyJobs {
                     if(!canPlace(p,t.pos,b.hand)){tasks.remove();globalActive--;b.skipped++;continue;}
                     if(t.age<=Math.max(0,b.duration-5)&&t.age%Math.max(1,b.duration/5)==0)emitWave(b.level,t.pos,t.age,p,b.hand,b.parallel,b.duration);
                     if(++t.age>=b.duration){
-                        if(b.blueprint!=null){if(finishBlueprint(b.level,t.pos,p,b.hand,b.blueprint.get(t.pos)))b.done++;else b.skipped++;}
+                        if(b.inventoryItem!=null){if(finishInventory(p,b,t.pos))b.done++;else b.skipped++;}
+                        else if(b.blueprint!=null){if(finishBlueprint(b.level,t.pos,p,b.hand,b.blueprint.get(t.pos)))b.done++;else b.skipped++;}
                         else{Placement placed=finish(b.level,t.pos,p,b.hand);if(placed!=null){b.done++;b.placed.add(placed);}else b.skipped++;}
                         tasks.remove();globalActive--;
                     }
                 }
             }
             if(b.pending.isEmpty()&&b.active.isEmpty()){
-                message(p,(b.undo!=null?"Undid ":b.mining?"Mined ":b.mimicking?"Reskinned ":b.blueprint!=null?"Fabricated ":b.remove?"Reclaimed ":"Built ")+b.done+" blocks"+(b.skipped>0?" ("+b.skipped+" skipped)":""));remember(entry.getKey(),b);it.remove();
+                message(p,(b.undo!=null?"Undid ":b.mining?"Mined ":b.mimicking?"Reskinned ":b.inventoryItem!=null?"Placed ":b.blueprint!=null?"Fabricated ":b.remove?"Reclaimed ":"Built ")+b.done+" blocks"+(b.skipped>0?" ("+b.skipped+" skipped)":""));remember(entry.getKey(),b);it.remove();
             }
         }
         ItemTransport.tick(event.getServer());
         SwarmRoutes.flush();
+    }
+    public static void inventoryPlacement(ServerPlayer p,net.minecraft.resources.ResourceLocation item,BuildShape shape,BlockPos a,BlockPos b,InteractionHand hand,int speed,boolean hollow,Direction face){
+        if(!shape.placement()||!BuildShape.validBounds(a,b)||!allowed(p,a)||!allowed(p,b)){message(p,"Selection outside placement range");return;}
+        if(BATCHES.containsKey(p.getUUID())||BATCHES.size()>=MAX_BATCHES){message(p,"Nanite operation already running");return;}
+        if(!InventoryPlacement.supported(InventoryPlacement.item(item))||Supplies.total(p)<=0){message(p,"Need a placeable block and available nanites");return;}
+        int stock=InventoryPlacement.count(p,item);
+        if(stock<=0){message(p,"Selected block is no longer in inventory");return;}
+        List<BlockPos> positions=shape.blocks(a,b,hollow&&shape.hollowable());
+        if(positions.isEmpty()||positions.size()>BuildShape.MAX_BLOCKS){message(p,"Selection too large (4,096 blocks maximum)");return;}
+        List<BlockPos> eligible=new ArrayList<>();
+        for(BlockPos pos:positions)if(canPlace(p,pos,hand))eligible.add(pos);
+        if(eligible.isEmpty()){message(p,"No empty placement positions");return;}
+        // Base-up order for gravity blocks and supported structures.
+        eligible.sort(Comparator.comparingInt(BlockPos::getY));
+        Batch batch=new Batch(p,hand,false,eligible,speed);batch.inventoryItem=item;batch.placementFace=face;
+        BATCHES.put(p.getUUID(),batch);
+        message(p,"Placing "+eligible.size()+" positions | "+stock+" items available");
+    }
+    private static boolean finishInventory(ServerPlayer p,Batch b,BlockPos pos){
+        if(Supplies.total(p)<=0||!canPlace(p,pos,b.hand))return false;
+        ItemStack stack=InventoryPlacement.find(p,b.inventoryItem);
+        if(stack.isEmpty()||!p.mayUseItemAt(pos,b.placementFace,stack))return false;
+        // The actual inventory stack is passed to the normal item placement pipeline.
+        // BlockItem handles orientation, support, collision, multi-block placement and data components.
+        Vec3 hit=Vec3.atCenterOf(pos).subtract(Vec3.atLowerCornerOf(b.placementFace.getNormal()).scale(.499));
+        var ctx=new net.minecraft.world.item.context.BlockPlaceContext(b.level,p,b.hand,stack,
+            new net.minecraft.world.phys.BlockHitResult(hit,b.placementFace,pos,false));
+        if(!ctx.getClickedPos().equals(pos)||!ctx.canPlace())return false;
+        var result=stack.useOn(ctx);
+        p.getInventory().setChanged();
+        return result.consumesAction()&&!b.level.getBlockState(pos).isAir();
+    }
+    public static void cancelInventoryPlacement(ServerPlayer p){
+        Batch b=BATCHES.get(p.getUUID());if(b!=null&&b.inventoryItem!=null){BATCHES.remove(p.getUUID());message(p,"Placement cancelled; completed blocks retained");}
     }
     public static void cancelMining(ServerPlayer p){
         Batch b=BATCHES.get(p.getUUID());if(b!=null&&b.mining){BATCHES.remove(p.getUUID());message(p,"Mining cancelled");}

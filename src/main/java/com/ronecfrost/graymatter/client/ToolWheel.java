@@ -10,7 +10,7 @@ import net.minecraft.network.chat.Component;
 
 /** A tablet launcher. Each page owns its widgets; no late blur/background pass. */
 public final class ToolWheel extends Screen {
-    enum Page{HOME,BUILD,ACTIONS,AREAS,MOVEMENT,MINING,BLUEPRINTS,GATHER}
+    enum Page{HOME,BUILD,ACTIONS,AREAS,MOVEMENT,MINING,BLUEPRINTS,GATHER,PLACEMENT}
     private final Page page;
     private static Page lastPage=Page.HOME;
     private static final ArrayDeque<Page> history=new ArrayDeque<>();
@@ -50,13 +50,23 @@ public final class ToolWheel extends Screen {
             Button selection=button("Selection actions",right-appW,top+appH+16,appW,appH,()->go(Page.ACTIONS));
             button("MINING",left,top+2*appH+22,appW,appH,()->go(Page.MINING));
             button("BLUEPRINTS",right-appW,top+2*appH+22,appW,appH,()->go(Page.BLUEPRINTS));
-            button("GATHER",left,top+3*appH+28,w-26,appH,()->go(Page.GATHER));
+            button("GATHER",left,top+3*appH+28,appW,appH,()->go(Page.GATHER));
+            button("PLACEMENT",right-appW,top+3*appH+28,appW,appH,()->go(Page.PLACEMENT));
             selection.active=ControllerClient.hasSelection();
         }else if(page==Page.MINING){
             BuildShape[] mining={BuildShape.MINE_SINGLE,BuildShape.MINE_PLANE,BuildShape.MINE_BOX};
             String[] names={"Single","Plane","Cuboid"};
             for(int i=0;i<3;i++){BuildShape m=mining[i];button(names[i],left,top+5+i*25,w-26,21,()->{ControllerClient.selectTool(m);minecraft.setScreen(null);});}
             button("Auto Gather: "+(ControllerClient.autoGather?"ON":"OFF"),left,top+82,w-26,22,()->{ControllerClient.autoGather=!ControllerClient.autoGather;rebuildWidgets();});
+        }else if(page==Page.PLACEMENT){
+            button("Choose inventory block",left,top+26,w-26,24,()->minecraft.setScreen(new InventoryPalette()));
+            button("Shape: "+ControllerClient.inventoryShape.label,left,top+56,w-26,24,()->minecraft.setScreen(new PlacementWheel(true))).active=InventoryPlacement.count(minecraft.player,ControllerClient.inventoryItem)>0;
+            int sw=Math.min(230,w-26);
+            var slider=addRenderableWidget(new AbstractSliderButton(mid-sw/2,y+h-29,sw,20,Component.empty(),ControllerClient.speed/100.0){
+                {updateMessage();}
+                @Override protected void updateMessage(){setMessage(Component.literal("Placement speed: "+Math.round(value*100)+"%"));}
+                @Override protected void applyValue(){ControllerClient.speed=(int)Math.round(value*100);}
+            });widgets.add(slider);
         }else if(page==Page.GATHER){
             button("Gather nearby items",left,top+36,w-26,27,()->{ControllerClient.gather(false);minecraft.setScreen(null);});
             button("Cancel gathering",left,top+70,w-26,24,()->{ControllerClient.gather(true);minecraft.setScreen(null);});
@@ -114,13 +124,17 @@ public final class ToolWheel extends Screen {
         g.fill(x,y,x+w,y+h,0xff52616a);
         g.fill(x+4,y+4,x+w-4,y+h-4,0xff17242c);
         g.fill(x+8,y+30,x+w-8,y+31,0xff537e8d);
-        String title=switch(page){case HOME->"TABLET";case BUILD->"BUILD";case ACTIONS->"SELECT";case AREAS->"AREAS";case MOVEMENT->"MOVE";case MINING->"MINE";case BLUEPRINTS->"BLUEPRINTS";case GATHER->"GATHER";};
+        String title=switch(page){case HOME->"TABLET";case BUILD->"BUILD";case ACTIONS->"SELECT";case AREAS->"AREAS";case MOVEMENT->"MOVE";case MINING->"MINE";case BLUEPRINTS->"BLUEPRINTS";case GATHER->"GATHER";case PLACEMENT->"PLACEMENT";};
         int titleLeft=x+78,titleRight=x+w-105;
         g.drawCenteredString(font,title,(titleLeft+titleRight)/2,y+13,0x9ce2e9);
         updateToggle();
         if(page==Page.HOME){
             g.drawCenteredString(font,"Nanites: "+(minecraft.player==null?"--":Supplies.display(minecraft.player)),x+w/2,y+34,0xc5d4da);
             
+        }else if(page==Page.PLACEMENT){
+            g.drawCenteredString(font,font.plainSubstrByWidth(ControllerClient.inventoryLabel()+" | "+InventoryPlacement.count(minecraft.player,ControllerClient.inventoryItem)+" available",w-26),x+w/2,y+42,0x9ce2e9);
+            g.drawCenteredString(font,"Real blocks from inventory",x+w/2,y+h-57,0xc4d9df);
+            g.drawCenteredString(font,"Left-click cancels unfinished placement",x+w/2,y+h-44,0x90a7b0);
         }else if(page==Page.GATHER){
             g.drawCenteredString(font,"Collect loose items within 24 blocks",x+w/2,y+43,0x9ce2e9);
             g.drawCenteredString(font,"Real items carried by nanite swarms",x+w/2,y+56,0xc4d9df);
