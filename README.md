@@ -1,4 +1,4 @@
-# Gray Matter — 0.5.8
+# Gray Matter — 0.5.9
 Minecraft 1.21.1 / NeoForge 21.1.209 / Java 21.
 
 ## Controller
@@ -46,3 +46,6 @@ Four primary nine-segment legs plus up to four reserve limbs. Smoothed travel sp
 
 ### Predictive movement
 All moving limbs search around a forward offset of 4.5 blocks plus a bounded prediction of travel during growth. Server-observed displacement determines direction, not camera yaw. New contacts are forward-only, with shorter forward fallback for confined terrain; existing supports may remain if no replacement is available. Independent staggered transitions replace paired waiting. Reserve limbs deploy early and retract toward four at rest. Foot vertices remain fixed until the limb has dissolved; no scraping or sliding.
+
+### Balanced stance and limb lifetimes
+Upper limbs (including upper reserves) keep predictive forward targeting; lower limbs target a separate rear zone, with modest growth anticipation. Six-limb mode adds one upper and one lower reserve. At rest, all primary limbs reassess a broad four-corner stance relative to the last horizontal movement. Individual planted-contact timers are staggered (24–43 ticks moving, 80–140 at rest); expiration triggers a new search, retaining an existing valid anchor if no improvement is available. No sliding; reformation and terrain-support checks remain unchanged.

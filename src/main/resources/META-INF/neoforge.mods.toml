@@ -3,7 +3,7 @@ loaderVersion="[4,)"
 license="All Rights Reserved"
 [[mods]]
 modId="graymatter"
-version="0.5.8"
+version="0.5.9"
 displayName="Gray Matter"
 description='''Programmable nanomaterial: experimental personal construction system.'''
 [[dependencies.graymatter]]
