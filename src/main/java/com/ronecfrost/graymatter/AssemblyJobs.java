@@ -226,9 +226,11 @@ public final class AssemblyJobs {
             ItemStack test=new ItemStack(item);
             if(test.getDestroySpeed(state)>best.getDestroySpeed(state))best=test;
         }
-        ItemStack previous=p.getMainHandItem();boolean ok;
-        p.setItemInHand(InteractionHand.MAIN_HAND,best);
-        try{ok=ItemTransport.mine(p,pos,autoGather,()->p.gameMode.destroyBlock(pos));}finally{p.setItemInHand(InteractionHand.MAIN_HAND,previous);}
+        ItemStack previous=p.getMainHandItem(),tool=best;
+        boolean ok=ItemTransport.mine(p,pos,autoGather,()->{
+            p.setItemInHand(InteractionHand.MAIN_HAND,tool);
+            try{return p.gameMode.destroyBlock(pos);}finally{p.setItemInHand(InteractionHand.MAIN_HAND,previous);}
+        });
         if(ok&&!autoGather){Vec3 to=handPosition(p,hand);for(int n=0;n<32;n+=4)send(p.serverLevel(),lattice(pos,n),to,4);}
         return ok;
     }
