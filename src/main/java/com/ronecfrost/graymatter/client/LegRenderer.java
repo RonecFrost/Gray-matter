@@ -5,6 +5,7 @@ import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.ronecfrost.graymatter.GrayMatter;
 import com.ronecfrost.graymatter.LegPose;
+import com.ronecfrost.graymatter.LegGeometry;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.LevelRenderer;
 import net.minecraft.client.renderer.RenderType;
@@ -69,56 +70,38 @@ public final class LegRenderer {
         org.joml.Vector3f rx=new org.joml.Vector3f(1,0,0).rotate(event.getCamera().rotation());
         org.joml.Vector3f uy=new org.joml.Vector3f(0,1,0).rotate(event.getCamera().rotation());
         Vec3 viewRight=new Vec3(rx.x,rx.y,rx.z),viewUp=new Vec3(uy.x,uy.y,uy.z);
+        // The actual rendered camera, including pitch. Local first-person only.
+        org.joml.Vector3f lookVector=new org.joml.Vector3f(0,0,-1).rotate(event.getCamera().rotation());
+        Vec3 cameraLook=new Vec3(lookVector.x,lookVector.y,lookVector.z).normalize();
         for(var entry:STATES.entrySet()){
             if(!(mc.level.getEntity(entry.getKey()) instanceof Player p)||p.distanceToSqr(cam)>96*96)continue;
             State state=entry.getValue();
             Vec3 body=p.getPosition(partial);
             // Follow the torso rather than the head, so looking sideways does not move the attachment.
             double yaw=Math.toRadians(Mth.rotLerp(partial,p.yBodyRotO,p.yBodyRot));
-            Vec3 front=new Vec3(-Math.sin(yaw),0,Math.cos(yaw)),right=new Vec3(-front.z,0,front.x);
+            boolean protect=p==mc.player&&mc.options.getCameraType().isFirstPerson();
+            Vec3 look=protect?p.getViewVector(partial):cameraLook;
             for(int i=0;i<LegPose.LIMBS;i++){
-                boolean reserve=i>=4;
-                double side=(reserve?i%2==0:i==0||i==3)?-1:1;
-                boolean upper=i<2||i==4||i==5;
-                Vec3 hip=body.add(0,reserve?(upper?1.17:.82):(upper?1.33:.98),0)
-                    .add(right.scale(side*(reserve?.27:.19))).subtract(front.scale(reserve?.12:.21));
                 float extension=state.size(i,ticks+partial);if(extension<.002f)continue;
                 Vec3 foot=state.point(i,ticks+partial);
-                if(hip.distanceTo(foot)>20)continue;
-                double span=hip.distanceTo(foot);
-                Vec3 outward=new Vec3(foot.x-hip.x,0,foot.z-hip.z);
-                if(outward.lengthSqr()<.01)outward=right.scale(side);
-                outward=outward.normalize();
-                // Short shoulder, raised outward knee, long tapered lower leg; stretch as foot position changes.
-                Vec3 shoulder=hip.add(right.scale(side*((reserve?.82:.62)+Math.min(.42,span*.055))))
-                    .subtract(front.scale(.52)).add(0,upper?.48:-.10,0);
-                double bend=foot.y>hip.y+.6?-.38:.64+Math.min(.6,span*.07);
-                Vec3 knee=shoulder.lerp(foot,.36).add(outward.scale(.65+Math.min(1.25,span*.13)))
-                    .add(0,bend,0);
-                int light=LevelRenderer.getLightColor(mc.level,BlockPos.containing(hip));
-                leg(out,matrix,sprite,new Vec3[]{hip,shoulder,knee,foot},extension,cam,light,viewRight,viewUp,ticks+partial,entry.getKey()*LegPose.LIMBS+i);
+                if(body.distanceTo(foot)>20)continue;
+                Vec3[] points=LegGeometry.points(body,yaw,i,foot);
+                int light=LevelRenderer.getLightColor(mc.level,BlockPos.containing(points[0]));
+                leg(out,matrix,sprite,points,extension,cam,light,viewRight,viewUp,ticks+partial,entry.getKey()*LegPose.LIMBS+i,protect,look);
             }
         }
         buffers.endBatch(type);
     }
-    private static Vec3 curve(Vec3 a,Vec3 b,Vec3 c,Vec3 d,double t){
-        double t2=t*t,t3=t2*t;
-        return b.scale(2).add(c.subtract(a).scale(t))
-            .add(a.scale(2).subtract(b.scale(5)).add(c.scale(4)).subtract(d).scale(t2))
-            .add(a.scale(-1).add(b.scale(3)).subtract(c.scale(3)).add(d).scale(t3)).scale(.5);
-    }
-    private static void leg(VertexConsumer out,Matrix4f m,TextureAtlasSprite sprite,Vec3[] control,float extension,Vec3 cam,int light,Vec3 viewRight,Vec3 viewUp,float time,int seed){
-        Vec3[] points=new Vec3[10];points[0]=control[0];
-        for(int part=0;part<3;part++){
-            Vec3 a=control[Math.max(0,part-1)],b=control[part],c=control[part+1],d=control[Math.min(3,part+2)];
-            for(int step=1;step<=3;step++)points[part*3+step]=curve(a,b,c,d,step/3.);
-        }
+    private static void leg(VertexConsumer out,Matrix4f m,TextureAtlasSprite sprite,Vec3[] points,float extension,Vec3 cam,int light,Vec3 viewRight,Vec3 viewUp,float time,int seed,boolean protect,Vec3 look){
         double progress=Math.clamp(extension,0f,1f)*9;
         int whole=Math.min(9,(int)progress);Vec3 tip=points[0];
         for(int i=0;i<9;i++){
             double portion=Math.clamp(progress-i,0.,1.);if(portion<=0)break;
             Vec3 start=points[i],end=start.lerp(points[i+1],portion);
-            segment(out,m,sprite,start,end,.33-(.18*i/8.),cam,light);tip=end;
+            double width=LegGeometry.width(i);
+            if(protect)protectedSegment(out,m,sprite,start,end,width,cam,light,look);
+            else segment(out,m,sprite,start,end,width,cam,light);
+            tip=end;
         }
         if(extension>.005&&extension<.995){
             Vec3 tangent=points[Math.min(9,whole+1)].subtract(points[Math.min(8,whole)]).normalize();
@@ -127,10 +110,25 @@ public final class LegRenderer {
             for(int i=0;i<28;i++){
                 double angle=i*2.399963+time*.31+seed,radial=.07+(i%7)*.024,along=(i%9/8.-.5)*.46;
                 Vec3 center=tip.add(tangent.scale(along)).add(side.scale(Math.cos(angle)*radial)).add(cross.scale(Math.sin(angle)*radial)).subtract(cam);
-                double size=.012+(i%4)*.006;Vec3 u=viewRight.scale(size),v=viewUp.scale(size);
+                double size=.012+(i%4)*.006;
+                if(protect&&LegGeometry.risk(center.add(cam),cam,look,size,.115)>0)continue;
+                Vec3 u=viewRight.scale(size),v=viewUp.scale(size);
                 quad(out,m,sprite,center.subtract(u).subtract(v),center.add(u).subtract(v),center.add(u).add(v),center.subtract(u).add(v),n,light);
             }
         }
+    }
+    /** Do not draw portions intersecting the near-eye/central aiming corridor.
+     * This is visual only; other players and third-person retain the entire limb. */
+    private static void protectedSegment(VertexConsumer out,Matrix4f m,TextureAtlasSprite sprite,Vec3 start,Vec3 end,double width,Vec3 cam,int light,Vec3 look){
+        int n=Math.clamp((int)Math.ceil(start.distanceTo(end)/.14),1,96);
+        int run=-1;
+        for(int i=0;i<n;i++){
+            Vec3 mid=start.lerp(end,(i+.5)/n);
+            boolean clear=LegGeometry.risk(mid,cam,look,width*.72+.08,.115)<=0;
+            if(clear&&run<0)run=i;
+            if(!clear&&run>=0){segment(out,m,sprite,start.lerp(end,run/(double)n),start.lerp(end,i/(double)n),width,cam,light);run=-1;}
+        }
+        if(run>=0)segment(out,m,sprite,start.lerp(end,run/(double)n),end,width,cam,light);
     }
     private static void segment(VertexConsumer out,Matrix4f m,TextureAtlasSprite s,Vec3 start,Vec3 end,double width,Vec3 cam,int light){
         Vec3 delta=end.subtract(start);

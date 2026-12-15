@@ -30,7 +30,7 @@ public final class Movement {
     private static final class Foot {
         Anchor anchor,goal;
         Vec3 from,to,point;
-        int age,length,retractTicks,growTicks,plantedTicks,renewals;
+        int age,length,retractTicks,growTicks,plantedTicks,renewals,blockedTicks,viewRetry;
         double initialExtension;
         boolean stepping(){return age<length;}
         Anchor support(){return stepping()?null:anchor;}
@@ -40,9 +40,9 @@ public final class Movement {
             if(goal==null||growTicks==0)return 0;
             return Math.clamp((age-retractTicks-1)/(double)growTicks,0.,1.);
         }
-        void reset(Vec3 p,Anchor a){anchor=goal=a;point=from=to=p;age=length=retractTicks=growTicks=0;initialExtension=a==null?0:1;plantedTicks=renewals=0;}
+        void reset(Vec3 p,Anchor a){anchor=goal=a;point=from=to=p;age=length=retractTicks=growTicks=0;initialExtension=a==null?0:1;plantedTicks=renewals=blockedTicks=viewRetry=0;}
         void begin(Vec3 p,Anchor a,int duration){
-            initialExtension=extension();from=point;to=p;goal=a;age=0;plantedTicks=0;renewals++;
+            initialExtension=extension();from=point;to=p;goal=a;age=0;plantedTicks=blockedTicks=0;renewals++;
             retractTicks=initialExtension>.001?Math.max(5,duration/2):0;
             growTicks=a==null?0:Math.max(7,retractTicks==0?9:duration-retractTicks);
             length=retractTicks+1+growTicks;anchor=null;
@@ -238,6 +238,9 @@ public final class Movement {
         return moving?24+Math.floorMod(i*7+f.renewals*11,20):80+Math.floorMod(i*17+f.renewals*23,61);
     }
     private static boolean expired(Foot f,int i,boolean moving){return f.plantedTicks>=lifetime(f,i,moving);}
+    private static double viewRisk(ServerPlayer p,int i,Vec3 foot){
+        return LegGeometry.obstruction(LegGeometry.points(p.position(),Math.toRadians(p.yBodyRot),i,foot),p.getEyePosition(),p.getLookAngle());
+    }
     private static boolean inZone(ServerPlayer p,Session s,int i,Anchor a,boolean moving){
         if(a==null)return false;
         double along=projection(p,s,i,a,moving);
@@ -289,8 +292,11 @@ public final class Movement {
         if(!moving)spread+=variation;
         double[] passes=moving&&upper?new double[]{distance,Math.max(4.0,distance-1.5),3.5,2.0}
             :new double[]{distance,Math.max(1.4,distance-.8),1.0};
-        for(double reach:passes){
-            Vec3 preferred=center.add(d.scale(reach)).add(side.scale(spread));
+        Anchor bestFallback=null;double fallbackScore=Double.POSITIVE_INFINITY;
+        for(int pass=0;pass<passes.length+2;pass++){
+            double reach=pass<passes.length?passes[pass]:passes[Math.min(pass-passes.length,passes.length-1)];
+            double wider=pass<passes.length?0:1.8;
+            Vec3 preferred=center.add(d.scale(reach)).add(side.scale(spread+wider));
             double minAhead=Math.max(.65,reach-1.25);
             Anchor best=null;double bestScore=Double.POSITIVE_INFINITY;
             List<BlockHitResult> hits=new ArrayList<>();
@@ -318,13 +324,19 @@ public final class Movement {
                 if(rel.dot(side)<-.25)continue;
                 double along=rel.dot(d);
                 if(!upper&&along>5.2)continue;
-                double cost=diff.lengthSqr()+Math.abs(along-reach)*1.6;
-                if(f.anchor!=null&&a.vertex.distanceToSqr(f.anchor.vertex)<.04&&expired(f,i,moving))cost+=.75;
-                if(cost<bestScore){best=a;bestScore=cost;}
+                double risk=viewRisk(p,i,a.point());
+                double cost=diff.lengthSqr()+Math.abs(along-reach)*1.6+risk*32;
+                if(risk<=.045){
+                    if(cost<bestScore){best=a;bestScore=cost;}
+                    continue;
+                }
+                double fallback=cost+pass*2;
+                if(fallback<fallbackScore){bestFallback=a;fallbackScore=fallback;}
+                continue;
             }
             if(best!=null)return best;
         }
-        return null;
+        return bestFallback;
     }
     private static void updateDirection(ServerPlayer p,Session s,Vec3 delta,Vec3 input){
         // Server-observed displacement is authoritative. View yaw is used only for
@@ -358,11 +370,16 @@ public final class Movement {
         boolean moving=s.speed>.075||move.lengthSqr()>.01;
         for(int i=0;i<s.feet.length;i++){
             Foot f=s.feet[i];f.tick();
+            if(f.viewRetry>0)f.viewRetry--;
+            if(!f.stepping()&&f.anchor!=null){
+                if(viewRisk(p,i,f.anchor.point())>.22)f.blockedTicks=Math.min(100,f.blockedTicks+1);
+                else f.blockedTicks=Math.max(0,f.blockedTicks-2);
+            }else f.blockedTicks=0;
             if(!f.stepping()&&f.anchor!=null&&!valid(p,f.anchor))f.begin(tucked(p,i),null,12);
             if(f.stepping()&&f.goal!=null&&!valid(p,f.goal))f.begin(tucked(p,i),null,12);
             // A retracted limb can refresh its target after the body has advanced,
             // without any visible sliding or switching a partly formed limb.
-            if(f.goal!=null&&f.stepping()&&f.age==f.retractTicks+1&&!inZone(p,s,i,f.goal,moving)){
+            if(f.goal!=null&&f.stepping()&&f.age==f.retractTicks+1&&(!inZone(p,s,i,f.goal,moving)||viewRisk(p,i,f.goal.point())>.22)){
                 Anchor a=moving?predictive(p,s,i,true):targetAnchor(p,s,i,false,true);if(a!=null)f.retarget(a);
             }
         }
@@ -400,13 +417,13 @@ public final class Movement {
             }
             if(f.anchor==null){candidates.add(i);continue;}
             if(total<=1)continue;
-            if(!inZone(p,s,i,f.anchor,moving)||expired(f,i,moving))candidates.add(i);
+            if(!inZone(p,s,i,f.anchor,moving)||expired(f,i,moving)||(f.blockedTicks>=4&&f.viewRetry==0))candidates.add(i);
         }
         candidates.sort(Comparator.comparingDouble(i->{
             Foot f=s.feet[i];
             if(f.anchor==null)return -100+(i-s.scanCursor+s.feet.length)%s.feet.length;
             double projection=projection(p,s,i,f.anchor,moving);
-            double urgency=inZone(p,s,i,f.anchor,moving)?0:30+Math.max(0,-projection)*3;
+            double urgency=(inZone(p,s,i,f.anchor,moving)?0:30+Math.max(0,-projection)*3)+(f.blockedTicks>=4&&f.viewRetry==0?60:0);
             return -urgency-f.plantedTicks/(double)lifetime(f,i,moving)+(i-s.scanCursor+s.feet.length)%s.feet.length*.001;
         }));
         int attempts=0;
@@ -415,6 +432,12 @@ public final class Movement {
             Foot f=s.feet[i];boolean has=f.anchor!=null;
             Anchor a=moving?predictive(p,s,i,false):targetAnchor(p,s,i,false,false);
             if(a==null&&!moving&&!has)a=resting(p,s,i);
+            if(has&&f.blockedTicks>=4){
+                f.viewRetry=12;
+                // A camera-only relocation must actually improve clearance. Keep the
+                // old support when the terrain offers no better option.
+                if(inZone(p,s,i,f.anchor,moving)&&a!=null&&viewRisk(p,i,a.point())+.12>=viewRisk(p,i,f.anchor.point()))a=null;
+            }
             if(a==null||has&&a.vertex.distanceToSqr(f.anchor.vertex)<.04){
                 // A timer is a reassessment, not a forced loss of a safe foothold.
                 if(has&&expired(f,i,moving)){f.plantedTicks=0;f.renewals++;}

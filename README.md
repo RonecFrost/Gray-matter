@@ -1,4 +1,4 @@
-# Gray Matter — 0.5.9
+# Gray Matter — 0.5.10
 Minecraft 1.21.1 / NeoForge 21.1.209 / Java 21.
 
 ## Controller
@@ -49,3 +49,6 @@ All moving limbs search around a forward offset of 4.5 blocks plus a bounded pre
 
 ### Balanced stance and limb lifetimes
 Upper limbs (including upper reserves) keep predictive forward targeting; lower limbs target a separate rear zone, with modest growth anticipation. Six-limb mode adds one upper and one lower reserve. At rest, all primary limbs reassess a broad four-corner stance relative to the last horizontal movement. Individual planted-contact timers are staggered (24–43 ticks moving, 80–140 at rest); expiration triggers a new search, retaining an existing valid anchor if no improvement is available. No sliding; reformation and terrain-support checks remain unchanged.
+
+### Clear sightline
+Limb targets use shared curved-leg geometry to penalize the player's actual sightline, including pitch. Obstructing limbs are prioritized after four ticks, search wider offsets and retain support if no better anchor is available. A local first-person-only rendering guard suppresses portions inside a narrow aiming corridor or near the camera; third-person and other players see full limbs. Front/rear stance, travel prediction and non-sliding reformation remain intact.
