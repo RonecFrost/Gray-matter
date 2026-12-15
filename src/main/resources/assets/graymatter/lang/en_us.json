@@ -3,5 +3,10 @@
   "item.graymatter.creative_nanite_storage": "Creative Nanite Storage",
   "item.graymatter.nanite_controller": "Nanite Controller",
   "block.graymatter.nanomaterial": "Nanomaterial",
-  "itemGroup.graymatter.tools": "Gray Matter"
+  "itemGroup.graymatter.tools": "Gray Matter",
+  "key.categories.graymatter": "Gray Matter",
+  "key.graymatter.menu": "Controller radial menu",
+  "key.graymatter.delete": "Reclaim selected area",
+  "key.graymatter.clear": "Clear selection",
+  "graymatter.controller.help": "Open the Controller radial menu (R by default)"
 }

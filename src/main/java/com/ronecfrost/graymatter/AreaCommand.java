@@ -1,0 +1,38 @@
+package com.ronecfrost.graymatter;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
+import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.handling.IPayloadContext;
+
+public record AreaCommand(int tool, BlockPos first, BlockPos second) implements CustomPacketPayload {
+    public static final Type<AreaCommand> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(GrayMatter.ID,"area_command"));
+    public static final StreamCodec<RegistryFriendlyByteBuf,AreaCommand> CODEC = new StreamCodec<>() {
+        @Override public AreaCommand decode(RegistryFriendlyByteBuf buf) {
+            return new AreaCommand(buf.readVarInt(),buf.readBlockPos(),buf.readBlockPos());
+        }
+        @Override public void encode(RegistryFriendlyByteBuf buf, AreaCommand msg) {
+            buf.writeVarInt(msg.tool); buf.writeBlockPos(msg.first); buf.writeBlockPos(msg.second);
+        }
+    };
+    @Override public Type<AreaCommand> type() { return TYPE; }
+    public static void register(RegisterPayloadHandlersEvent event) {
+        event.registrar("2").playToServer(TYPE,CODEC,AreaCommand::handle);
+    }
+    private static void handle(AreaCommand msg, IPayloadContext ctx) {
+        ctx.enqueueWork(() -> {
+            if (!(ctx.player() instanceof ServerPlayer p)) return;
+            if (msg.tool<0||msg.tool>=BuildShape.values().length) return;
+            BuildShape shape=BuildShape.values()[msg.tool];
+            if(shape==BuildShape.SELECT) return;
+            InteractionHand hand=p.getMainHandItem().getItem() instanceof ControllerItem?InteractionHand.MAIN_HAND:
+                p.getOffhandItem().getItem() instanceof ControllerItem?InteractionHand.OFF_HAND:null;
+            if(hand!=null) AssemblyJobs.area(p,shape,msg.first,msg.second,hand);
+        });
+    }
+}

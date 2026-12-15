@@ -30,6 +30,7 @@ public final class GrayMatter {
     public static final net.neoforged.neoforge.registries.DeferredHolder<net.minecraft.core.particles.ParticleType<?>, SimpleParticleType> SWARM =
         PARTICLES.register("nanite", () -> new SimpleParticleType(false));
     public GrayMatter(IEventBus bus) {
+        bus.addListener(AreaCommand::register);
         BLOCKS.register(bus); ITEMS.register(bus); PARTICLES.register(bus); TABS.register(bus);
         TABS.register("tools", () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.graymatter.tools"))
