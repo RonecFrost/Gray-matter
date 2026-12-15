@@ -53,8 +53,8 @@ public final class ClientEvents {
                 g.drawString(mc.font,valid?(shape==BuildShape.MINE_PLANE&&n>0?AreaStore.dimensions(ControllerClient.blocks(shape,a,b).getFirst(),ControllerClient.blocks(shape,a,b).getLast()):AreaStore.dimensions(a,b))+" | "+n+" voxels":"Selection exceeds limits",x+8,y+54,valid?0xffffff:0xff7777,false);
                 g.drawString(mc.font,shape.mining()?"Release: mine | Left-click: cancel":"Scroll: adjust depth | Release: apply",x+8,y+66,0xbfcbd0,false);
             }else{
-                g.drawString(mc.font,shape==BuildShape.MIMIC?"Mimic: "+mc.font.plainSubstrByWidth(ControllerClient.brushName+" / "+(ControllerClient.brushRotation*90)+"°",184):shape==BuildShape.ROTATE?(ControllerClient.debugStick?mc.font.plainSubstrByWidth(ControllerClient.debugLabel(mc),226):"Brush: "+mc.font.plainSubstrByWidth(ControllerClient.stateBrushLabel(),188)):shape==BuildShape.UNMIMIC?"Click to restore silver nanomaterial":shape==BuildShape.SELECT?"Ctrl+L: add | Ctrl+Shift+L: block":shape==BuildShape.AREA?"Drag to save an area":shape==BuildShape.MINE_SINGLE?"Hold right-click to mine | L: cancel":shape.mining()?"Drag region | Left-click: cancel":shape==BuildShape.BLUEPRINT_CAPTURE?"Drag region to save blueprint":shape==BuildShape.BLUEPRINT_PLACE&&BlueprintLibrary.active!=null?mc.font.plainSubstrByWidth(BlueprintLibrary.active.name()+" | "+BlueprintLibrary.active.plan().blocks().size()+" blocks",226):"Right-click / drag to use tool",x+8,y+54,0xbfcbd0,false);
-                g.drawString(mc.font,shape==BuildShape.ROTATE&&ControllerClient.debugStick?"L: property | R: value | Shift: reverse":ControllerClient.hasSelection()?AreaStore.summary():ControllerClient.SELECT_TOOL.getTranslatedKeyMessage().getString()+": select | Ctrl+Z: undo",x+8,y+66,0xbfcbd0,false);
+                g.drawString(mc.font,shape==BuildShape.MIMIC?"Mimic: "+mc.font.plainSubstrByWidth(ControllerClient.brushName+" / "+(ControllerClient.brushRotation*90)+"°",184):shape==BuildShape.ROTATE?(ControllerClient.debugStick?mc.font.plainSubstrByWidth(ControllerClient.debugLabel(mc),226):"Brush: "+mc.font.plainSubstrByWidth(ControllerClient.stateBrushLabel(),188)):shape==BuildShape.UNMIMIC?"Click to restore silver nanomaterial":shape==BuildShape.SELECT?"Ctrl+L: add | Ctrl+Shift+L: block":shape==BuildShape.AREA?"Drag to save an area":shape==BuildShape.MINE_SINGLE?"Hold right-click to mine | L: cancel":shape.mining()?"Drag region | Left-click: cancel":shape==BuildShape.BLUEPRINT_CAPTURE?"Drag region to save blueprint":shape==BuildShape.BLUEPRINT_PLACE&&BlueprintLibrary.active!=null?mc.font.plainSubstrByWidth(BlueprintLibrary.active.name()+" | "+BlueprintLibrary.turns*90+"°",226):"Right-click / drag to use tool",x+8,y+54,0xbfcbd0,false);
+                g.drawString(mc.font,shape==BuildShape.BLUEPRINT_PLACE?ControllerClient.BLUEPRINT_ROTATE.getTranslatedKeyMessage().getString()+": rotate | R-click: position | L: cancel":shape==BuildShape.SELECT&&BlueprintLibrary.staged!=null?"Click hologram to adjust / fabricate":shape==BuildShape.ROTATE&&ControllerClient.debugStick?"L: property | R: value | Shift: reverse":ControllerClient.hasSelection()?AreaStore.summary():ControllerClient.SELECT_TOOL.getTranslatedKeyMessage().getString()+": select | Ctrl+Z: undo",x+8,y+66,0xbfcbd0,false);
             }
         }
     }
@@ -69,7 +69,12 @@ public final class ClientEvents {
         if(event.getStage()!=RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS)return;
         LegRenderer.render(event);
         Minecraft mc=Minecraft.getInstance();
-        if(mc.level==null||ControllerClient.held(mc).isEmpty()||mc.options.hideGui)return;
+        if(mc.level==null||mc.options.hideGui)return;
+        boolean holding=!ControllerClient.held(mc).isEmpty();
+        if(BlueprintLibrary.staged!=null&&Supplies.hasController(mc.player)&&!(holding&&ControllerClient.tool==BuildShape.BLUEPRINT_PLACE&&BlueprintLibrary.repositioning)){
+            var staged=BlueprintLibrary.staged;BlueprintRenderer.render(event,staged.origin(),staged.plan(),true);
+        }
+        if(!holding)return;
         var buffer=mc.renderBuffers().bufferSource();
         var pose=event.getPoseStack();Vec3 cam=event.getCamera().getPosition();
         for(AreaStore.Area area:AreaStore.areas){
@@ -84,12 +89,7 @@ public final class ClientEvents {
         }
         BlockPos b=ControllerClient.target(mc);
         if(b!=null&&ControllerClient.tool==BuildShape.BLUEPRINT_PLACE&&BlueprintLibrary.active!=null){
-            var size=BlueprintLibrary.active.plan().size();BlockPos end=b.offset(size.getX()-1,size.getY()-1,size.getZ()-1);
-            LevelRenderer.renderLineBox(pose,buffer.getBuffer(RenderType.lines()),bounds(b,end).inflate(.006).move(-cam.x,-cam.y,-cam.z),.35f,.9f,1f,1f);
-            for(BlockPos relative:BlueprintLibrary.active.plan().blocks().keySet()){
-                if(BlueprintLibrary.active.plan().blocks().size()>512)break;
-                BlockPos pos=b.offset(relative);LevelRenderer.renderLineBox(pose,buffer.getBuffer(RenderType.lines()),new AABB(pos).move(-cam.x,-cam.y,-cam.z),.35f,.8f,1f,.35f);
-            }
+            if(BlueprintLibrary.staged==null||BlueprintLibrary.repositioning)BlueprintRenderer.render(event,b,BlueprintLibrary.aimed(),false);
         }else if(b!=null&&ControllerClient.tool!=BuildShape.SELECT&&!ControllerClient.sampling){
             BlockPos a=ControllerClient.anchor==null?b:ControllerClient.anchor;
             BuildShape shape=ControllerClient.tool;
