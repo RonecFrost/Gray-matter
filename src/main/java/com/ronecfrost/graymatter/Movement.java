@@ -2,8 +2,10 @@ package com.ronecfrost.graymatter;
 
 import java.util.*;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.HitResult;
@@ -16,29 +18,42 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 public final class Movement {
     public static final int MAX_HEIGHT=12;
+    private static final double REACH=12.5, EPS=.002;
     private static final String MARKER="graymatter_temporary_flight";
+    private static final Vec3 UP=new Vec3(0,1,0),DOWN=new Vec3(0,-1,0);
+
+    /** A real corner of an exposed collision-shape face, not a floating target. */
+    private record Anchor(BlockPos block,Direction face,Vec3 vertex,Vec3 sample) {
+        Vec3 normal(){return Vec3.atLowerCornerOf(face.getNormal());}
+        Vec3 point(){return vertex.add(normal().scale(.018));}
+    }
     private static final class Foot {
-        Vec3 from,to,point;
+        Anchor anchor,goal;
+        Vec3 from,to,point,arc=UP;
         int age,length;
-        boolean planted;
         boolean stepping(){return age<length;}
-        void begin(Vec3 goal,int ticks,boolean contact){
-            from=point;to=goal;age=0;length=ticks;planted=contact;
+        void reset(Vec3 p,Anchor a){anchor=goal=a;point=from=to=p;age=length=0;}
+        void begin(Vec3 p,Anchor a,int duration){
+            from=point;to=p;goal=a;age=0;length=duration;
+            Vec3 old=anchor==null?Vec3.ZERO:anchor.normal(),next=a==null?Vec3.ZERO:a.normal();
+            Vec3 n=old.add(next);
+            arc=n.lengthSqr()<.01?(a==null?UP:next):n.normalize();
+            anchor=null;
         }
         void tick(){
             if(!stepping())return;
-            double t=(double)++age/length;
-            double smooth=t*t*(3-2*t);
-            double lift=Math.min(1.35,.32+from.distanceTo(to)*.32)*Math.sin(Math.PI*t);
-            point=from.lerp(to,smooth).add(0,lift,0);
+            double t=(double)++age/length,smooth=t*t*(3-2*t);
+            double lift=Math.min(1.15,.25+from.distanceTo(to)*.24)*Math.sin(Math.PI*t);
+            point=from.lerp(to,smooth).add(arc.scale(lift));
+            if(age==length){point=to;anchor=goal;}
         }
     }
     private static final class Session {
         final ServerLevel level;
         final boolean originalMayfly,originalFlying;
         final Foot[] feet={new Foot(),new Foot(),new Foot(),new Foot()};
-        Vec3 last,velocity=Vec3.ZERO;
-        int nextPair=0;
+        Vec3 last;
+        int nextPair=0,mask=0,inputTick=-100;
         boolean initialized;
         Session(ServerPlayer p){
             level=p.serverLevel();originalMayfly=p.getAbilities().mayfly;originalFlying=p.getAbilities().flying;last=p.position();
@@ -49,90 +64,217 @@ public final class Movement {
         if(ACTIVE.containsKey(p.getUUID())||!Supplies.hasController(p)||Supplies.total(p)<=0||!p.isAlive()||p.isSpectator())return;
         ACTIVE.put(p.getUUID(),new Session(p));
         if(!p.getAbilities().mayfly)p.getPersistentData().putBoolean(MARKER,true);
-        p.displayClientMessage(Component.literal("Nanotube movement enabled"),true);
+        p.displayClientMessage(Component.literal("Nanotube movement enabled: terrain anchors"),true);
+    }
+    public static void input(ServerPlayer p,int mask){
+        Session s=ACTIVE.get(p.getUUID());
+        if(s==null||!Supplies.hasController(p)||!p.isAlive()||p.isSpectator())return;
+        s.mask=mask&63;s.inputTick=p.tickCount;
     }
     public static void stop(ServerPlayer p){
-        Session s=ACTIVE.remove(p.getUUID());
-        if(s==null)return;
+        Session s=ACTIVE.remove(p.getUUID());if(s==null)return;
         var a=p.getAbilities();
         if(!p.isCreative()&&!p.isSpectator()&&!s.originalMayfly){a.mayfly=false;a.flying=false;}
         else if(!p.isSpectator()){a.mayfly=s.originalMayfly||p.isCreative();a.flying=s.originalFlying&&a.mayfly;}
         p.getPersistentData().remove(MARKER);p.onUpdateAbilities();
         PacketDistributor.sendToPlayersTrackingEntityAndSelf(p,new LegPose(p.getId(),false,new Vec3[0]));
     }
-    // Probe actual collision geometry, including slabs and stairs, rather than a full block approximation.
-    private static Vec3 contact(ServerPlayer p,double x,double z,double above){
-        ServerLevel l=p.serverLevel();double y=p.getY();
-        if(!l.hasChunkAt(BlockPos.containing(x,y,z)))return null;
-        Vec3 top=new Vec3(x,y+above,z),bottom=new Vec3(x,y-MAX_HEIGHT-.08,z);
-        BlockHitResult hit=l.clip(new ClipContext(top,bottom,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,p));
-        if(hit.getType()!=HitResult.Type.BLOCK||hit.getDirection()!=net.minecraft.core.Direction.UP)return null;
-        Vec3 v=hit.getLocation().add(0,.025,0);
-        return v.y<=y+above&&y-v.y<=MAX_HEIGHT+.04?v:null;
+    private static Vec3 body(ServerPlayer p){return p.position().add(0,1.05,0);}
+    private static Vec3 forward(ServerPlayer p){
+        double yaw=Math.toRadians(p.getYRot());return new Vec3(-Math.sin(yaw),0,Math.cos(yaw));
     }
-    private static Vec3 desired(ServerPlayer p,Session s,int i,double height){
-        double yaw=Math.toRadians(p.getYRot());
-        Vec3 forward=new Vec3(-Math.sin(yaw),0,Math.cos(yaw));
-        Vec3 right=new Vec3(-forward.z,0,forward.x);
-        double side=(i==0||i==3)?-1:1,front=i<2?1:-1;
-        double spread=1.65+Math.min(1.35,height*.105);
-        Vec3 lead=s.velocity.scale(5.5);
-        if(lead.length()>2.2)lead=lead.normalize().scale(2.2);
-        Vec3 ideal=p.position().add(right.scale(side*spread)).add(forward.scale(front*spread*.83)).add(lead);
-        // Prefer the intended foothold; probe a small inward/outward neighborhood if blocked or above a hole.
-        double[][] offsets={{0,0},{-.45,0},{.45,0},{0,.45},{0,-.45},{-.85,0},{0,-.9}};
-        for(double[] o:offsets){
-            Vec3 c=ideal.add(right.scale(side*o[0])).add(forward.scale(front*o[1]));
-            Vec3 foot=contact(p,c.x,c.z,.7);
-            if(foot!=null)return foot;
+    private static Vec3 right(Vec3 f){return new Vec3(-f.z,0,f.x);}
+    private static Vec3 intent(ServerPlayer p,Session s){
+        if(p.tickCount-s.inputTick>25)return Vec3.ZERO;
+        int m=s.mask;
+        int f=((m&1)!=0?1:0)-((m&2)!=0?1:0),r=((m&8)!=0?1:0)-((m&4)!=0?1:0);
+        int y=((m&16)!=0?1:0)-((m&32)!=0?1:0);
+        return forward(p).scale(f).add(right(forward(p)).scale(r)).add(0,y,0).normalize();
+    }
+    // Do not force-load terrain to hunt for anchors.
+    private static BlockHitResult ray(ServerPlayer p,Vec3 a,Vec3 b){
+        ServerLevel l=p.serverLevel();int steps=Math.max(1,(int)Math.ceil(a.distanceTo(b)/2));
+        for(int i=0;i<=steps;i++){
+            BlockPos pos=BlockPos.containing(a.lerp(b,(double)i/steps));
+            if(!l.hasChunkAt(pos))return null;
         }
-        return null;
+        return l.clip(new ClipContext(a,b,ClipContext.Block.COLLIDER,ClipContext.Fluid.NONE,p));
+    }
+    private static boolean hit(BlockHitResult h){return h!=null&&h.getType()==HitResult.Type.BLOCK&&!h.isInside();}
+    private static boolean within(ServerPlayer p,Vec3 v){return p.position().distanceToSqr(v)<=REACH*REACH;}
+    private static boolean visible(ServerPlayer p,Anchor a){
+        if(!within(p,a.vertex)||!p.serverLevel().hasChunkAt(a.block))return false;
+        Vec3 n=a.normal(),outside=a.sample.add(n.scale(.075));
+        BlockHitResult face=ray(p,outside,a.sample.subtract(n.scale(.055)));
+        if(!hit(face)||!face.getBlockPos().equals(a.block)||face.getDirection()!=a.face)return false;
+        // A corner behind another block or inside a neighboring solid is not a foothold.
+        BlockHitResult path=ray(p,body(p),outside);
+        return path!=null&&(path.getType()==HitResult.Type.MISS||path.getLocation().distanceToSqr(outside)<.015);
+    }
+    private static double coordinate(Vec3 v,Direction.Axis axis){
+        return axis==Direction.Axis.X?v.x:axis==Direction.Axis.Y?v.y:v.z;
+    }
+    private static boolean sameCorner(AABB b,Vec3 v,Direction face){
+        double x=v.x,y=v.y,z=v.z;
+        if(!(Math.abs(x-b.minX)<EPS||Math.abs(x-b.maxX)<EPS)
+          ||!(Math.abs(y-b.minY)<EPS||Math.abs(y-b.maxY)<EPS)
+          ||!(Math.abs(z-b.minZ)<EPS||Math.abs(z-b.maxZ)<EPS))return false;
+        return Math.abs(coordinate(v,face.getAxis())-(switch(face){
+            case WEST->b.minX;case EAST->b.maxX;case DOWN->b.minY;case UP->b.maxY;
+            case NORTH->b.minZ;case SOUTH->b.maxZ;
+        }))<EPS;
+    }
+    private static boolean valid(ServerPlayer p,Anchor a){
+        if(a==null||!within(p,a.vertex)||!p.serverLevel().hasChunkAt(a.block))return false;
+        for(AABB box:p.serverLevel().getBlockState(a.block).getCollisionShape(p.serverLevel(),a.block).toAabbs())
+            if(sameCorner(box.move(a.block.getX(),a.block.getY(),a.block.getZ()),a.vertex,a.face))return visible(p,a);
+        return false;
+    }
+    /** Find the nearest exposed corner on the actual face hit (including slabs and stairs). */
+    private static Anchor corner(ServerPlayer p,BlockHitResult h,Vec3 preferred,List<Anchor> occupied){
+        if(!hit(h))return null;
+        BlockPos pos=h.getBlockPos().immutable();Direction face=h.getDirection();Vec3 impact=h.getLocation();
+        Anchor best=null;double bestScore=Double.POSITIVE_INFINITY;
+        for(AABB local:p.serverLevel().getBlockState(pos).getCollisionShape(p.serverLevel(),pos).toAabbs()){
+            AABB b=local.move(pos.getX(),pos.getY(),pos.getZ());
+            if(!b.inflate(.003).contains(impact))continue;
+            for(int ix=0;ix<2;ix++)for(int iy=0;iy<2;iy++)for(int iz=0;iz<2;iz++){
+                Vec3 v=new Vec3(ix==0?b.minX:b.maxX,iy==0?b.minY:b.maxY,iz==0?b.minZ:b.maxZ);
+                if(!sameCorner(b,v,face)||Math.abs(coordinate(v,face.getAxis())-coordinate(impact,face.getAxis()))>.004)continue;
+                Vec3 center=b.getCenter(),normal=Vec3.atLowerCornerOf(face.getNormal());
+                Vec3 inward=center.subtract(v);inward=inward.subtract(normal.scale(inward.dot(normal)));
+                Vec3 sample=v.add(inward.scale(.12));Anchor a=new Anchor(pos,face,v,sample);
+                double score=v.distanceToSqr(preferred);
+                for(Anchor used:occupied)if(used!=null&&used.vertex.distanceToSqr(v)<.0025)score+=9;
+                if(score<bestScore&&visible(p,a)){best=a;bestScore=score;}
+            }
+        }
+        return best;
+    }
+    // Search one region at a time; keep the user's priority ahead, behind, sides, overhead.
+    private static Anchor probe(ServerPlayer p,Vec3 target,Anchor old,List<Anchor> occupied,boolean overhead){
+        Vec3 origin=body(p),f=forward(p),r=right(f);
+        Vec3 planar=new Vec3(target.x,origin.y,target.z);
+        // First attempt to preserve the old surface orientation, especially when climbing vertically.
+        List<Vec3> directions=new ArrayList<>();
+        if(old!=null)directions.add(old.normal().scale(-1));
+        if(overhead)directions.add(UP);
+        else directions.add(DOWN);
+        Vec3 outward=new Vec3(target.x-origin.x,0,target.z-origin.z).normalize();
+        if(outward.lengthSqr()>.01)directions.add(outward);
+        directions.add(f);directions.add(f.scale(-1));directions.add(r.scale(-1));directions.add(r);
+        if(!overhead)directions.add(UP);else directions.add(DOWN);
+        Anchor best=null;double bestScore=Double.POSITIVE_INFINITY;
+        for(Vec3 d:directions){
+            Vec3 a,b;
+            if(Math.abs(d.y)>.9){
+                // Vertical probes keep the preferred horizontal coordinate at any hover height.
+                a=planar.add(0,d.y<0?.4:-.4,0);b=a.add(d.scale(REACH+1));
+            }else{
+                // Start on the player's side of the wall, at the desired climbing height.
+                double y=Math.clamp(target.y,origin.y-3,origin.y+3);
+                a=new Vec3(origin.x,y,origin.z);
+                Vec3 lateral=new Vec3(target.x-origin.x,0,target.z-origin.z);
+                lateral=lateral.subtract(d.scale(lateral.dot(d)));
+                if(lateral.length()>3)lateral=lateral.normalize().scale(3);
+                a=a.add(lateral);b=a.add(d.scale(REACH));
+            }
+            Anchor candidate=corner(p,ray(p,a,b),target,occupied);
+            if(candidate==null)continue;
+            // Prefer nearby real corners, but allow the full extension on ground or ceiling.
+            double score=candidate.vertex.distanceToSqr(target);
+            if(old!=null&&candidate.face==old.face)score-=1.5;
+            for(Anchor used:occupied)if(used!=null&&used.vertex.distanceToSqr(candidate.vertex)<.0025)score+=9;
+            if(score<bestScore){best=candidate;bestScore=score;}
+        }
+        return best;
     }
     private static Vec3 tucked(ServerPlayer p,int i){
-        double a=Math.toRadians(p.getYRot())+Math.PI/4+i*Math.PI/2;
-        return p.position().add(Math.cos(a)*1.15,-.25,Math.sin(a)*1.15);
+        Vec3 f=forward(p),r=right(f);
+        return body(p).add(r.scale(i==0||i==3?-.8:.8)).subtract(f.scale(.7)).add(0,i<2?.4:-.5,0);
     }
-    private static boolean validContact(ServerPlayer p,Foot f){
-        if(!f.planted)return false;
-        Vec3 v=contact(p,f.to.x,f.to.z,.7);
-        return v!=null&&Math.abs(v.y-f.to.y)<.12;
+    private static Anchor desired(ServerPlayer p,Session s,int i,Vec3 move,List<Anchor> occupied){
+        Foot foot=s.feet[i];Anchor old=foot.anchor;
+        Vec3 f=forward(p),r=right(f),center=body(p);
+        double side=i==0||i==3?-1:1,fore=i<2?1:-1;
+        double spread=2.0;
+        Vec3 stance=center.add(r.scale(side*spread)).add(f.scale(fore*1.65));
+        if(old!=null&&old.face==Direction.UP)stance=new Vec3(stance.x,old.vertex.y,stance.z);
+        else if(old!=null&&old.face==Direction.DOWN)stance=new Vec3(stance.x,old.vertex.y,stance.z);
+        else if(old!=null)stance=stance.add(0,i<2?1:-1,0);
+        else stance=stance.add(0,-1,0);
+        if(move.lengthSqr()<.01){
+            if(valid(p,old))return old;
+            return probe(p,stance,old,occupied,false);
+        }
+        // Each step attempts a new corner two blocks in the requested movement direction.
+        // Limit the target relative to the body to avoid gradually running away from the player.
+        Vec3 ahead=(old==null?stance:old.vertex).add(move.scale(2));
+        if(new Vec3(ahead.x-center.x,0,ahead.z-center.z).length()>5.0||
+            Math.abs(ahead.y-center.y)>REACH)ahead=stance.add(move.scale(2));
+        Vec3 horizontal=new Vec3(move.x,0,move.z).normalize();
+        if(horizontal.lengthSqr()<.01)horizontal=f;
+        Vec3 left=right(horizontal).scale(-1);
+        Vec3[] targets={ahead,stance.subtract(move.scale(1.25)),
+            stance.add(left.scale(1.5)),stance.subtract(left.scale(1.5)),stance.add(0,2,0)};
+        for(int n=0;n<targets.length;n++){
+            Anchor a=probe(p,targets[n],old,occupied,n==4||move.y>.5);
+            if(a==null)continue;
+            if(old!=null&&a.vertex.distanceToSqr(old.vertex)<.01&&a.face==old.face)continue;
+            // Do not accept a corner far from the requested search column as a forward result.
+            Vec3 delta=a.vertex.subtract(targets[n]);
+            double tangentDistance=delta.subtract(a.normal().scale(delta.dot(a.normal()))).length();
+            if(tangentDistance>2.25)continue;
+            if(n==0&&old!=null&&a.vertex.subtract(old.vertex).dot(move)<.35)continue;
+            return a;
+        }
+        return valid(p,old)?old:null;
     }
-    private static void gait(ServerPlayer p,Session s,Vec3 ground){
-        Vec3 d=p.position().subtract(s.last);
-        s.last=p.position();
-        Vec3 horizontal=new Vec3(d.x,0,d.z);
-        boolean teleported=d.length()>5;
-        s.velocity=teleported?Vec3.ZERO:s.velocity.lerp(horizontal,.55);
-        double height=ground==null?3:Math.max(0,p.getY()-ground.y);
-        Vec3[] goals=new Vec3[4];
-        for(int i=0;i<4;i++)goals[i]=desired(p,s,i,height);
-        if(!s.initialized||teleported){
-            for(int i=0;i<4;i++){
-                Foot f=s.feet[i];f.point=f.to=goals[i]==null?tucked(p,i):goals[i];f.from=f.point;f.planted=goals[i]!=null;f.age=f.length=0;
-            }
+    private static List<Anchor> occupied(Session s,int exclude){
+        List<Anchor> result=new ArrayList<>();
+        for(int i=0;i<4;i++)if(i!=exclude){Foot f=s.feet[i];Anchor a=f.stepping()?f.goal:f.anchor;if(a!=null)result.add(a);}
+        return result;
+    }
+    private static void gait(ServerPlayer p,Session s,Vec3 move){
+        Vec3 delta=p.position().subtract(s.last);s.last=p.position();
+        if(!s.initialized||delta.length()>5){
+            for(Foot f:s.feet){f.anchor=f.goal=null;f.age=f.length=0;}
+            for(int i=0;i<4;i++){Anchor a=desired(p,s,i,move,occupied(s,i));s.feet[i].reset(a==null?tucked(p,i):a.point(),a);}
             s.initialized=true;return;
         }
         boolean stepping=false;
-        for(Foot f:s.feet){f.tick();stepping|=f.stepping();}
+        for(int i=0;i<4;i++){
+            Foot f=s.feet[i];f.tick();
+            if(!f.stepping()&&f.anchor!=null&&!valid(p,f.anchor))f.anchor=null;
+            // A step whose destination vanishes retracts, never becomes a phantom anchor.
+            if(f.stepping()&&f.goal!=null&&!valid(p,f.goal))f.begin(tucked(p,i),null,4);
+            stepping|=f.stepping();
+        }
         if(stepping)return;
-        // Alternating diagonal pairs: front-left/back-right, then front-right/back-left.
+        // Alternate diagonal pairs. Other legs retain fixed world-space corners.
         for(int attempt=0;attempt<2;attempt++){
             int pair=(s.nextPair+attempt)%2;
             int[] ids=pair==0?new int[]{0,2}:new int[]{1,3};
-            boolean need=false;
+            boolean moved=false;
             for(int i:ids){
-                Foot f=s.feet[i];Vec3 goal=goals[i];
-                if(goal==null){if(f.planted||f.point.distanceTo(tucked(p,i))>.7)need=true;}
-                else if(!validContact(p,f)||f.point.distanceTo(goal)>1.0+height*.035)need=true;
+                Foot f=s.feet[i];
+                boolean has=valid(p,f.anchor);
+                if(move.lengthSqr()<.01&&has)continue;
+                // A planted foot remains fixed until its position falls behind its preferred stance.
+                if(has&&move.lengthSqr()>.01){
+                    Vec3 rel=f.anchor.vertex.subtract(body(p));
+                    Vec3 normal=f.anchor.normal();
+                    Vec3 along=move.subtract(normal.scale(move.dot(normal)));
+                    if(along.lengthSqr()>.01&&rel.dot(along.normalize())>1.9&&rel.length()<REACH-1.5)continue;
+                }
+                Anchor a=desired(p,s,i,move,occupied(s,i));
+                if(a==null){
+                    if(!has&&f.point.distanceTo(tucked(p,i))>.35){f.begin(tucked(p,i),null,5);moved=true;}
+                }else if(!has||a.vertex.distanceToSqr(f.anchor.vertex)>.04||a.face!=f.anchor.face){
+                    f.begin(a.point(),a,Math.clamp((int)Math.round(8-delta.length()*7),4,8));moved=true;
+                }
             }
-            if(!need)continue;
-            int duration=Math.clamp((int)Math.round(8-s.velocity.length()*6),4,8);
-            for(int i:ids){
-                Foot f=s.feet[i];Vec3 goal=goals[i];
-                if(goal!=null)f.begin(goal,duration,true);
-                else if(!validContact(p,f)||f.point.distanceTo(p.position())>MAX_HEIGHT+3)f.begin(tucked(p,i),duration,false);
-            }
-            s.nextPair=1-pair;break;
+            if(moved){s.nextPair=1-pair;break;}
         }
     }
     public static void tick(ServerTickEvent.Post e){
@@ -141,21 +283,15 @@ public final class Movement {
             if(p==null){ACTIVE.remove(id);continue;}
             Session s=ACTIVE.get(id);
             if(!Supplies.hasController(p)||Supplies.total(p)<=0||!p.isAlive()||p.isSpectator()||p.serverLevel()!=s.level){stop(p);continue;}
-            Vec3 ground=contact(p,p.getX(),p.getZ(),.05);
-            gait(p,s,ground);
-            // Feet can support lift beside a ledge, but never beyond their terrain-relative reach.
-            double highest=ground==null?Double.NEGATIVE_INFINITY:ground.y;
-            for(Foot f:s.feet)if(validContact(p,f)&&f.to.distanceTo(p.position())<=MAX_HEIGHT+2)
-                highest=Math.max(highest,f.to.y);
-            boolean supported=Double.isFinite(highest)&&p.getY()-highest<=MAX_HEIGHT+.05;
+            Vec3 move=intent(p,s);gait(p,s,move);
+            boolean supported=false;
+            // Any real planted floor, wall, or ceiling corner can sustain the existing flight controls.
+            for(Foot f:s.feet)if(!f.stepping()&&valid(p,f.anchor)){supported=true;break;}
             var a=p.getAbilities();
             if(supported){
                 if(!a.mayfly||!a.flying){a.mayfly=true;a.flying=true;p.onUpdateAbilities();}
                 if(!s.originalMayfly&&!p.isCreative())p.getPersistentData().putBoolean(MARKER,true);
                 p.fallDistance=0;
-                if(p.getY()-highest>=MAX_HEIGHT-.45&&p.getDeltaMovement().y>0){
-                    Vec3 v=p.getDeltaMovement();p.setDeltaMovement(v.x,0,v.z);p.hurtMarked=true;
-                }
             }else{
                 boolean mayfly=s.originalMayfly||p.isCreative();
                 if(a.flying||a.mayfly!=mayfly){a.flying=false;a.mayfly=mayfly;p.onUpdateAbilities();}

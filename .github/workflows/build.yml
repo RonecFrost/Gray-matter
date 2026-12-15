@@ -59,4 +59,4 @@ jobs:
           fi
           jar="build/libs/gray-matter-neoforge-1.21.1-$VERSION.jar"
           test -f "$jar"
-          gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | NeoForge 1.21.1" --notes "Minecraft 1.21.1 / NeoForge / Java 21. v0.3.4 adds back-mounted three-segment rectangular legs, shared animated silver-sand nanomaterial texture, and inventory-persistent movement. Creative reservoirs remain uncraftable and work in Survival. See README for controls. Compilation is not in-game testing." --latest
+          gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | NeoForge 1.21.1" --notes "Minecraft 1.21.1 / NeoForge / Java 21. v0.3.5 adds exposed block-corner footholds, directional two-block step targeting and wall/ceiling-supported movement. Existing three-segment legs and silver-sand texture are retained." --latest

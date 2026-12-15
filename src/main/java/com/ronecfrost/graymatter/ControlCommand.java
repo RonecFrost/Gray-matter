@@ -19,6 +19,7 @@ public record ControlCommand(int action) implements CustomPacketPayload {
             if(!(ctx.player() instanceof ServerPlayer p))return;
             if(m.action==0){Movement.stop(p);return;}
             if(m.action==1){Movement.start(p);return;}
+            if(m.action>=16&&m.action<80){Movement.input(p,m.action-16);return;}
             InteractionHand h=p.getMainHandItem().getItem() instanceof ControllerItem?InteractionHand.MAIN_HAND:
                 p.getOffhandItem().getItem() instanceof ControllerItem?InteractionHand.OFF_HAND:null;
             if(h==null||p.isSpectator())return;

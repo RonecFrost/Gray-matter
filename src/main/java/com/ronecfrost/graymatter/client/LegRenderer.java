@@ -78,8 +78,9 @@ public final class LegRenderer {
                 // Short shoulder, raised outward knee, long tapered lower leg; stretch as foot position changes.
                 Vec3 shoulder=hip.add(right.scale(side*(.62+Math.min(.42,span*.055))))
                     .subtract(front.scale(.52)).add(0,upper?.48:-.10,0);
+                double bend=foot.y>hip.y+.6?-.38:.64+Math.min(.6,span*.07);
                 Vec3 knee=shoulder.lerp(foot,.36).add(outward.scale(.65+Math.min(1.25,span*.13)))
-                    .add(0,.64+Math.min(.6,span*.07),0);
+                    .add(0,bend,0);
                 int light=LevelRenderer.getLightColor(mc.level,BlockPos.containing(hip));
                 segment(out,matrix,sprite,hip,shoulder,.33,cam,light);
                 segment(out,matrix,sprite,shoulder,knee,.245,cam,light);

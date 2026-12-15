@@ -23,10 +23,11 @@ public final class ControllerClient {
     static BuildShape tool=BuildShape.SINGLE;
     static int speed=65;
     private static boolean movementSent=false;
+    private static int lastInput=-1,lastInputTick=-100;
     static boolean movementEnabled=false;
     public static final KeyMapping MOVEMENT=new KeyMapping("key.graymatter.movement",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_V,"key.categories.graymatter");
     static void toggleMovement(){movementEnabled=!movementEnabled;Minecraft mc=Minecraft.getInstance();if(mc.player!=null)movement(movementEnabled&&Supplies.hasController(mc.player)&&Supplies.total(mc.player)>0&&!mc.player.isSpectator());}
-    private static void movement(boolean enabled){if(movementSent!=enabled){movementSent=enabled;PacketDistributor.sendToServer(new ControlCommand(enabled?1:0));}}
+    private static void movement(boolean enabled){if(movementSent!=enabled){movementSent=enabled;lastInput=-1;PacketDistributor.sendToServer(new ControlCommand(enabled?1:0));}}
     static BlockPos anchor,selectionA,selectionB;
     private static Object world;
     private static boolean freeAim=false, captured=false;
@@ -74,12 +75,26 @@ public final class ControllerClient {
     }
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
         Minecraft mc=Minecraft.getInstance();
-        if(world!=mc.level){world=mc.level;anchor=selectionA=selectionB=null;tool=BuildShape.SINGLE;captured=false;freeAim=false;movementSent=false;movementEnabled=false;}
+        if(world!=mc.level){world=mc.level;anchor=selectionA=selectionB=null;tool=BuildShape.SINGLE;captured=false;freeAim=false;movementSent=false;movementEnabled=false;lastInput=-1;lastInputTick=-100;}
         boolean holding=!held(mc).isEmpty();
         boolean carrying=Supplies.hasController(mc.player);
         if(mc.player!=null&&mc.getConnection()!=null){
             if(!carrying||!mc.player.isAlive()||mc.player.isSpectator())movementEnabled=false;
             movement(carrying&&movementEnabled&&Supplies.total(mc.player)>0&&mc.player.isAlive()&&!mc.player.isSpectator());
+            if(movementSent){
+                int mask=0;
+                if(mc.screen==null){
+                    if(mc.options.keyUp.isDown())mask|=1;
+                    if(mc.options.keyDown.isDown())mask|=2;
+                    if(mc.options.keyLeft.isDown())mask|=4;
+                    if(mc.options.keyRight.isDown())mask|=8;
+                    if(mc.options.keyJump.isDown())mask|=16;
+                    if(mc.options.keyShift.isDown())mask|=32;
+                }
+                if(mask!=lastInput||mc.player.tickCount-lastInputTick>=10){
+                    PacketDistributor.sendToServer(new ControlCommand(16+mask));lastInput=mask;lastInputTick=mc.player.tickCount;
+                }
+            }
         }
         if(!holding||mc.screen!=null){anchor=null;freeAim=false;}
         LegRenderer.tick();
