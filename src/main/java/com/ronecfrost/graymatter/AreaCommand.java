@@ -40,7 +40,7 @@ public record AreaCommand(int tool, BlockPos first, BlockPos second, int speed,b
             if(shape==BuildShape.SELECT||shape==BuildShape.MOVEMENT||shape==BuildShape.AREA||shape.appearanceTool()||shape.blueprint()) return;
             InteractionHand hand=p.getMainHandItem().getItem() instanceof ControllerItem?InteractionHand.MAIN_HAND:
                 p.getOffhandItem().getItem() instanceof ControllerItem?InteractionHand.OFF_HAND:null;
-            if(hand!=null) AssemblyJobs.area(p,shape,msg.first,msg.second,hand,Math.clamp(msg.speed,0,100),msg.hollow);
+            if(hand!=null) AssemblyJobs.area(p,shape,msg.first,msg.second,hand,Math.clamp(msg.speed,0,100),msg.hollow,msg.autoGather);
         });
     }
 }
