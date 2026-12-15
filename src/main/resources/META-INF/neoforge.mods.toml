@@ -1,0 +1,20 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+[[mods]]
+modId="graymatter"
+version="0.1.0"
+displayName="Gray Matter"
+description='''Programmable nanomaterial: experimental personal construction system.'''
+[[dependencies.graymatter]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.209,21.2)"
+ordering="NONE"
+side="BOTH"
+[[dependencies.graymatter]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1,1.21.2)"
+ordering="NONE"
+side="BOTH"

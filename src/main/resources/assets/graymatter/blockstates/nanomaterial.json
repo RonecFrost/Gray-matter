@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "paid=false": {
+      "model": "graymatter:block/nanomaterial"
+    },
+    "paid=true": {
+      "model": "graymatter:block/nanomaterial"
+    }
+  }
+}
