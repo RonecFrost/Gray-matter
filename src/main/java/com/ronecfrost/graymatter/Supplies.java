@@ -10,12 +10,11 @@ public final class Supplies {
         for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
             ItemStack stack = player.getInventory().getItem(i);
             if (!(stack.getItem() instanceof ReservoirItem r)) continue;
-            if (r.unlimited && player.isCreative()) {
+            if (r.unlimited) {
                 if (!refund) return stack;
                 if (first.isEmpty()) first = stack;
                 continue;
             }
-            if (r.unlimited) continue;
             long count = ReservoirItem.amount(stack);
             if (refund && count < ReservoirItem.CAPACITY) return stack;
             if (!refund && count > 0 && first.isEmpty()) first = stack;
@@ -27,7 +26,7 @@ public final class Supplies {
         for (int i = 0; i < player.getInventory().getContainerSize(); i++) {
             ItemStack stack = player.getInventory().getItem(i);
             if (!(stack.getItem() instanceof ReservoirItem r)) continue;
-            if (r.unlimited) { if (player.isCreative()) return Long.MAX_VALUE; }
+            if (r.unlimited) return Long.MAX_VALUE;
             else total += ReservoirItem.amount(stack);
         }
         return total;

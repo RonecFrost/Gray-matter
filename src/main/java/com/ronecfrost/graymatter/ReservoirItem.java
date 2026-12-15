@@ -39,6 +39,6 @@ public final class ReservoirItem extends Item {
     }
     @Override public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
         lines.add(Component.literal("Nanites: " + describe(stack)));
-        lines.add(Component.literal(unlimited ? "Creative testing supply" : "Prototype reservoir • starts full"));
+        lines.add(Component.literal(unlimited ? "Unlimited supply • works in Survival • no recipe" : "Prototype reservoir • starts full"));
     }
 }
