@@ -21,6 +21,12 @@ public final class Supplies {
         }
         return first;
     }
+    public static boolean hasController(Player player) {
+        if (player == null) return false;
+        for (int i=0;i<player.getInventory().getContainerSize();i++)
+            if (player.getInventory().getItem(i).getItem() instanceof ControllerItem) return true;
+        return false;
+    }
     public static long total(Player player) {
         long total = 0;
         for (int i = 0; i < player.getInventory().getContainerSize(); i++) {

@@ -25,7 +25,7 @@ public final class ControllerClient {
     private static boolean movementSent=false;
     static boolean movementEnabled=false;
     public static final KeyMapping MOVEMENT=new KeyMapping("key.graymatter.movement",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_V,"key.categories.graymatter");
-    static void toggleMovement(){movementEnabled=!movementEnabled;Minecraft mc=Minecraft.getInstance();if(mc.player!=null)movement(movementEnabled&&!held(mc).isEmpty()&&Supplies.total(mc.player)>0&&!mc.player.isSpectator());}
+    static void toggleMovement(){movementEnabled=!movementEnabled;Minecraft mc=Minecraft.getInstance();if(mc.player!=null)movement(movementEnabled&&Supplies.hasController(mc.player)&&Supplies.total(mc.player)>0&&!mc.player.isSpectator());}
     private static void movement(boolean enabled){if(movementSent!=enabled){movementSent=enabled;PacketDistributor.sendToServer(new ControlCommand(enabled?1:0));}}
     static BlockPos anchor,selectionA,selectionB;
     private static Object world;
@@ -76,14 +76,15 @@ public final class ControllerClient {
         Minecraft mc=Minecraft.getInstance();
         if(world!=mc.level){world=mc.level;anchor=selectionA=selectionB=null;tool=BuildShape.SINGLE;captured=false;freeAim=false;movementSent=false;movementEnabled=false;}
         boolean holding=!held(mc).isEmpty();
+        boolean carrying=Supplies.hasController(mc.player);
         if(mc.player!=null&&mc.getConnection()!=null){
-            if(!holding||!mc.player.isAlive()||mc.player.isSpectator())movementEnabled=false;
-            movement(holding&&movementEnabled&&Supplies.total(mc.player)>0&&mc.player.isAlive()&&!mc.player.isSpectator());
+            if(!carrying||!mc.player.isAlive()||mc.player.isSpectator())movementEnabled=false;
+            movement(carrying&&movementEnabled&&Supplies.total(mc.player)>0&&mc.player.isAlive()&&!mc.player.isSpectator());
         }
         if(!holding||mc.screen!=null){anchor=null;freeAim=false;}
         LegRenderer.tick();
-        while(MOVEMENT.consumeClick())if(holding&&mc.screen==null)toggleMovement();
-        while(MENU.consumeClick())if(holding&&mc.screen==null)mc.setScreen(new ToolWheel());
+        while(MOVEMENT.consumeClick())if(carrying&&mc.screen==null)toggleMovement();
+        while(MENU.consumeClick())if(carrying&&mc.screen==null)mc.setScreen(new ToolWheel());
         while(DELETE.consumeClick())if(holding&&mc.screen==null)delete();
         while(CLEAR.consumeClick())if(holding&&mc.screen==null){anchor=selectionA=selectionB=null;freeAim=false;notifyPlayer("Selection cleared");}
     }

@@ -45,11 +45,8 @@ public final class Movement {
         }
     }
     private static final Map<UUID,Session> ACTIVE=new HashMap<>();
-    private static boolean holding(ServerPlayer p){
-        return p.getMainHandItem().getItem() instanceof ControllerItem||p.getOffhandItem().getItem() instanceof ControllerItem;
-    }
     public static void start(ServerPlayer p){
-        if(ACTIVE.containsKey(p.getUUID())||!holding(p)||Supplies.total(p)<=0||!p.isAlive()||p.isSpectator())return;
+        if(ACTIVE.containsKey(p.getUUID())||!Supplies.hasController(p)||Supplies.total(p)<=0||!p.isAlive()||p.isSpectator())return;
         ACTIVE.put(p.getUUID(),new Session(p));
         if(!p.getAbilities().mayfly)p.getPersistentData().putBoolean(MARKER,true);
         p.displayClientMessage(Component.literal("Nanotube movement enabled"),true);
@@ -143,7 +140,7 @@ public final class Movement {
             ServerPlayer p=e.getServer().getPlayerList().getPlayer(id);
             if(p==null){ACTIVE.remove(id);continue;}
             Session s=ACTIVE.get(id);
-            if(!holding(p)||Supplies.total(p)<=0||!p.isAlive()||p.isSpectator()||p.serverLevel()!=s.level){stop(p);continue;}
+            if(!Supplies.hasController(p)||Supplies.total(p)<=0||!p.isAlive()||p.isSpectator()||p.serverLevel()!=s.level){stop(p);continue;}
             Vec3 ground=contact(p,p.getX(),p.getZ(),.05);
             gait(p,s,ground);
             // Feet can support lift beside a ledge, but never beyond their terrain-relative reach.

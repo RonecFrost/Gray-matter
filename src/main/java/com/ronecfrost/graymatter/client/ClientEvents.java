@@ -24,7 +24,15 @@ public final class ClientEvents {
         ItemStack ctl=ControllerClient.held(mc),held=mc.player.getMainHandItem();
         if(!(held.getItem() instanceof ReservoirItem))held=mc.player.getOffhandItem();
         boolean storage=held.getItem() instanceof ReservoirItem;
-        if(ctl.isEmpty()&&!storage)return;
+        if(ctl.isEmpty()&&!storage){
+            if(ControllerClient.movementEnabled&&Supplies.hasController(mc.player)){
+                GuiGraphics g=event.getGuiGraphics();
+                g.fill(8,8,188,36,0xd018222a);g.fill(8,8,10,36,0xff78d4dc);
+                g.drawString(mc.font,"Nanite movement active",16,12,0x9be5e9,false);
+                g.drawString(mc.font,ControllerClient.MOVEMENT.getTranslatedKeyMessage().getString()+": toggle | "+ControllerClient.MENU.getTranslatedKeyMessage().getString()+": menu",16,24,0xbfcbd0,false);
+            }
+            return;
+        }
         GuiGraphics g=event.getGuiGraphics();int x=8,y=8,w=242,h=ctl.isEmpty()?45:100;
         String amount=storage?ReservoirItem.describe(held):Supplies.display(mc.player);
         g.fill(x,y,x+w,y+h,0xd018222a);g.fill(x,y,x+2,y+h,0xff78d4dc);

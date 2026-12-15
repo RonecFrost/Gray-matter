@@ -18,10 +18,10 @@ public record ControlCommand(int action) implements CustomPacketPayload {
         ctx.enqueueWork(()->{
             if(!(ctx.player() instanceof ServerPlayer p))return;
             if(m.action==0){Movement.stop(p);return;}
+            if(m.action==1){Movement.start(p);return;}
             InteractionHand h=p.getMainHandItem().getItem() instanceof ControllerItem?InteractionHand.MAIN_HAND:
                 p.getOffhandItem().getItem() instanceof ControllerItem?InteractionHand.OFF_HAND:null;
             if(h==null||p.isSpectator())return;
-            if(m.action==1)Movement.start(p);
             if(m.action==2)AssemblyJobs.undo(p,h);
         });
     }

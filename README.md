@@ -1,10 +1,11 @@
-# Gray Matter — 0.3.3
+# Gray Matter — 0.3.4
 Minecraft 1.21.1 / NeoForge 21.1.209 / Java 21.
 
 ## Controller
 - R menu includes a 0–100% assembly speed slider (defaults to 65%). At maximum, up to 64 concurrent blocks per player with 6-tick assembly; global cap 128. Particle budget adapts to load.
 - Ctrl+Z cancels unfinished placement and reclaims the last completed build (up to 10 session-local placement operations). Only unchanged recorded nanomaterial is targeted. Refunds depend on reservoir space; deleted structures are not restored.
-- Movement toggle: use the independent side button in the R menu or V (configurable). Build, select, reclaim, and undo while moving. Four continuous 3D nanotube legs plant on collision surfaces and alternate diagonal stepping pairs toward movement direction; no blocks or movement particles. Space rises, Shift descends, WASD moves via vanilla flight controls. Support range is approximately 12 blocks; losing terrain disables lift. Putting the controller away disables movement.
+- Movement toggle: use the independent side button in the R menu or V (configurable). Four rear-mounted, three-segment rectangular legs alternate diagonal stepping pairs and stretch to seek terrain. The controller may be anywhere in the player's inventory while movement is enabled; use swords, pickaxes or other held items normally. R can open the tool menu while carrying the controller; construction still requires it in hand. Space rises, Shift descends, WASD moves via vanilla flight controls. Support range is approximately 12 blocks; losing terrain disables lift. Removing the controller from inventory disables movement.
+- Solid nanomaterial and legs share a slowly shimmering silver-sand animated texture (16 frames, 6 ticks per frame with interpolation).
 - Hold controller and press R (configurable) to open the radial menu; click a sector.
 - Single / Reclaim: right-click once.
 - Line, Plane, Cuboid, Hollow, Sphere (ellipsoid), Cylinder: hold right-click, aim at second corner, release to build.
