@@ -19,16 +19,16 @@ import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.client.event.RenderLevelStageEvent;
 import org.joml.Matrix4f;
 
-/** Four articulated, three-piece rectangular legs, textured with the animated block atlas sprite. */
+/** Four articulated, nine-segment retracting legs, textured with the animated block atlas sprite. */
 public final class LegRenderer {
     private static final Map<Integer,State> STATES=new HashMap<>();
     private static final ResourceLocation MATERIAL=ResourceLocation.fromNamespaceAndPath(GrayMatter.ID,"block/nanomaterial");
     private static Object world;
     private static int ticks;
     private static final class State {
-        Vec3[] from,to;int updated;
-        State(Vec3[] feet){from=to=feet;updated=ticks;}
-        Vec3 point(int i,double now){return from[i].lerp(to[i],Math.clamp((now-updated)/2.,0.,1.));}
+        Vec3[] feet;float[] from,to;int updated;
+        State(Vec3[] feet,float[] extension){this.feet=feet;from=new float[4];to=extension;updated=ticks;}
+        float size(int i,double now){return (float)(from[i]+(to[i]-from[i])*Math.clamp(now-updated,0.,1.));}
     }
     private static void checkWorld(){
         Object level=Minecraft.getInstance().level;
@@ -37,11 +37,11 @@ public final class LegRenderer {
     public static void accept(LegPose p){
         checkWorld();
         if(!p.active()){STATES.remove(p.entityId());return;}
-        if(p.feet().length!=4)return;
+        if(p.feet().length!=4||p.extension().length!=4)return;
         State s=STATES.get(p.entityId());
-        if(s==null){STATES.put(p.entityId(),new State(p.feet()));return;}
-        Vec3[] prev=new Vec3[4];for(int i=0;i<4;i++)prev[i]=s.point(i,ticks);
-        s.from=prev;s.to=p.feet();s.updated=ticks;
+        if(s==null){STATES.put(p.entityId(),new State(p.feet(),p.extension()));return;}
+        float[] previous=new float[4];for(int i=0;i<4;i++)previous[i]=s.feet[i].distanceToSqr(p.feet()[i])>.0001?0:s.size(i,ticks);
+        s.feet=p.feet();s.from=previous;s.to=p.extension();s.updated=ticks;
     }
     public static void tick(){
         checkWorld();ticks++;
@@ -58,6 +58,9 @@ public final class LegRenderer {
         TextureAtlasSprite sprite=mc.getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(MATERIAL);
         VertexConsumer out=buffers.getBuffer(type);
         PoseStack pose=event.getPoseStack();Matrix4f matrix=pose.last().pose();
+        org.joml.Vector3f rx=new org.joml.Vector3f(1,0,0).rotate(event.getCamera().rotation());
+        org.joml.Vector3f uy=new org.joml.Vector3f(0,1,0).rotate(event.getCamera().rotation());
+        Vec3 viewRight=new Vec3(rx.x,rx.y,rx.z),viewUp=new Vec3(uy.x,uy.y,uy.z);
         for(var entry:STATES.entrySet()){
             if(!(mc.level.getEntity(entry.getKey()) instanceof Player p)||p.distanceToSqr(cam)>96*96)continue;
             State state=entry.getValue();
@@ -69,7 +72,8 @@ public final class LegRenderer {
                 double side=(i==0||i==3)?-1:1;
                 boolean upper=i<2;
                 Vec3 hip=body.add(0,upper?1.33:.98,0).add(right.scale(side*.19)).subtract(front.scale(.21));
-                Vec3 foot=state.point(i,ticks+partial);
+                float extension=state.size(i,ticks+partial);if(extension<.002f)continue;
+                Vec3 foot=state.feet[i];
                 if(hip.distanceTo(foot)>20)continue;
                 double span=hip.distanceTo(foot);
                 Vec3 outward=new Vec3(foot.x-hip.x,0,foot.z-hip.z);
@@ -82,13 +86,41 @@ public final class LegRenderer {
                 Vec3 knee=shoulder.lerp(foot,.36).add(outward.scale(.65+Math.min(1.25,span*.13)))
                     .add(0,bend,0);
                 int light=LevelRenderer.getLightColor(mc.level,BlockPos.containing(hip));
-                segment(out,matrix,sprite,hip,shoulder,.33,cam,light);
-                segment(out,matrix,sprite,shoulder,knee,.245,cam,light);
-                // Last segment stops at the foothold, rather than extending through the floor.
-                segment(out,matrix,sprite,knee,foot,.15,cam,light);
+                leg(out,matrix,sprite,new Vec3[]{hip,shoulder,knee,foot},extension,cam,light,viewRight,viewUp,ticks+partial,entry.getKey()*4+i);
             }
         }
         buffers.endBatch(type);
+    }
+    private static Vec3 curve(Vec3 a,Vec3 b,Vec3 c,Vec3 d,double t){
+        double t2=t*t,t3=t2*t;
+        return b.scale(2).add(c.subtract(a).scale(t))
+            .add(a.scale(2).subtract(b.scale(5)).add(c.scale(4)).subtract(d).scale(t2))
+            .add(a.scale(-1).add(b.scale(3)).subtract(c.scale(3)).add(d).scale(t3)).scale(.5);
+    }
+    private static void leg(VertexConsumer out,Matrix4f m,TextureAtlasSprite sprite,Vec3[] control,float extension,Vec3 cam,int light,Vec3 viewRight,Vec3 viewUp,float time,int seed){
+        Vec3[] points=new Vec3[10];points[0]=control[0];
+        for(int part=0;part<3;part++){
+            Vec3 a=control[Math.max(0,part-1)],b=control[part],c=control[part+1],d=control[Math.min(3,part+2)];
+            for(int step=1;step<=3;step++)points[part*3+step]=curve(a,b,c,d,step/3.);
+        }
+        double progress=Math.clamp(extension,0f,1f)*9;
+        int whole=Math.min(9,(int)progress);Vec3 tip=points[0];
+        for(int i=0;i<9;i++){
+            double portion=Math.clamp(progress-i,0.,1.);if(portion<=0)break;
+            Vec3 start=points[i],end=start.lerp(points[i+1],portion);
+            segment(out,m,sprite,start,end,.33-(.18*i/8.),cam,light);tip=end;
+        }
+        if(extension>.005&&extension<.995){
+            Vec3 tangent=points[Math.min(9,whole+1)].subtract(points[Math.min(8,whole)]).normalize();
+            Vec3 side=tangent.cross(new Vec3(0,1,0)).normalize();if(side.lengthSqr()<.01)side=new Vec3(1,0,0);
+            Vec3 cross=tangent.cross(side).normalize(),n=viewRight.cross(viewUp).normalize();
+            for(int i=0;i<28;i++){
+                double angle=i*2.399963+time*.31+seed,radial=.07+(i%7)*.024,along=(i%9/8.-.5)*.46;
+                Vec3 center=tip.add(tangent.scale(along)).add(side.scale(Math.cos(angle)*radial)).add(cross.scale(Math.sin(angle)*radial)).subtract(cam);
+                double size=.012+(i%4)*.006;Vec3 u=viewRight.scale(size),v=viewUp.scale(size);
+                quad(out,m,sprite,center.subtract(u).subtract(v),center.add(u).subtract(v),center.add(u).add(v),center.subtract(u).add(v),n,light);
+            }
+        }
     }
     private static void segment(VertexConsumer out,Matrix4f m,TextureAtlasSprite s,Vec3 start,Vec3 end,double width,Vec3 cam,int light){
         Vec3 delta=end.subtract(start);

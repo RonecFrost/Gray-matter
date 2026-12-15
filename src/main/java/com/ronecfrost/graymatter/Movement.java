@@ -29,22 +29,23 @@ public final class Movement {
     }
     private static final class Foot {
         Anchor anchor,goal;
-        Vec3 from,to,point,arc=UP;
+        Vec3 from,to,point;
         int age,length;
+        double initialExtension;
         boolean stepping(){return age<length;}
-        void reset(Vec3 p,Anchor a){anchor=goal=a;point=from=to=p;age=length=0;}
+        double extension(){
+            if(!stepping())return anchor==null?0:1;
+            int split=Math.max(1,length/2);
+            if(age<=split)return initialExtension*(1-age/(double)split);
+            return goal==null?0:(age-split)/(double)(length-split);
+        }
+        void reset(Vec3 p,Anchor a){anchor=goal=a;point=from=to=p;age=length=0;initialExtension=a==null?0:1;}
         void begin(Vec3 p,Anchor a,int duration){
-            from=point;to=p;goal=a;age=0;length=duration;
-            Vec3 old=anchor==null?Vec3.ZERO:anchor.normal(),next=a==null?Vec3.ZERO:a.normal();
-            Vec3 n=old.add(next);
-            arc=n.lengthSqr()<.01?(a==null?UP:next):n.normalize();
-            anchor=null;
+            initialExtension=extension();from=point;to=p;goal=a;age=0;length=Math.max(4,duration);anchor=null;
         }
         void tick(){
             if(!stepping())return;
-            double t=(double)++age/length,smooth=t*t*(3-2*t);
-            double lift=Math.min(1.15,.25+from.distanceTo(to)*.24)*Math.sin(Math.PI*t);
-            point=from.lerp(to,smooth).add(arc.scale(lift));
+            age++;point=age<=Math.max(1,length/2)?from:to;
             if(age==length){point=to;anchor=goal;}
         }
     }
@@ -52,11 +53,11 @@ public final class Movement {
         final ServerLevel level;
         final boolean originalMayfly,originalFlying;
         final Foot[] feet={new Foot(),new Foot(),new Foot(),new Foot()};
-        Vec3 last;
+        Vec3 last,lastDirection;
         int nextPair=0,mask=0,inputTick=-100;
         boolean initialized;
         Session(ServerPlayer p){
-            level=p.serverLevel();originalMayfly=p.getAbilities().mayfly;originalFlying=p.getAbilities().flying;last=p.position();
+            level=p.serverLevel();originalMayfly=p.getAbilities().mayfly;originalFlying=p.getAbilities().flying;last=p.position();lastDirection=forward(p);
         }
     }
     private static final Map<UUID,Session> ACTIVE=new HashMap<>();
@@ -77,7 +78,7 @@ public final class Movement {
         if(!p.isCreative()&&!p.isSpectator()&&!s.originalMayfly){a.mayfly=false;a.flying=false;}
         else if(!p.isSpectator()){a.mayfly=s.originalMayfly||p.isCreative();a.flying=s.originalFlying&&a.mayfly;}
         p.getPersistentData().remove(MARKER);p.onUpdateAbilities();
-        PacketDistributor.sendToPlayersTrackingEntityAndSelf(p,new LegPose(p.getId(),false,new Vec3[0]));
+        PacketDistributor.sendToPlayersTrackingEntityAndSelf(p,new LegPose(p.getId(),false,new Vec3[0],new float[0]));
     }
     private static Vec3 body(ServerPlayer p){return p.position().add(0,1.05,0);}
     private static Vec3 forward(ServerPlayer p){
@@ -193,7 +194,31 @@ public final class Movement {
         Vec3 f=forward(p),r=right(f);
         return body(p).add(r.scale(i==0||i==3?-.8:.8)).subtract(f.scale(.7)).add(0,i<2?.4:-.5,0);
     }
+    private static Anchor leading(ServerPlayer p,Session s,int i,List<Anchor> occupied){
+        Anchor old=s.feet[i].anchor;Vec3 center=body(p),direction=s.lastDirection;
+        Vec3 horizontal=new Vec3(direction.x,0,direction.z).normalize();
+        if(horizontal.lengthSqr()<.01)horizontal=forward(p);
+        Vec3 lateral=right(horizontal).scale(i==0?-1:1);
+        Vec3[] targets={center.add(direction.scale(3.6)).add(lateral.scale(1.6)),
+            center.add(direction.scale(2.2)).add(lateral.scale(2.4)),
+            center.add(direction.scale(4.6)).add(lateral.scale(.8))};
+        Anchor best=null;double score=Double.POSITIVE_INFINITY;
+        for(Vec3 target:targets){
+            Anchor candidate=probe(p,target,old,occupied,direction.y>.35);
+            if(candidate==null||candidate.vertex.subtract(center).dot(direction)<.6)continue;
+            Vec3 miss=candidate.vertex.subtract(target);
+            if(miss.subtract(candidate.normal().scale(miss.dot(candidate.normal()))).length()>2.6)continue;
+            boolean taken=false;for(Anchor other:occupied)if(other!=null&&other.vertex.distanceToSqr(candidate.vertex)<.01){taken=true;break;}
+            if(taken)continue;
+            double cost=miss.lengthSqr();
+            if(old!=null&&old.vertex.distanceToSqr(candidate.vertex)<.04)cost+=2;
+            if(cost<score){best=candidate;score=cost;}
+            if(score<1)break;
+        }
+        return best!=null?best:valid(p,old)?old:null;
+    }
     private static Anchor desired(ServerPlayer p,Session s,int i,Vec3 move,List<Anchor> occupied){
+        if(i<2)return leading(p,s,i,occupied);
         Foot foot=s.feet[i];Anchor old=foot.anchor;
         Vec3 f=forward(p),r=right(f),center=body(p);
         double side=i==0||i==3?-1:1,fore=i<2?1:-1;
@@ -237,6 +262,10 @@ public final class Movement {
     }
     private static void gait(ServerPlayer p,Session s,Vec3 move){
         Vec3 delta=p.position().subtract(s.last);s.last=p.position();
+        if(move.lengthSqr()>.01){
+            if(delta.lengthSqr()>.0009&&delta.length()<5&&delta.normalize().dot(move)>.35)s.lastDirection=delta.normalize();
+            else s.lastDirection=move.normalize();
+        }else if(delta.lengthSqr()>.0036&&delta.length()<5&&Math.abs(delta.y)<.12)s.lastDirection=delta.normalize();
         if(!s.initialized||delta.length()>5){
             for(Foot f:s.feet){f.anchor=f.goal=null;f.age=f.length=0;}
             for(int i=0;i<4;i++){Anchor a=desired(p,s,i,move,occupied(s,i));s.feet[i].reset(a==null?tucked(p,i):a.point(),a);}
@@ -245,7 +274,7 @@ public final class Movement {
         boolean stepping=false;
         for(int i=0;i<4;i++){
             Foot f=s.feet[i];f.tick();
-            if(!f.stepping()&&f.anchor!=null&&!valid(p,f.anchor))f.anchor=null;
+            if(!f.stepping()&&f.anchor!=null&&!valid(p,f.anchor))f.begin(tucked(p,i),null,4);
             // A step whose destination vanishes retracts, never becomes a phantom anchor.
             if(f.stepping()&&f.goal!=null&&!valid(p,f.goal))f.begin(tucked(p,i),null,4);
             stepping|=f.stepping();
@@ -259,19 +288,21 @@ public final class Movement {
             for(int i:ids){
                 Foot f=s.feet[i];
                 boolean has=valid(p,f.anchor);
-                if(move.lengthSqr()<.01&&has)continue;
+                if(move.lengthSqr()<.01&&has&&(i>=2||f.anchor.vertex.subtract(body(p)).dot(s.lastDirection)>.6))continue;
+                if(i<2&&move.lengthSqr()<.01&&p.tickCount%5!=0)continue;
                 // A planted foot remains fixed until its position falls behind its preferred stance.
                 if(has&&move.lengthSqr()>.01){
                     Vec3 rel=f.anchor.vertex.subtract(body(p));
                     Vec3 normal=f.anchor.normal();
-                    Vec3 along=move.subtract(normal.scale(move.dot(normal)));
-                    if(along.lengthSqr()>.01&&rel.dot(along.normalize())>1.9&&rel.length()<REACH-1.5)continue;
+                    Vec3 direction=i<2?s.lastDirection:move;
+                    Vec3 along=direction.subtract(normal.scale(direction.dot(normal)));
+                    if(along.lengthSqr()>.01&&rel.dot(along.normalize())>1.9&&rel.length()<REACH-1.5&&(i>=2||rel.dot(s.lastDirection)>.6))continue;
                 }
                 Anchor a=desired(p,s,i,move,occupied(s,i));
                 if(a==null){
-                    if(!has&&f.point.distanceTo(tucked(p,i))>.35){f.begin(tucked(p,i),null,5);moved=true;}
+                    if(!has&&f.extension()>.001){f.begin(tucked(p,i),null,5);moved=true;}
                 }else if(!has||a.vertex.distanceToSqr(f.anchor.vertex)>.04||a.face!=f.anchor.face){
-                    f.begin(a.point(),a,Math.clamp((int)Math.round(8-delta.length()*7),4,8));moved=true;
+                    f.begin(a.point(),a,Math.clamp((int)Math.round(9-delta.length()*7),6,9));moved=true;
                 }
             }
             if(moved){s.nextPair=1-pair;break;}
@@ -296,9 +327,11 @@ public final class Movement {
                 boolean mayfly=s.originalMayfly||p.isCreative();
                 if(a.flying||a.mayfly!=mayfly){a.flying=false;a.mayfly=mayfly;p.onUpdateAbilities();}
             }
-            if(p.tickCount%2==0){
-                Vec3[] feet=new Vec3[4];for(int i=0;i<4;i++)feet[i]=s.feet[i].point;
-                PacketDistributor.sendToPlayersTrackingEntityAndSelf(p,new LegPose(p.getId(),true,feet));
+            boolean changing=false;for(Foot f:s.feet)changing|=f.stepping();
+            if(changing||p.tickCount%2==0){
+                Vec3[] feet=new Vec3[4];float[] extension=new float[4];
+                for(int i=0;i<4;i++){feet[i]=s.feet[i].point;extension[i]=(float)s.feet[i].extension();}
+                PacketDistributor.sendToPlayersTrackingEntityAndSelf(p,new LegPose(p.getId(),true,feet,extension));
             }
         }
     }

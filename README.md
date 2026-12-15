@@ -1,4 +1,4 @@
-# Gray Matter — 0.5.5
+# Gray Matter — 0.5.6
 Minecraft 1.21.1 / NeoForge 21.1.209 / Java 21.
 
 ## Controller
@@ -37,3 +37,6 @@ Tablet Home > Gather dispatches swarms to nearby eligible dropped item stacks (2
 
 ### Through-block selection and cooperative cargo
 Active mining/area/blueprint-capture drag cages and selected markers render through terrain with one-block boundary grid lines; world blocks and depth buffer are unchanged. Compatible carried stacks owned by the same player search nearby swarms within 4.5 blocks. A larger/nearer stack slows while a follower converges, then they merge up to the item's normal maximum. Different components/ownership and custom item entities are kept separate. Failed rendezvous time out and carriers resume independent delivery.
+
+### Reforming movement legs
+Nine tapered articulated segments per leg. Upper legs scout the last deliberate movement direction, retaining an existing foothold if no forward anchor is available. Legs retract at the old anchor and grow toward a new anchor without sliding between footholds. Real terrain support still required.
