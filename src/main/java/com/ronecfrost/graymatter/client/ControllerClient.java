@@ -158,7 +158,7 @@ public final class ControllerClient {
                 if(end!=null){
                     if(tool==BuildShape.AREA){
                         if(BuildShape.validBounds(anchor,end)&&BuildShape.SOLID.blocks(anchor,end).size()<=BuildShape.MAX_BLOCKS){
-                            AreaStore.Area a=AreaStore.add(anchor,end);notifyPlayer(a==null?"Area limit reached (128)":a.name()+" saved");
+                            AreaStore.Area a=AreaStore.add(anchor,end);notifyPlayer(a==null?"Area limit reached (128)":a.name()+" saved: "+a.dimensions()+" blocks");
                         }else notifyPlayer("Area too large");
                     }else send(tool,anchor,end);
                 }

@@ -220,7 +220,7 @@ public final class AssemblyJobs {
         BlockSnapshot snap=BlockSnapshot.create(l.dimension(),l,pos,Block.UPDATE_ALL);
         BlockState next=(appearance==null?GrayMatter.MATERIAL.get():GrayMatter.MIMIC.get()).defaultBlockState().setValue(NaniteBlock.PAID,paid);
         if(!old.equals(next)&&!l.setBlock(pos,next,Block.UPDATE_ALL))return false;
-        if(EventHooks.onBlockPlace(p,snap,Direction.UP)){if(!old.equals(next))snap.restore(true,false);return false;}
+        if(EventHooks.onBlockPlace(p,snap,Direction.UP)){if(!old.equals(next))snap.restore();return false;}
         if(appearance!=null&&l.getBlockEntity(pos) instanceof MimicEntity e)e.setAppearance(appearance);
         LIVE.remove(new Location(l,pos));return true;
     }

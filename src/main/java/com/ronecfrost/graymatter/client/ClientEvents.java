@@ -50,11 +50,11 @@ public final class ClientEvents {
             if(a!=null&&b!=null){
                 int n=shape.blocks(a,b).size();
                 boolean valid=BuildShape.validBounds(a,b)&&n<=BuildShape.MAX_BLOCKS;
-                g.drawString(mc.font,valid?"Volume: "+n+" voxels":"Selection exceeds limits",x+8,y+54,valid?0xffffff:0xff7777,false);
+                g.drawString(mc.font,valid?AreaStore.dimensions(a,b)+" | "+n+" voxels":"Selection exceeds limits",x+8,y+54,valid?0xffffff:0xff7777,false);
                 g.drawString(mc.font,"Scroll: adjust depth | Release: apply",x+8,y+66,0xbfcbd0,false);
             }else{
                 g.drawString(mc.font,ControllerClient.sampling?"Right-click a block to copy appearance":shape==BuildShape.SELECT?"Click area or block for actions":shape==BuildShape.AREA?"Drag to save an area":"Right-click / drag to use tool",x+8,y+54,0xbfcbd0,false);
-                g.drawString(mc.font,"Ctrl+Z: undo | Backspace: deselect",x+8,y+66,0xbfcbd0,false);
+                g.drawString(mc.font,AreaStore.selected!=null?AreaStore.selected.name()+": "+AreaStore.selected.dimensions()+" ("+AreaStore.selected.volume()+")":"Ctrl+Z: undo | Backspace: deselect",x+8,y+66,0xbfcbd0,false);
             }
         }
     }
@@ -94,7 +94,7 @@ public final class ClientEvents {
                 AABB box=bounds(a,b).inflate(.004).move(-cam.x,-cam.y,-cam.z);
                 LevelRenderer.renderLineBox(pose,buffer.getBuffer(RenderType.lines()),box,red,green,blue,.95f);
             }else for(BlockPos pos:positions){
-                boolean ok=shape==BuildShape.SELECT||(shape.removing()?NaniteBlock.isMaterial(mc.level.getBlockState(pos)):mc.level.getBlockState(pos).isAir());
+                boolean ok=shape==BuildShape.AREA||(shape.removing()?NaniteBlock.isMaterial(mc.level.getBlockState(pos)):mc.level.getBlockState(pos).isAir());
                 float rr=ok?red:1f,gg=ok?green:.18f,bb=ok?blue:.18f;
                 AABB box=new AABB(pos).inflate(.002).move(-cam.x,-cam.y,-cam.z);
                 if(positions.size()<=64)DebugRenderer.renderFilledBox(pose,buffer,box.minX,box.minY,box.minZ,box.maxX,box.maxY,box.maxZ,rr,gg,bb,.12f);

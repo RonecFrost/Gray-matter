@@ -10,11 +10,18 @@ import net.minecraft.network.chat.Component;
 
 /** A tablet launcher. Each page owns its widgets; no late blur/background pass. */
 public final class ToolWheel extends Screen {
-    enum Page{HOME,BUILD,ACTIONS,AREAS}
+    enum Page{HOME,BUILD,ACTIONS,AREAS,MOVEMENT}
     private final Page page;
     private static final BuildShape[] TOOLS={BuildShape.SINGLE,BuildShape.LINE,BuildShape.PLANE,BuildShape.SOLID,BuildShape.HOLLOW,BuildShape.SPHERE,BuildShape.CYLINDER,BuildShape.AREA,BuildShape.SELECT,BuildShape.RECLAIM};
     private final List<net.minecraft.client.gui.components.AbstractWidget> widgets=new ArrayList<>();
     private int x,y,w,h,listPage;
+    private Button movementToggle,movementPageToggle;
+    private String toggleLabel(){return "Legs: "+(ControllerClient.movementEnabled?"ON":"OFF");}
+    private void toggle(){ControllerClient.toggleMovement();updateToggle();}
+    private void updateToggle(){
+        if(movementToggle!=null)movementToggle.setMessage(Component.literal(toggleLabel()));
+        if(movementPageToggle!=null)movementPageToggle.setMessage(Component.literal(ControllerClient.movementEnabled?"Disable movement":"Enable movement"));
+    }
     public ToolWheel(){this(Page.HOME);}
     ToolWheel(Page page){super(Component.literal("Nanite Tablet"));this.page=page;}
     @Override public boolean isPauseScreen(){return false;}
@@ -23,17 +30,21 @@ public final class ToolWheel extends Screen {
         Button b=addRenderableWidget(Button.builder(Component.literal(text),v->action.run()).bounds(bx,by,bw,bh).build());widgets.add(b);return b;
     }
     @Override protected void init(){
-        widgets.clear();w=Math.min(356,width-12);h=Math.min(244,height-12);x=(width-w)/2;y=(height-h)/2;
+        widgets.clear();movementToggle=null;movementPageToggle=null;w=Math.min(356,width-12);h=Math.min(244,height-12);x=(width-w)/2;y=(height-h)/2;
         int left=x+13,right=x+w-13,top=y+36,mid=x+w/2;
-        if(page!=Page.HOME)button("< Home",left,y+8,58,18,()->go(Page.HOME));
+        if(page!=Page.HOME)button("< Home",left,y+8,48,18,()->go(Page.HOME));
+        movementToggle=button(toggleLabel(),right-88,y+8,64,18,this::toggle);
         button("X",right-20,y+8,20,18,()->minecraft.setScreen(null));
         if(page==Page.HOME){
             int appW=(w-42)/2,appH=Math.min(68,(h-78)/2);
             button("BUILD",left,top+10,appW,appH,()->go(Page.BUILD));
             button("AREAS ("+AreaStore.areas.size()+")",right-appW,top+10,appW,appH,()->go(Page.AREAS));
-            Button movement=button("Movement: "+(ControllerClient.movementEnabled?"ON":"OFF"),left,top+appH+20,appW,26,()->{ControllerClient.toggleMovement();go(Page.HOME);});
+            button("MOVEMENT",left,top+appH+20,appW,26,()->go(Page.MOVEMENT));
             Button selection=button("Selection actions",right-appW,top+appH+20,appW,26,()->go(Page.ACTIONS));
             selection.active=ControllerClient.hasSelection();
+        }else if(page==Page.MOVEMENT){
+            int bw=Math.min(176,w-26);
+            movementPageToggle=button(ControllerClient.movementEnabled?"Disable movement":"Enable movement",mid-bw/2,top+42,bw,26,this::toggle);
         }else if(page==Page.BUILD){
             int cols=w>=300?3:2,bw=(w-26-(cols-1)*4)/cols,rows=(TOOLS.length+cols-1)/cols;
             int bh=Math.min(24,Math.max(12,(h-79)/rows));
@@ -61,7 +72,7 @@ public final class ToolWheel extends Screen {
             listPage=Math.min(listPage,maxPage);
             for(int i=0;i<rows;i++){int idx=listPage*rows+i;if(idx>=AreaStore.areas.size())break;
                 AreaStore.Area a=AreaStore.areas.get(idx);
-                button((a==AreaStore.selected?"> ":"")+a.name()+" | "+a.volume()+" blocks",left,top+i*22,w-26,20,()->{AreaStore.select(a);ControllerClient.selectTool(BuildShape.SELECT);go(Page.ACTIONS);});
+                button((a==AreaStore.selected?"> ":"")+a.name()+" | "+a.dimensions()+" ("+a.volume()+")",left,top+i*22,w-26,20,()->{AreaStore.select(a);ControllerClient.selectTool(BuildShape.SELECT);go(Page.ACTIONS);});
             }
             button("<",left,y+h-27,34,18,()->{if(listPage>0){listPage--;rebuildWidgets();}}).active=listPage>0;
             button("Draw area",mid-45,y+h-27,90,18,()->{ControllerClient.selectTool(BuildShape.AREA);minecraft.setScreen(null);});
@@ -74,14 +85,24 @@ public final class ToolWheel extends Screen {
         g.fill(x,y,x+w,y+h,0xff52616a);
         g.fill(x+4,y+4,x+w-4,y+h-4,0xff17242c);
         g.fill(x+8,y+30,x+w-8,y+31,0xff537e8d);
-        g.drawCenteredString(font,switch(page){case HOME->"GRAY MATTER // TABLET";case BUILD->"BUILD APP";case ACTIONS->"SELECTION";case AREAS->"SAVED AREAS";},x+w/2,y+13,0x9ce2e9);
+        String title=switch(page){case HOME->"TABLET";case BUILD->"BUILD";case ACTIONS->"SELECT";case AREAS->"AREAS";case MOVEMENT->"MOVE";};
+        int titleLeft=page==Page.HOME?x+13:x+64,titleRight=x+w-105;
+        g.drawCenteredString(font,title,(titleLeft+titleRight)/2,y+13,0x9ce2e9);
+        updateToggle();
         if(page==Page.HOME){
             g.drawCenteredString(font,"Nanites: "+(minecraft.player==null?"--":Supplies.display(minecraft.player)),x+w/2,y+34,0xc5d4da);
             g.drawCenteredString(font,"Choose an app",x+w/2,y+h-20,0x90a7b0);
+        }else if(page==Page.MOVEMENT){
+            g.drawCenteredString(font,"NANOTUBE MOVEMENT",x+w/2,y+40,0x9ce2e9);
+            g.drawCenteredString(font,ControllerClient.movementEnabled?"Status: ENABLED":"Status: DISABLED",x+w/2,y+57,ControllerClient.movementEnabled?0x9ce2e9:0xbfcbd0);
+            g.drawCenteredString(font,"WASD: move | Space / Shift: rise / descend",x+w/2,y+h-45,0xc4d9df);
+            g.drawCenteredString(font,"V (default): toggle anywhere",x+w/2,y+h-31,0xc4d9df);
+            g.drawCenteredString(font,"Build and area tools remain active",x+w/2,y+h-17,0x90a7b0);
         }else if(page==Page.ACTIONS){
-            String label=AreaStore.selected!=null?AreaStore.selected.name()+" | "+AreaStore.selected.volume()+" blocks":
+            String label=AreaStore.selected!=null?AreaStore.selected.name()+" | "+AreaStore.selected.dimensions()+" blocks":
                 AreaStore.selectedBlock!=null?"Block "+AreaStore.selectedBlock.toShortString():"No selection";
-            g.drawCenteredString(font,label,x+w/2,y+42,0xc4d9df);
+            g.drawCenteredString(font,label,x+w/2,y+39,0xc4d9df);
+            if(AreaStore.selected!=null)g.drawCenteredString(font,AreaStore.selected.volume()+" total blocks (X x Y x Z)",x+w/2,y+49,0x90a7b0);
         }
         for(var widget:widgets)widget.render(g,mx,my,partial);
     }

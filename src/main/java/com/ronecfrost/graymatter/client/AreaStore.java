@@ -17,7 +17,11 @@ final class AreaStore {
     record Area(int id,String name,BlockPos a,BlockPos b){
         AABB box(){return new AABB(Math.min(a.getX(),b.getX()),Math.min(a.getY(),b.getY()),Math.min(a.getZ(),b.getZ()),
             Math.max(a.getX(),b.getX())+1,Math.max(a.getY(),b.getY())+1,Math.max(a.getZ(),b.getZ())+1);}
-        int volume(){return BuildShape.SOLID.blocks(a,b).size();}
+        String dimensions(){return AreaStore.dimensions(a,b);}
+        int volume(){return (Math.abs(a.getX()-b.getX())+1)*(Math.abs(a.getY()-b.getY())+1)*(Math.abs(a.getZ()-b.getZ())+1);}
+    }
+    static String dimensions(BlockPos a,BlockPos b){
+        return (Math.abs((long)a.getX()-b.getX())+1)+" x "+(Math.abs((long)a.getY()-b.getY())+1)+" x "+(Math.abs((long)a.getZ()-b.getZ())+1);
     }
     static final List<Area> areas=new ArrayList<>();
     static Area selected;
