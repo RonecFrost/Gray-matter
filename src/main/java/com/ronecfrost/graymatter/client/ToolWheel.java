@@ -71,10 +71,12 @@ public final class ToolWheel extends Screen {
             button("Gather nearby items",left,top+36,w-26,27,()->{ControllerClient.gather(false);minecraft.setScreen(null);});
             button("Cancel gathering",left,top+70,w-26,24,()->{ControllerClient.gather(true);minecraft.setScreen(null);});
         }else if(page==Page.BLUEPRINTS){
-            button("Open blueprint library",left,top+12,w-26,24,()->minecraft.setScreen(new BlueprintScreen()));
-            button("Capture new area",left,top+42,w-26,24,()->{ControllerClient.selectTool(BuildShape.BLUEPRINT_CAPTURE);minecraft.setScreen(null);});
-            button("Equip last blueprint",left,top+72,w-26,24,()->{ControllerClient.selectTool(BuildShape.BLUEPRINT_PLACE);minecraft.setScreen(null);}).active=BlueprintLibrary.active!=null&&BlueprintLibrary.staged==null;
-            button("Adjust positioned blueprint",left,top+102,w-26,24,()->minecraft.setScreen(new BlueprintAdjustScreen(Page.BLUEPRINTS))).active=BlueprintLibrary.staged!=null;
+            int step=Math.max(17,Math.min(30,(h-48)/5)),bh=Math.min(24,step-3);
+            button("Open blueprint library",left,top+4,w-26,bh,()->minecraft.setScreen(new BlueprintScreen()));
+            button("Capture new area",left,top+4+step,w-26,bh,()->{ControllerClient.selectTool(BuildShape.BLUEPRINT_CAPTURE);minecraft.setScreen(null);});
+            button("Equip last blueprint",left,top+4+2*step,w-26,bh,()->{ControllerClient.selectTool(BuildShape.BLUEPRINT_PLACE);minecraft.setScreen(null);}).active=BlueprintLibrary.active!=null&&BlueprintLibrary.staged==null;
+            button("Adjust positioned blueprint",left,top+4+3*step,w-26,bh,()->minecraft.setScreen(new BlueprintAdjustScreen(Page.BLUEPRINTS))).active=BlueprintLibrary.staged!=null;
+            button("Cancel fabrication",left,top+4+4*step,w-26,bh,()->{BlueprintLibrary.cancelPrint();minecraft.setScreen(null);});
         }else if(page==Page.MOVEMENT){
             int bw=Math.min(176,w-26);
             movementPageToggle=button(ControllerClient.movementEnabled?"Disable movement":"Enable movement",mid-bw/2,top+42,bw,26,this::toggle);

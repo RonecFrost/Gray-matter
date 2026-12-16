@@ -11,7 +11,8 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 
 public final class BlueprintData{
-    public static final int MAX_AXIS=48,MAX_BLOCKS=4096,MAX_VOLUME=48*48*48;
+    public static final int MAX_AXIS=512,MAX_BLOCKS=1_000_000,MAX_VOLUME=16_777_216,MAX_PALETTE=32768;
+    public static final long MAX_FILE_BYTES=32L*1024*1024,MAX_FILE_NBT=512L*1024*1024;
     public record Plan(BlockPos size,Map<BlockPos,BlockState> blocks,int skipped){}
     /** Rotate around the minimum corner and normalize the new footprint. */
     public static Plan rotate(Plan plan,int turns){
@@ -37,24 +38,34 @@ public final class BlueprintData{
         return new BlockPos(l.getInt(0),l.getInt(1),l.getInt(2));
     }
     public static boolean validSize(BlockPos size){
-        return size.getX()>0&&size.getY()>0&&size.getZ()>0&&size.getX()<=MAX_AXIS&&size.getY()<=MAX_AXIS&&size.getZ()<=MAX_AXIS;
+        return size.getX()>0&&size.getY()>0&&size.getZ()>0&&size.getX()<=MAX_AXIS&&size.getY()<=MAX_AXIS&&size.getZ()<=MAX_AXIS&&volume(size)<=MAX_VOLUME;
     }
+    private static long volume(BlockPos size){return (long)size.getX()*size.getY()*size.getZ();}
+    private static void checkSize(BlockPos size){
+        if(!validSize(size))throw new IllegalArgumentException("Maximum 512 blocks per axis and 16,777,216 cubic volume");
+    }
+    private static List<BlockState> readPalette(ListTag palette,HolderGetter<Block> registry){
+        if(palette.isEmpty()||palette.size()>MAX_PALETTE)throw new IllegalArgumentException("Invalid or oversized palette");
+        List<BlockState> states=new ArrayList<>(palette.size());
+        for(int i=0;i<palette.size();i++){
+            CompoundTag p=palette.getCompound(i);ResourceLocation id=ResourceLocation.tryParse(p.getString("Name"));
+            if(id==null||!BuiltInRegistries.BLOCK.containsKey(id))states.add(null);
+            else states.add(NbtUtils.readBlockState(registry,p));
+        }
+        return states;
+    }
+    private static boolean inside(BlockPos p,BlockPos size){return p.getX()>=0&&p.getY()>=0&&p.getZ()>=0&&p.getX()<size.getX()&&p.getY()<size.getY()&&p.getZ()<size.getZ();}
     public static Plan parse(CompoundTag tag,HolderGetter<Block> registry){
         BlockPos size=position(tag.getList("size",Tag.TAG_INT));
-        if(!validSize(size))throw new IllegalArgumentException("Maximum dimensions: 48 x 48 x 48");
+        checkSize(size);
         ListTag palette=tag.getList("palette",Tag.TAG_COMPOUND);
         if(palette.isEmpty()&&tag.contains("palettes",Tag.TAG_LIST)){
             ListTag palettes=tag.getList("palettes",Tag.TAG_LIST);
             if(!palettes.isEmpty())palette=palettes.getList(0);
         }
         ListTag blocks=tag.getList("blocks",Tag.TAG_COMPOUND);
-        if(palette.isEmpty()||palette.size()>8192||blocks.size()>MAX_VOLUME)throw new IllegalArgumentException("Invalid or oversized schematic");
-        List<BlockState> states=new ArrayList<>();int skipped=0;
-        for(int i=0;i<palette.size();i++){
-            CompoundTag p=palette.getCompound(i);ResourceLocation id=ResourceLocation.tryParse(p.getString("Name"));
-            if(id==null||!BuiltInRegistries.BLOCK.containsKey(id))states.add(null);
-            else states.add(NbtUtils.readBlockState(registry,p));
-        }
+        if(blocks.size()>volume(size))throw new IllegalArgumentException("Too many entries for schematic volume");
+        List<BlockState> states=readPalette(palette,registry);int skipped=0;
         Map<BlockPos,BlockState> output=new LinkedHashMap<>();
         for(int i=0;i<blocks.size();i++){
             CompoundTag entry=blocks.getCompound(i);BlockPos pos=position(entry.getList("pos",Tag.TAG_INT));
@@ -66,7 +77,40 @@ public final class BlueprintData{
             if(state.isAir()||state.is(Blocks.STRUCTURE_VOID))continue;
             if(!printable(state)){skipped++;continue;}
             output.put(pos,state);
-            if(output.size()>MAX_BLOCKS)throw new IllegalArgumentException("Maximum 4,096 printable blocks");
+            if(output.size()>MAX_BLOCKS)throw new IllegalArgumentException("Maximum 1,000,000 printable blocks");
+        }
+        return new Plan(size,Collections.unmodifiableMap(output),skipped);
+    }
+    /** Compact private wire format: a palette plus two primitive arrays, never imported entity or block-entity NBT. */
+    public static CompoundTag compact(Plan plan){
+        checkSize(plan.size());
+        if(plan.blocks().size()>MAX_BLOCKS)throw new IllegalArgumentException("Too many printable blocks");
+        CompoundTag data=new CompoundTag();data.put("size",coords(plan.size()));
+        ListTag palette=new ListTag();Map<BlockState,Integer> ids=new HashMap<>();
+        int[] positions=new int[plan.blocks().size()],indices=new int[positions.length];int i=0;
+        for(var e:plan.blocks().entrySet()){
+            BlockPos p=e.getKey();
+            positions[i]=p.getX()|(p.getY()<<9)|(p.getZ()<<18);
+            indices[i]=ids.computeIfAbsent(e.getValue(),state->{int n=palette.size();palette.add(NbtUtils.writeBlockState(state));return n;});i++;
+        }
+        if(palette.size()>MAX_PALETTE)throw new IllegalArgumentException("Schematic has too many distinct block states");
+        data.put("palette",palette);data.putIntArray("positions",positions);data.putIntArray("indices",indices);
+        return data;
+    }
+    public static Plan parseCompact(CompoundTag tag,HolderGetter<Block> registry){
+        BlockPos size=position(tag.getList("size",Tag.TAG_INT));checkSize(size);
+        List<BlockState> states=readPalette(tag.getList("palette",Tag.TAG_COMPOUND),registry);
+        int[] positions=tag.getIntArray("positions"),indices=tag.getIntArray("indices");
+        if(positions.length==0||positions.length!=indices.length||positions.length>MAX_BLOCKS||positions.length>volume(size))
+            throw new IllegalArgumentException("Invalid block count");
+        Map<BlockPos,BlockState> output=new LinkedHashMap<>();int skipped=0;
+        for(int i=0;i<positions.length;i++){
+            int packed=positions[i],index=indices[i];
+            BlockPos pos=new BlockPos(packed&511,(packed>>>9)&511,(packed>>>18)&511);
+            if((packed>>>27)!=0||!inside(pos,size)||index<0||index>=states.size())throw new IllegalArgumentException("Invalid schematic entry");
+            BlockState state=states.get(index);
+            if(state==null||!printable(state)){skipped++;continue;}
+            if(output.putIfAbsent(pos,state)!=null)throw new IllegalArgumentException("Duplicate schematic position");
         }
         return new Plan(size,Collections.unmodifiableMap(output),skipped);
     }

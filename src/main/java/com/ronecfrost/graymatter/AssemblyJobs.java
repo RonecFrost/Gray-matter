@@ -29,8 +29,9 @@ public final class AssemblyJobs {
     private static final Map<UUID,ArrayDeque<List<Placement>>> HISTORY=new HashMap<>();
     private static final Map<UUID,Batch> BATCHES=new LinkedHashMap<>();
     private static final class Task {
-        final BlockPos pos; int age;
-        Task(BlockPos pos){this.pos=pos;}
+        final BlockPos pos; final BlockState blueprintState; int age;
+        Task(BlockPos pos){this(pos,null);}
+        Task(BlockPos pos,BlockState state){this.pos=pos;blueprintState=state;}
     }
     private static final class Batch {
         final ServerLevel level; final InteractionHand hand; final boolean remove;
@@ -40,7 +41,8 @@ public final class AssemblyJobs {
         final List<Placement> placed=new ArrayList<>();
         Map<BlockPos,Placement> undo;
         boolean mining,mimicking,autoGather;
-        Map<BlockPos,BlockState> blueprint;
+        BlueprintWork blueprint;
+        int nextReport;
         net.minecraft.resources.ResourceLocation inventoryItem;
         Direction placementFace=Direction.UP;
         int mimicAction;
@@ -49,6 +51,42 @@ public final class AssemblyJobs {
         Batch(ServerPlayer p,InteractionHand hand,boolean remove,List<BlockPos> blocks,int speed){
             level=p.serverLevel();this.hand=hand;this.remove=remove;pending=new ArrayDeque<>(blocks);
             parallel=8+(56*speed/100);duration=20-(14*speed/100);
+        }
+    }
+    /** Sparse world-space work queues per chunk. Unloaded chunks wait instead of discarding their blocks. */
+    private record Cell(BlockPos pos,BlockState state){}
+    private static final class BlueprintWork{
+        final Map<Long,ArrayDeque<Cell>> chunks=new HashMap<>();
+        final ArrayDeque<Long> order=new ArrayDeque<>();
+        final int total;int remaining;
+        BlueprintWork(BlockPos origin,BlueprintData.Plan plan){
+            Map<Long,List<Cell>> groups=new LinkedHashMap<>();
+            for(var entry:plan.blocks().entrySet()){
+                BlockPos pos=origin.offset(entry.getKey());
+                groups.computeIfAbsent(key(pos),ignored->new ArrayList<>()).add(new Cell(pos,entry.getValue()));
+            }
+            for(var entry:groups.entrySet()){
+                entry.getValue().sort(Comparator.comparingInt(c->c.pos.getY()));
+                chunks.put(entry.getKey(),new ArrayDeque<>(entry.getValue()));order.addLast(entry.getKey());
+            }
+            total=remaining=plan.blocks().size();
+        }
+        private static long key(BlockPos pos){return ((long)(pos.getX()>>4)<<32)|((pos.getZ()>>4)&0xffffffffL);}
+        Cell take(ServerLevel level){
+            int attempts=Math.min(64,order.size());
+            while(attempts-->0){
+                long key=order.removeFirst();var queue=chunks.get(key);
+                if(!level.hasChunkAt(queue.getFirst().pos)){order.addLast(key);continue;}
+                Cell c=queue.removeFirst();remaining--;
+                if(queue.isEmpty())chunks.remove(key);else order.addLast(key);
+                return c;
+            }
+            return null;
+        }
+        void retry(Task task){
+            long key=key(task.pos);var queue=chunks.get(key);
+            if(queue==null){queue=new ArrayDeque<>();chunks.put(key,queue);order.addLast(key);}
+            queue.addFirst(new Cell(task.pos,task.blueprintState));remaining++;
         }
     }
     private static void message(ServerPlayer p,String text){p.displayClientMessage(Component.literal(text),true);}
@@ -86,6 +124,7 @@ public final class AssemblyJobs {
         message(p,(batch.mining?"Mining ":remove?"Reclaiming ":"Assembling ")+eligible.size()+" blocks");
     }
     public static void tick(ServerTickEvent.Post event){
+        BlueprintCommand.tick(event.getServer());
         particleBudget=SwarmRoutes.MAX_ROUTES;SwarmRoutes.begin();
         int globalActive=BATCHES.values().stream().mapToInt(x->x.active.size()).sum();
         Iterator<Map.Entry<UUID,Batch>> it=BATCHES.entrySet().iterator();
@@ -99,7 +138,36 @@ public final class AssemblyJobs {
             if(!(p.getItemInHand(b.hand).getItem() instanceof ControllerItem)){
                 message(p,"Nanite operation cancelled");remember(entry.getKey(),b);globalActive-=b.active.size();it.remove();continue;
             }
-            if(b.mining){
+            if(b.blueprint!=null){
+                boolean ready=ResourceTankItem.available(p)&&Supplies.total(p)>0;
+                if(!ready){
+                    for(Task task:b.active)b.blueprint.retry(task);
+                    globalActive-=b.active.size();b.active.clear();
+                }else{
+                    for(int n=0;n<128&&globalActive<GLOBAL_ACTIVE&&b.active.size()<b.parallel&&b.blueprint.remaining>0;n++){
+                        Cell cell=b.blueprint.take(b.level);if(cell==null)break;
+                        if(canPlaceBlueprint(p,cell.pos,b.hand)){b.active.add(new Task(cell.pos,cell.state));globalActive++;}
+                        else b.skipped++;
+                    }
+                    Iterator<Task> tasks=b.active.iterator();
+                    while(tasks.hasNext()){
+                        Task t=tasks.next();
+                        if(!b.level.hasChunkAt(t.pos)){b.blueprint.retry(t);tasks.remove();globalActive--;continue;}
+                        if(!canPlaceBlueprint(p,t.pos,b.hand)){b.skipped++;tasks.remove();globalActive--;continue;}
+                        if(t.age<=Math.max(0,b.duration-5)&&t.age%Math.max(1,b.duration/5)==0)emitWave(b.level,t.pos,t.age,p,b.hand,b.parallel,b.duration);
+                        if(++t.age>=b.duration){
+                            if(finishBlueprint(b.level,t.pos,p,b.hand,t.blueprintState))b.done++;else b.skipped++;
+                            tasks.remove();globalActive--;
+                        }
+                    }
+                }
+                int tick=event.getServer().getTickCount();
+                if(tick>=b.nextReport){
+                    b.nextReport=tick+100;
+                    String status=!ready?" | Waiting for supplies":b.active.isEmpty()&&b.blueprint.remaining>0?" | Move to load remaining chunks":"";
+                    message(p,"Blueprint: "+(b.done+b.skipped)+"/"+b.blueprint.total+" processed | "+b.done+" built"+(b.skipped>0?" | "+b.skipped+" skipped":"")+status);
+                }
+            }else if(b.mining){
                 for(int n=0;n<64&&globalActive<GLOBAL_ACTIVE&&b.active.size()<b.parallel&&!b.pending.isEmpty();n++){
                     BlockPos pos=b.pending.remove();if(mineable(p,pos)){b.active.add(new Task(pos));globalActive++;}else b.skipped++;
                 }
@@ -132,13 +200,12 @@ public final class AssemblyJobs {
                     if(t.age<=Math.max(0,b.duration-5)&&t.age%Math.max(1,b.duration/5)==0)emitWave(b.level,t.pos,t.age,p,b.hand,b.parallel,b.duration);
                     if(++t.age>=b.duration){
                         if(b.inventoryItem!=null){if(finishInventory(p,b,t.pos))b.done++;else b.skipped++;}
-                        else if(b.blueprint!=null){if(finishBlueprint(b.level,t.pos,p,b.hand,b.blueprint.get(t.pos)))b.done++;else b.skipped++;}
                         else{Placement placed=finish(b.level,t.pos,p,b.hand);if(placed!=null){b.done++;b.placed.add(placed);}else b.skipped++;}
                         tasks.remove();globalActive--;
                     }
                 }
             }
-            if(b.pending.isEmpty()&&b.active.isEmpty()){
+            if(b.pending.isEmpty()&&b.active.isEmpty()&&(b.blueprint==null||b.blueprint.remaining==0)){
                 message(p,(b.undo!=null?"Undid ":b.mining?"Mined ":b.mimicking?"Reskinned ":b.inventoryItem!=null?"Placed ":b.blueprint!=null?"Fabricated ":b.remove?"Reclaimed ":"Built ")+b.done+" blocks"+(b.skipped>0?" ("+b.skipped+" skipped)":""));remember(entry.getKey(),b);it.remove();
             }
         }
@@ -179,28 +246,35 @@ public final class AssemblyJobs {
     public static void cancelInventoryPlacement(ServerPlayer p){
         Batch b=BATCHES.get(p.getUUID());if(b!=null&&b.inventoryItem!=null){BATCHES.remove(p.getUUID());message(p,"Placement cancelled; completed blocks retained");}
     }
+    public static void cancelBlueprint(ServerPlayer p){Batch b=BATCHES.get(p.getUUID());if(b!=null&&b.blueprint!=null){BATCHES.remove(p.getUUID());message(p,"Blueprint fabrication cancelled; completed blocks retained");}}
     public static void cancelMining(ServerPlayer p){
         Batch b=BATCHES.get(p.getUUID());if(b!=null&&b.mining){BATCHES.remove(p.getUUID());message(p,"Mining cancelled");}
     }
-    public static boolean blueprint(ServerPlayer p,BlockPos origin,net.minecraft.nbt.CompoundTag data,int speed,InteractionHand hand){
-        if(!ResourceTankItem.available(p)||Supplies.total(p)<=0){message(p,"Blueprint fabrication requires a resource tank and available nanites");return false;}
-        if(BATCHES.containsKey(p.getUUID())||BATCHES.size()>=MAX_BATCHES){message(p,"Nanite operation already running");return false;}
-        try{
-            BlueprintData.Plan plan=BlueprintData.parse(data,p.serverLevel().registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.BLOCK));
-            Map<BlockPos,BlockState> target=new LinkedHashMap<>();
-            for(var e:plan.blocks().entrySet()){
-                BlockPos pos=origin.offset(e.getKey());
-                if(!allowed(p,pos)){message(p,"Blueprint outside loaded construction range");return false;}
-                if(canPlace(p,pos,hand))target.put(pos,e.getValue());
-            }
-            if(target.isEmpty()){message(p,"No empty printable positions");return false;}
-            List<BlockPos> order=new ArrayList<>(target.keySet());order.sort(Comparator.comparingInt(BlockPos::getY));
-            Batch b=new Batch(p,hand,false,order,speed);b.blueprint=target;BATCHES.put(p.getUUID(),b);
-            message(p,"Fabricating "+target.size()+" real blocks ("+plan.skipped()+" unsupported skipped)");return true;
-        }catch(RuntimeException e){message(p,"Invalid schematic: "+e.getMessage());return false;}
+    static boolean canStartBlueprint(ServerPlayer p,BlockPos origin){
+        return allowed(p,origin)&&ResourceTankItem.available(p)&&Supplies.total(p)>0&&!BATCHES.containsKey(p.getUUID())&&BATCHES.size()<MAX_BATCHES;
+    }
+    /** The origin must be close when authorized; each target must still be loaded, empty and permitted.
+        Ordinary personal tools retain their 32-block range. No chunks are force-loaded. */
+    private static boolean canPlaceBlueprint(ServerPlayer p,BlockPos pos,InteractionHand hand){
+        ServerLevel l=p.serverLevel();
+        return !p.isSpectator()&&p.isAlive()&&p.getAbilities().mayBuild&&l.hasChunkAt(pos)&&!l.isOutsideBuildHeight(pos)&&
+            l.getWorldBorder().isWithinBounds(pos)&&l.mayInteract(p,pos)&&p.mayUseItemAt(pos,Direction.UP,p.getItemInHand(hand))&&
+            empty(l,pos);
+    }
+    public static boolean blueprint(ServerPlayer p,BlockPos origin,BlueprintData.Plan plan,int speed,InteractionHand hand){
+        if(!canStartBlueprint(p,origin)){message(p,"Blueprint requires nearby origin, resource tank, nanites and no active operation");return false;}
+        ServerLevel l=p.serverLevel();
+        BlockPos size=plan.size(),far=origin.offset(size.getX()-1,size.getY()-1,size.getZ()-1);
+        if(l.isOutsideBuildHeight(far)||!l.getWorldBorder().isWithinBounds(far)){message(p,"Blueprint extends outside world/build limits");return false;}
+        if(plan.blocks().isEmpty()){message(p,"No printable blocks");return false;}
+        long queued=BATCHES.values().stream().filter(b->b.blueprint!=null).mapToLong(b->b.blueprint.total).sum();
+        if(queued+plan.blocks().size()>2L*BlueprintData.MAX_BLOCKS){message(p,"Server's large blueprint queue is full; try again later");return false;}
+        Batch b=new Batch(p,hand,false,List.of(),speed);
+        b.blueprint=new BlueprintWork(origin,plan);BATCHES.put(p.getUUID(),b);
+        message(p,"Fabricating "+b.blueprint.total+" blocks; unloaded chunks wait, occupied/protected blocks are skipped");return true;
     }
     private static boolean finishBlueprint(ServerLevel l,BlockPos pos,ServerPlayer p,InteractionHand hand,BlockState state){
-        if(state==null||!ResourceTankItem.available(p)||Supplies.total(p)<=0||!canPlace(p,pos,hand)||!BlueprintData.printable(state))return false;
+        if(state==null||!ResourceTankItem.available(p)||Supplies.total(p)<=0||!canPlaceBlueprint(p,pos,hand)||!BlueprintData.printable(state))return false;
         BlockSnapshot snap=BlockSnapshot.create(l.dimension(),l,pos,Block.UPDATE_ALL);
         if(!l.setBlock(pos,state,Block.UPDATE_ALL))return false;
         if(EventHooks.onBlockPlace(p,snap,Direction.UP)){snap.restore();return false;}
@@ -403,5 +477,5 @@ public final class AssemblyJobs {
     public static void broken(net.neoforged.neoforge.event.level.BlockEvent.BreakEvent e){
         if(e.getLevel() instanceof ServerLevel l)LIVE.remove(new Location(l,e.getPos()));
     }
-    public static void stop(ServerStoppedEvent e){BATCHES.clear();HISTORY.clear();LIVE.clear();}
+    public static void stop(ServerStoppedEvent e){BATCHES.clear();HISTORY.clear();LIVE.clear();BlueprintCommand.stop();}
 }

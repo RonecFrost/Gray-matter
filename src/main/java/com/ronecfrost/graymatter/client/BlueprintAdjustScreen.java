@@ -51,7 +51,8 @@ final class BlueprintAdjustScreen extends Screen{
             g.drawCenteredString(font,font.plainSubstrByWidth(p.source().name(),w-24),x+w/2,y+32,0xdbe9ec);
             g.drawCenteredString(font,s.getX()+" x "+s.getY()+" x "+s.getZ()+" | "+p.turns()*90+"° | "+p.plan().blocks().size()+" blocks",x+w/2,y+44,0x9ce2e9);
             g.drawCenteredString(font,"Origin: "+p.origin().toShortString()+" | Nudge 1 block",x+w/2,y+57,0xc4d9df);
-            g.drawCenteredString(font,blocked>0?blocked+" occupied / unloaded positions":"Preview only - no blocks changed",x+w/2,y+h-44,blocked>0?0xffa580:0x9ce2e9);
+            String check=p.plan().blocks().size()>BlueprintLibrary.CHECK_LIMIT?"First "+BlueprintLibrary.CHECK_LIMIT+": "+blocked+" occupied / unloaded":blocked>0?blocked+" occupied / unloaded positions":"Preview only - no blocks changed";
+            g.drawCenteredString(font,check,x+w/2,y+h-44,blocked>0?0xffa580:0x9ce2e9);
         }
         for(Button b:widgets)b.render(g,mx,my,partial);
     }

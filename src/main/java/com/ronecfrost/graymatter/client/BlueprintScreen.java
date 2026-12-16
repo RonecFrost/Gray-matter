@@ -20,6 +20,8 @@ final class BlueprintScreen extends Screen{
     private Button use,prev,next;
     private BlueprintLibrary.Loaded selected;
     private String status="";
+    private int loadRevision;
+    private static boolean reading;
     private int x,y,w,h,rows,page;
     BlueprintScreen(){this(null,ToolWheel.Page.BLUEPRINTS);}
     BlueprintScreen(CompoundTag captured,ToolWheel.Page parent){super(Component.literal("Blueprints"));this.captured=captured;this.parent=parent;}
@@ -65,7 +67,22 @@ final class BlueprintScreen extends Screen{
         if(captured!=null||button!=0||mx<x+12||mx>x+w-12||my<y+88||my>=y+88+rows*19)return false;
         int index=page*rows+(int)((my-y-88)/19);
         if(index<filtered.size()){
-            try{selected=BlueprintLibrary.load(filtered.get(index));status="";}catch(Exception e){selected=null;status=e.getMessage();}
+            if(minecraft.level==null)return false;
+            if(reading){status="Waiting for current schematic to finish reading";return true;}
+            reading=true;
+            Path file=filtered.get(index);
+            var mc=minecraft;var level=mc.level;
+            var registry=level.registryAccess().lookupOrThrow(net.minecraft.core.registries.Registries.BLOCK);
+            int revision=++loadRevision;selected=null;status="Reading "+file.getFileName()+"...";
+            java.util.concurrent.CompletableFuture.supplyAsync(()->{
+                try{return BlueprintLibrary.load(file,registry);}
+                catch(java.io.IOException ex){throw new java.util.concurrent.CompletionException(ex);}
+            },Util.backgroundExecutor()).whenComplete((loaded,error)->mc.execute(()->{
+                reading=false;
+                if(mc.screen!=this||mc.level!=level||revision!=loadRevision)return;
+                if(error==null){selected=loaded;status="";}
+                else{selected=null;Throwable cause=error.getCause()==null?error:error.getCause();status=String.valueOf(cause.getMessage());}
+            }));
             return true;
         }return false;
     }

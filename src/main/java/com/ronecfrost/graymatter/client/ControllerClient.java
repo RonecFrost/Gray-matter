@@ -223,7 +223,7 @@ public final class ControllerClient {
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
         Minecraft mc=Minecraft.getInstance();
         if(world!=mc.level){world=mc.level;miningHeld=false;nextMineTick=0;BlueprintLibrary.reset();anchor=null;sampling=false;tool=BuildShape.SINGLE;placement=BuildShape.SINGLE;inventoryMode=false;inventoryItem=null;inventoryShape=BuildShape.SINGLE;ToolWheel.resetPage();undoOrder.clear();debugProperties.clear();captured=false;freeAim=false;movementSent=false;movementEnabled=false;lastInput=-1;lastInputTick=-100;}
-        AreaStore.sync(mc);
+        AreaStore.sync(mc);BlueprintLibrary.tickUpload();
         boolean holding=!held(mc).isEmpty();
         boolean carrying=Supplies.hasController(mc.player);
         if(mc.player!=null&&mc.getConnection()!=null){

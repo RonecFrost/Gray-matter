@@ -13,7 +13,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 
 /** Create and vanilla structure blocks share this compressed NBT format. */
 final class BlueprintLibrary {
-    record Loaded(String name,CompoundTag data,BlueprintData.Plan plan){}
+    record Loaded(String name,BlueprintData.Plan plan){}
     static Loaded active;
     record Staged(Loaded source,BlockPos origin,int turns,BlueprintData.Plan plan){
         net.minecraft.world.phys.AABB bounds(){
@@ -28,11 +28,14 @@ final class BlueprintLibrary {
     private static int cachedTurns=-1;
     private static int nextRequest=0,awaiting=0;
     private static Staged submitted;
-    static void reset(){active=null;staged=null;turns=0;repositioning=false;aimingPlan=null;cachedSource=null;cachedTurns=-1;awaiting=0;submitted=null;}
+    private static byte[] upload;
+    private static int uploadOffset,uploadSpeed,uploadTicks;
+    static final int CHECK_LIMIT=8192;
+    static void reset(){BlueprintRenderer.reset();active=null;staged=null;turns=0;repositioning=false;aimingPlan=null;cachedSource=null;cachedTurns=-1;awaiting=0;submitted=null;upload=null;uploadOffset=0;uploadTicks=0;}
     static boolean busy(){return awaiting!=0;}
     static boolean equip(Loaded loaded){
         if(staged!=null){ControllerClient.notifyPlayer("Adjust or cancel the positioned blueprint first");return false;}
-        active=loaded;turns=0;repositioning=false;return true;
+        active=loaded;turns=0;repositioning=false;cachedSource=null;aimingPlan=null;BlueprintRenderer.reset();return true;
     }
     static BlueprintData.Plan aimed(){
         if(active==null)return null;
@@ -66,13 +69,14 @@ final class BlueprintLibrary {
     }
     static int obstructed(){
         Minecraft mc=Minecraft.getInstance();if(staged==null||mc.level==null)return 0;int n=0;
-        for(BlockPos p:staged.plan.blocks().keySet()){BlockPos at=staged.origin.offset(p);if(!mc.level.hasChunkAt(at)||!mc.level.getBlockState(at).isAir())n++;}
+        int checked=0;
+        for(BlockPos p:staged.plan.blocks().keySet()){if(checked++>=CHECK_LIMIT)break;BlockPos at=staged.origin.offset(p);if(!mc.level.hasChunkAt(at)||!mc.level.getBlockState(at).isAir())n++;}
         return n;
     }
     static void result(int request,boolean accepted){
         if(request!=awaiting||awaiting==0)return;
         if(accepted&&staged==submitted){staged=null;repositioning=false;}
-        awaiting=0;submitted=null;
+        awaiting=0;submitted=null;upload=null;uploadOffset=0;uploadTicks=0;
     }
     static Path folder() throws java.io.IOException{
         return Files.createDirectories(Minecraft.getInstance().gameDirectory.toPath().resolve("schematics"));
@@ -80,14 +84,13 @@ final class BlueprintLibrary {
     static List<Path> list() throws java.io.IOException{
         try(var stream=Files.list(folder())){return stream.filter(p->Files.isRegularFile(p)&&p.getFileName().toString().toLowerCase(Locale.ROOT).endsWith(".nbt")).sorted(Comparator.comparing(p->p.getFileName().toString(),String.CASE_INSENSITIVE_ORDER)).toList();}
     }
-    static Loaded load(Path p) throws java.io.IOException{
-        if(Files.size(p)>2*1024*1024)throw new IllegalArgumentException("File exceeds 2 MiB");
-        CompoundTag tag=NbtIo.readCompressed(p,NbtAccounter.create(16L*1024*1024));
-        var registry=Minecraft.getInstance().level.registryAccess().lookupOrThrow(Registries.BLOCK);
+    static Loaded load(Path p,net.minecraft.core.HolderGetter<net.minecraft.world.level.block.Block> registry) throws java.io.IOException{
+        if(Files.size(p)>BlueprintData.MAX_FILE_BYTES)throw new IllegalArgumentException("File exceeds 32 MiB");
+        CompoundTag tag=NbtIo.readCompressed(p,NbtAccounter.create(BlueprintData.MAX_FILE_NBT));
         BlueprintData.Plan plan=BlueprintData.parse(tag,registry);
-        // Only send validated state/coordinate data, never arbitrary imported block entity or entity NBT.
-        CompoundTag clean=encode(plan.size(),plan.blocks());
-        return new Loaded(p.getFileName().toString(),clean,plan);
+        // Do not retain the source NBT or duplicate it in memory. Only validated blocks are uploaded.
+        if(plan.blocks().isEmpty())throw new IllegalArgumentException("No supported printable blocks");
+        return new Loaded(p.getFileName().toString(),plan);
     }
     static CompoundTag encode(BlockPos size,Map<BlockPos,BlockState> entries){
         CompoundTag data=new CompoundTag();data.putInt("DataVersion",SharedConstants.getCurrentVersion().getDataVersion().getVersion());
@@ -132,14 +135,45 @@ final class BlueprintLibrary {
     }
     static boolean fabricate(){
         Minecraft mc=Minecraft.getInstance();
-        if(staged==null||busy()||ControllerClient.held(mc).isEmpty())return false;
+        if(staged==null||busy()||ControllerClient.held(mc).isEmpty()||mc.getConnection()==null)return false;
         if(!ResourceTankItem.available(mc.player)||Supplies.total(mc.player)<=0){ControllerClient.notifyPlayer("Need a resource tank and available nanites");return false;}
+        int id=++nextRequest;if(id==0)id=++nextRequest;
+        final int request=id;
+        final Staged source=staged;
+        awaiting=request;submitted=source;uploadSpeed=ControllerClient.speed;uploadOffset=0;uploadTicks=0;
+        ControllerClient.notifyPlayer("Preparing schematic upload...");
+        // Compress on a worker. The plan is immutable and contains only validated block states.
+        java.util.concurrent.CompletableFuture.supplyAsync(()->{
+            try{return BlueprintCommand.pack(source.plan());}
+            catch(java.io.IOException ex){throw new java.util.concurrent.CompletionException(ex);}
+        },net.minecraft.Util.backgroundExecutor()).whenComplete((bytes,error)->mc.execute(()->{
+            if(awaiting!=request||submitted!=source)return;
+            if(error!=null){result(request,false);Throwable cause=error.getCause()==null?error:error.getCause();ControllerClient.notifyPlayer("Blueprint: "+cause.getMessage());return;}
+            upload=bytes;uploadOffset=0;uploadTicks=0;
+        }));
+        return true;
+    }
+    static void tickUpload(){
+        if(!busy())return;
+        Minecraft mc=Minecraft.getInstance();
+        if(mc.getConnection()==null){result(awaiting,false);return;}
+        if(++uploadTicks>1200){result(awaiting,false);ControllerClient.notifyPlayer("Blueprint upload timed out");return;}
+        if(upload==null)return;
         try{
-            byte[] payload=BlueprintCommand.pack(encode(staged.plan.size(),staged.plan.blocks()));
-            int request=++nextRequest;if(request==0)request=++nextRequest;
-            awaiting=request;submitted=staged;
-            PacketDistributor.sendToServer(new BlueprintCommand(staged.origin,payload,ControllerClient.speed,request));
-            return true;
-        }catch(Exception e){awaiting=0;submitted=null;ControllerClient.notifyPlayer(e.getMessage());return false;}
+            // Pace the reliable stream: four sub-30-KiB packets per client tick.
+            for(int n=0;n<4&&uploadOffset<upload.length;n++){
+                int end=Math.min(upload.length,uploadOffset+BlueprintCommand.CHUNK_BYTES);
+                PacketDistributor.sendToServer(new BlueprintCommand(submitted.origin(),uploadSpeed,awaiting,upload.length,uploadOffset,Arrays.copyOfRange(upload,uploadOffset,end)));
+                uploadOffset=end;
+            }
+            if(uploadOffset==upload.length){upload=null;uploadTicks=0;ControllerClient.notifyPlayer("Blueprint uploaded; validating construction...");}
+            else if(uploadTicks%10==0)ControllerClient.notifyPlayer("Uploading blueprint: "+(100L*uploadOffset/upload.length)+"%");
+        }catch(RuntimeException e){result(awaiting,false);ControllerClient.notifyPlayer("Blueprint upload failed: "+e.getMessage());}
+    }
+    static void cancelPrint(){
+        Minecraft mc=Minecraft.getInstance();
+        if(mc.getConnection()==null||ControllerClient.held(mc).isEmpty())return;
+        if(busy())result(awaiting,false);
+        PacketDistributor.sendToServer(new ControlCommand(7));
     }
 }
