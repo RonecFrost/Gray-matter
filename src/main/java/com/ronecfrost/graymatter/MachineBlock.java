@@ -60,7 +60,7 @@ public final class MachineBlock extends Block implements EntityBlock {
         if(tank()||kind==Industry.Kind.CORE||kind==Industry.Kind.CREATIVE_CORE||kind==Industry.Kind.CREATIVE_BURNER||kind==Industry.Kind.CREATIVE_FABRICATOR||p.isShiftKeyDown()){
             p.displayClientMessage(Component.literal(be.status()),false);return InteractionResult.CONSUME;
         }
-        p.openMenu(new SimpleMenuProvider((id,inv,player)->ChestMenu.oneRow(id,inv,be.inventory),Component.literal(be.status())));
+        p.openMenu(new SimpleMenuProvider((id,inv,player)->new ChestMenu(net.minecraft.world.inventory.MenuType.GENERIC_9x1,id,inv,be.inventory,1),Component.literal(be.status())));
         return InteractionResult.CONSUME;
     }
     @Override protected java.util.List<ItemStack> getDrops(BlockState state,net.minecraft.world.level.storage.loot.LootParams.Builder builder){

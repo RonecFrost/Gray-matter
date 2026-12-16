@@ -39,7 +39,7 @@ public final class Industry {
     private static void part(String name){var p=GrayMatter.ITEMS.register(name,()->new Item(new Item.Properties()));PARTS.put(name,p);DISPLAY.add(p);}
     private static void machine(Kind kind,String name){
         var b=GrayMatter.BLOCKS.register(name,()->new MachineBlock(kind,BlockBehaviour.Properties.of().strength(4f,6f).requiresCorrectToolForDrops().noOcclusion()));
-        MACHINES.put(kind,b);var i=GrayMatter.ITEMS.register(name,()->new BlockItem(b.get(),new Item.Properties()){
+        MACHINES.put(kind,b);DeferredItem<BlockItem> i=GrayMatter.ITEMS.register(name,()->new BlockItem(b.get(),new Item.Properties()){
             @Override public void appendHoverText(ItemStack stack,Item.TooltipContext ctx,List<net.minecraft.network.chat.Component> lines,TooltipFlag flag){
                 if(kind!=Kind.NANITE_TANK&&kind!=Kind.MATERIAL_TANK)return;
                 var data=stack.get(net.minecraft.core.component.DataComponents.BLOCK_ENTITY_DATA);
