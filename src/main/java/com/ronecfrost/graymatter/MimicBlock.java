@@ -19,7 +19,7 @@ public final class MimicBlock extends NaniteBlock implements EntityBlock {
             &&state.getRenderShape()==RenderShape.MODEL&&state.getBlock().asItem() instanceof BlockItem;
     }
     @Override public BlockEntity newBlockEntity(BlockPos pos,BlockState state){return new MimicEntity(pos,state);}
-    @Override protected RenderShape getRenderShape(BlockState state){return RenderShape.INVISIBLE;}
+    @Override protected RenderShape getRenderShape(BlockState state){return RenderShape.MODEL;}
     private BlockState appearance(BlockGetter level,BlockPos pos){
         return level.getBlockEntity(pos) instanceof MimicEntity e?e.appearance():GrayMatter.MATERIAL.get().defaultBlockState();
     }

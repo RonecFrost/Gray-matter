@@ -29,9 +29,11 @@ final class BlueprintLibrary {
     private static int nextRequest=0,awaiting=0;
     private static Staged submitted;
     private static byte[] upload;
-    private static int uploadOffset,uploadSpeed,uploadTicks;
+    private static int uploadOffset,uploadSpeed,uploadTicks,uploadMode;
+    static int constructionMode=0;
+    static String modeLabel(){return switch(constructionMode){case 1->"Replace conflicts";case 2->"Excavate footprint";default->"Skip occupied";};}
     static final int CHECK_LIMIT=8192;
-    static void reset(){BlueprintRenderer.reset();active=null;staged=null;turns=0;repositioning=false;aimingPlan=null;cachedSource=null;cachedTurns=-1;awaiting=0;submitted=null;upload=null;uploadOffset=0;uploadTicks=0;}
+    static void reset(){constructionMode=0;BlueprintRenderer.reset();active=null;staged=null;turns=0;repositioning=false;aimingPlan=null;cachedSource=null;cachedTurns=-1;awaiting=0;submitted=null;upload=null;uploadOffset=0;uploadTicks=0;}
     static boolean busy(){return awaiting!=0;}
     static boolean equip(Loaded loaded){
         if(staged!=null){ControllerClient.notifyPlayer("Adjust or cancel the positioned blueprint first");return false;}
@@ -140,7 +142,7 @@ final class BlueprintLibrary {
         int id=++nextRequest;if(id==0)id=++nextRequest;
         final int request=id;
         final Staged source=staged;
-        awaiting=request;submitted=source;uploadSpeed=ControllerClient.speed;uploadOffset=0;uploadTicks=0;
+        awaiting=request;submitted=source;uploadSpeed=ControllerClient.speed;uploadMode=constructionMode;uploadOffset=0;uploadTicks=0;
         ControllerClient.notifyPlayer("Preparing schematic upload...");
         // Compress on a worker. The plan is immutable and contains only validated block states.
         java.util.concurrent.CompletableFuture.supplyAsync(()->{
@@ -163,7 +165,7 @@ final class BlueprintLibrary {
             // Pace the reliable stream: four sub-30-KiB packets per client tick.
             for(int n=0;n<4&&uploadOffset<upload.length;n++){
                 int end=Math.min(upload.length,uploadOffset+BlueprintCommand.CHUNK_BYTES);
-                PacketDistributor.sendToServer(new BlueprintCommand(submitted.origin(),uploadSpeed,awaiting,upload.length,uploadOffset,Arrays.copyOfRange(upload,uploadOffset,end)));
+                PacketDistributor.sendToServer(new BlueprintCommand(submitted.origin(),uploadSpeed,awaiting,upload.length,uploadOffset,uploadMode,Arrays.copyOfRange(upload,uploadOffset,end)));
                 uploadOffset=end;
             }
             if(uploadOffset==upload.length){upload=null;uploadTicks=0;ControllerClient.notifyPlayer("Blueprint uploaded; validating construction...");}

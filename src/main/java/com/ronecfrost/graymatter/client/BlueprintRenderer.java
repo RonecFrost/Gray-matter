@@ -126,7 +126,7 @@ final class BlueprintRenderer{
                 emitted++;
                 if(tint<0)tint=0xffffff;
                 int red=(tint>>16)&255,green=(tint>>8)&255,blue=tint&255;
-                if(conflict){red=Math.max(190,red);green=green/2;blue=blue/2;}
+                if(conflict){red=Math.max(190,red);green=BlueprintLibrary.constructionMode>0?Math.max(120,green/2):green/2;blue=blue/2;}
                 else{red=(int)(red*.84);green=(int)(green*.98);blue=Math.min(255,(int)(blue*.95+12));}
                 Direction d=q.normal;float[] v=q.vertices;
                 for(int i=0;i<20;i+=5){
@@ -141,7 +141,7 @@ final class BlueprintRenderer{
         VertexConsumer lines=buffer.getBuffer(RenderType.lines());
         LevelRenderer.renderLineBox(pose,lines,bounds.inflate(.008).move(-cam.x,-cam.y,-cam.z),positioned?.95f:.35f,positioned?.78f:.9f,positioned?.3f:1f,.8f);
         for(BlockPos p:fallback)LevelRenderer.renderLineBox(pose,lines,new AABB(p).inflate(.003).move(-cam.x,-cam.y,-cam.z),.4f,.85f,1f,.65f);
-        for(BlockPos p:blocked)LevelRenderer.renderLineBox(pose,lines,new AABB(p).inflate(.004).move(-cam.x,-cam.y,-cam.z),1f,.3f,.2f,.8f);
+        for(BlockPos p:blocked)LevelRenderer.renderLineBox(pose,lines,new AABB(p).inflate(.004).move(-cam.x,-cam.y,-cam.z),1f,BlueprintLibrary.constructionMode>0?.65f:.3f,.2f,.8f);
         buffer.endBatch(RenderType.lines());
     }
 }

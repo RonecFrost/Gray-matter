@@ -78,6 +78,27 @@ public final class ItemTransport {
         if(ok)for(ItemEntity i:capture.drops)if(p.serverLevel().getEntity(i.getUUID())==i)enqueue(p,i,true);
         return ok;
     }
+    /** Construction can span many chunks. Return only the real drops of the authorized break,
+        using vanilla pickup; overflow is released at the builder's feet instead of buried in the build. */
+    public static boolean mineReturned(ServerPlayer p,BlockPos pos,List<ItemStack> creativeLoot,BooleanSupplier operation){
+        Capture previous=CAPTURE.get(),capture=new Capture(p,pos.immutable(),new ArrayList<>());
+        CAPTURE.set(capture);boolean ok;
+        try{ok=operation.getAsBoolean();}finally{if(previous==null)CAPTURE.remove();else CAPTURE.set(previous);}
+        if(!ok)return false;
+        for(ItemEntity item:capture.drops){
+            if(item.isRemoved()||p.serverLevel().getEntity(item.getUUID())!=item||!owned(item,p))continue;
+            item.setPos(p.getX(),p.getY()+.2,p.getZ());item.setDeltaMovement(Vec3.ZERO);item.setNoPickUpDelay();
+            item.playerTouch(p);
+            if(!item.isRemoved())item.setDefaultPickUpDelay();
+        }
+        // Creative's vanilla break path normally creates no loot. Use the precomputed normal loot
+        // only if vanilla did not produce any item entities and the break actually succeeded.
+        if(capture.drops.isEmpty())for(ItemStack stack:creativeLoot){
+            p.getInventory().add(stack);
+            if(!stack.isEmpty())p.drop(stack,false);
+        }
+        p.getInventory().setChanged();return true;
+    }
     public static void drops(BlockDropsEvent event){
         Capture c=CAPTURE.get();if(c!=null&&!event.isCanceled()&&event.getBreaker()==c.player&&event.getPos().equals(c.pos))c.drops.addAll(event.getDrops());
     }

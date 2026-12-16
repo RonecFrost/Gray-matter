@@ -13,7 +13,18 @@ import net.minecraft.world.level.block.state.BlockState;
 public final class BlueprintData{
     public static final int MAX_AXIS=512,MAX_BLOCKS=1_000_000,MAX_VOLUME=16_777_216,MAX_PALETTE=32768;
     public static final long MAX_FILE_BYTES=32L*1024*1024,MAX_FILE_NBT=512L*1024*1024;
-    public record Plan(BlockPos size,Map<BlockPos,BlockState> blocks,int skipped){}
+    /** Preserve skipped/structure-void cells during full-footprint excavation. */
+    public record Plan(BlockPos size,Map<BlockPos,BlockState> blocks,int skipped,BitSet preserved){
+        public Plan(BlockPos size,Map<BlockPos,BlockState> blocks,int skipped){this(size,blocks,skipped,new BitSet());}
+        public boolean preserve(BlockPos relative){return preserved.get(linear(relative,size));}
+    }
+    private static int linear(BlockPos p,BlockPos size){return p.getX()+size.getX()*(p.getZ()+size.getZ()*p.getY());}
+    private static BlockPos fromLinear(int i,BlockPos size){int x=i%size.getX();i/=size.getX();return new BlockPos(x,i/size.getZ(),i%size.getZ());}
+    private static BlockPos rotated(BlockPos p,BlockPos size,int n){return switch(n){
+        case 1->new BlockPos(size.getZ()-1-p.getZ(),p.getY(),p.getX());
+        case 2->new BlockPos(size.getX()-1-p.getX(),p.getY(),size.getZ()-1-p.getZ());
+        default->new BlockPos(p.getZ(),p.getY(),size.getX()-1-p.getX());
+    };}
     /** Rotate around the minimum corner and normalize the new footprint. */
     public static Plan rotate(Plan plan,int turns){
         int n=Math.floorMod(turns,4);if(n==0)return plan;
@@ -21,14 +32,14 @@ public final class BlueprintData{
         BlockPos size=plan.size();Map<BlockPos,BlockState> blocks=new LinkedHashMap<>();
         for(var entry:plan.blocks().entrySet()){
             BlockPos p=entry.getKey();
-            BlockPos dest=switch(n){
-                case 1->new BlockPos(size.getZ()-1-p.getZ(),p.getY(),p.getX());
-                case 2->new BlockPos(size.getX()-1-p.getX(),p.getY(),size.getZ()-1-p.getZ());
-                default->new BlockPos(p.getZ(),p.getY(),size.getX()-1-p.getX());
-            };
+            BlockPos dest=rotated(p,size,n);
             blocks.put(dest,entry.getValue().rotate(rotation));
         }
-        return new Plan(n%2==0?size:new BlockPos(size.getZ(),size.getY(),size.getX()),Collections.unmodifiableMap(blocks),plan.skipped());
+        BlockPos rotatedSize=n%2==0?size:new BlockPos(size.getZ(),size.getY(),size.getX());
+        BitSet preserved=new BitSet();
+        for(int i=plan.preserved.nextSetBit(0);i>=0;i=plan.preserved.nextSetBit(i+1))
+            preserved.set(linear(rotated(fromLinear(i,size),size,n),rotatedSize));
+        return new Plan(rotatedSize,Collections.unmodifiableMap(blocks),plan.skipped(),preserved);
     }
     public static ListTag coords(BlockPos p){
         ListTag l=new ListTag();l.add(IntTag.valueOf(p.getX()));l.add(IntTag.valueOf(p.getY()));l.add(IntTag.valueOf(p.getZ()));return l;
@@ -65,7 +76,7 @@ public final class BlueprintData{
         }
         ListTag blocks=tag.getList("blocks",Tag.TAG_COMPOUND);
         if(blocks.size()>volume(size))throw new IllegalArgumentException("Too many entries for schematic volume");
-        List<BlockState> states=readPalette(palette,registry);int skipped=0;
+        List<BlockState> states=readPalette(palette,registry);int skipped=0;BitSet preserved=new BitSet();
         Map<BlockPos,BlockState> output=new LinkedHashMap<>();
         for(int i=0;i<blocks.size();i++){
             CompoundTag entry=blocks.getCompound(i);BlockPos pos=position(entry.getList("pos",Tag.TAG_INT));
@@ -73,13 +84,14 @@ public final class BlueprintData{
             int index=entry.getInt("state");
             if(index<0||index>=states.size())throw new IllegalArgumentException("Invalid palette index");
             BlockState state=states.get(index);
-            if(state==null){skipped++;continue;}
-            if(state.isAir()||state.is(Blocks.STRUCTURE_VOID))continue;
-            if(!printable(state)){skipped++;continue;}
+            if(state==null){skipped++;preserved.set(linear(pos,size));continue;}
+            if(state.isAir())continue;
+            if(state.is(Blocks.STRUCTURE_VOID)){preserved.set(linear(pos,size));continue;}
+            if(!printable(state)){skipped++;preserved.set(linear(pos,size));continue;}
             output.put(pos,state);
             if(output.size()>MAX_BLOCKS)throw new IllegalArgumentException("Maximum 1,000,000 printable blocks");
         }
-        return new Plan(size,Collections.unmodifiableMap(output),skipped);
+        return new Plan(size,Collections.unmodifiableMap(output),skipped,preserved);
     }
     /** Compact private wire format: a palette plus two primitive arrays, never imported entity or block-entity NBT. */
     public static CompoundTag compact(Plan plan){
@@ -95,6 +107,7 @@ public final class BlueprintData{
         }
         if(palette.size()>MAX_PALETTE)throw new IllegalArgumentException("Schematic has too many distinct block states");
         data.put("palette",palette);data.putIntArray("positions",positions);data.putIntArray("indices",indices);
+        data.putLongArray("preserved",plan.preserved.toLongArray());
         return data;
     }
     public static Plan parseCompact(CompoundTag tag,HolderGetter<Block> registry){
@@ -104,15 +117,17 @@ public final class BlueprintData{
         if(positions.length==0||positions.length!=indices.length||positions.length>MAX_BLOCKS||positions.length>volume(size))
             throw new IllegalArgumentException("Invalid block count");
         Map<BlockPos,BlockState> output=new LinkedHashMap<>();int skipped=0;
+        BitSet preserved=BitSet.valueOf(tag.getLongArray("preserved"));
+        if(preserved.length()>volume(size))throw new IllegalArgumentException("Invalid preserved cells");
         for(int i=0;i<positions.length;i++){
             int packed=positions[i],index=indices[i];
             BlockPos pos=new BlockPos(packed&511,(packed>>>9)&511,(packed>>>18)&511);
             if((packed>>>27)!=0||!inside(pos,size)||index<0||index>=states.size())throw new IllegalArgumentException("Invalid schematic entry");
             BlockState state=states.get(index);
-            if(state==null||!printable(state)){skipped++;continue;}
+            if(state==null||!printable(state)){skipped++;preserved.set(linear(pos,size));continue;}
             if(output.putIfAbsent(pos,state)!=null)throw new IllegalArgumentException("Duplicate schematic position");
         }
-        return new Plan(size,Collections.unmodifiableMap(output),skipped);
+        return new Plan(size,Collections.unmodifiableMap(output),skipped,preserved);
     }
     public static boolean printable(BlockState s){
         return !s.isAir()&&!NaniteBlock.isMaterial(s)&&s.getFluidState().isEmpty()

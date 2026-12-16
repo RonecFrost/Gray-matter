@@ -59,7 +59,7 @@ public final class ClientEvents {
                 int stock=InventoryPlacement.count(mc.player,ControllerClient.inventoryItem);
                 g.drawString(mc.font,ControllerClient.inventoryPlacement()?"Available: "+stock+" | "+(stock<n?"May run out":"Release: place"):shape.mining()?"Release: mine | Left-click: cancel":"Scroll: adjust depth | Release: apply",x+8,y+66,0xbfcbd0,false);
             }else{
-                g.drawString(mc.font,ControllerClient.inventoryPlacement()?mc.font.plainSubstrByWidth(ControllerClient.inventoryLabel()+" | "+InventoryPlacement.count(mc.player,ControllerClient.inventoryItem)+" available",226):shape==BuildShape.MIMIC?"Mimic: "+mc.font.plainSubstrByWidth(ControllerClient.brushName+" / "+(ControllerClient.brushRotation*90)+"°",184):shape==BuildShape.ROTATE?(ControllerClient.debugStick?mc.font.plainSubstrByWidth(ControllerClient.debugLabel(mc),226):"Brush: "+mc.font.plainSubstrByWidth(ControllerClient.stateBrushLabel(),188)):shape==BuildShape.UNMIMIC?"Click to restore silver nanomaterial":shape==BuildShape.SELECT?"Ctrl+L: add | Ctrl+Shift+L: block":shape==BuildShape.AREA?"Drag to save an area":shape==BuildShape.MINE_SINGLE?"Hold to mine | Auto Gather: "+(ControllerClient.autoGather?"ON":"OFF"):shape.mining()?"Drag region | Auto Gather: "+(ControllerClient.autoGather?"ON":"OFF"):shape==BuildShape.BLUEPRINT_CAPTURE?"Drag region to save blueprint":shape==BuildShape.BLUEPRINT_PLACE&&BlueprintLibrary.active!=null?mc.font.plainSubstrByWidth(BlueprintLibrary.active.name()+" | "+BlueprintLibrary.turns*90+"°",226):"Right-click / drag to use tool",x+8,y+54,0xbfcbd0,false);
+                g.drawString(mc.font,ControllerClient.inventoryPlacement()?mc.font.plainSubstrByWidth(ControllerClient.inventoryLabel()+" | "+InventoryPlacement.count(mc.player,ControllerClient.inventoryItem)+" available",226):shape==BuildShape.MIMIC?"Mimic: "+mc.font.plainSubstrByWidth(ControllerClient.brushName+" / "+(ControllerClient.brushRotation*90)+"°",184):shape==BuildShape.ROTATE?(ControllerClient.debugStick?mc.font.plainSubstrByWidth(ControllerClient.debugLabel(mc),226):"Brush: "+mc.font.plainSubstrByWidth(ControllerClient.stateBrushLabel(),188)):shape==BuildShape.UNMIMIC?"Click to restore silver nanomaterial":shape==BuildShape.SELECT?"Ctrl+L: add | Ctrl+Shift+L: block":shape==BuildShape.AREA?"Drag to save an area":shape==BuildShape.MINE_SINGLE?"Hold to mine | Auto Gather: "+(ControllerClient.autoGather?"ON":"OFF"):shape.mining()?"Drag region | Auto Gather: "+(ControllerClient.autoGather?"ON":"OFF"):shape==BuildShape.BLUEPRINT_CAPTURE?"Drag region to save blueprint":shape==BuildShape.BLUEPRINT_PLACE&&BlueprintLibrary.active!=null?mc.font.plainSubstrByWidth(BlueprintLibrary.active.name()+" | "+BlueprintLibrary.turns*90+"°",226):ControllerClient.destructiveBuild()?"Replace ON: mine conflicting blocks":"Right-click / drag to use tool",x+8,y+54,0xbfcbd0,false);
                 g.drawString(mc.font,ControllerClient.inventoryPlacement()?"Right-click / drag | L: cancel":shape==BuildShape.BLUEPRINT_PLACE?ControllerClient.BLUEPRINT_ROTATE.getTranslatedKeyMessage().getString()+": rotate | R-click: position | L: cancel":shape==BuildShape.SELECT&&BlueprintLibrary.staged!=null?"Click hologram to adjust / fabricate":shape==BuildShape.ROTATE&&ControllerClient.debugStick?"L: property | R: value | Shift: reverse":ControllerClient.hasSelection()?AreaStore.summary():ControllerClient.SELECT_TOOL.getTranslatedKeyMessage().getString()+": select | Ctrl+Z: undo",x+8,y+66,0xbfcbd0,false);
             }
         }
@@ -106,7 +106,8 @@ public final class ClientEvents {
             boolean valid=BuildShape.validBounds(a,b)&&positions.size()<=BuildShape.MAX_BLOCKS&&
                 (shape==BuildShape.AREA||shape==BuildShape.BLUEPRINT_CAPTURE||shape.appearanceTool()||shape.removing()||Supplies.total(mc.player)>0);
             if(ControllerClient.inventoryPlacement())valid&=InventoryPlacement.count(mc.player,ControllerClient.inventoryItem)>0;
-            float red=valid?(shape.removing()?1f:.25f):1f,green=valid?(shape.removing()?.55f:.9f):.2f,blue=valid&&!shape.removing()?1f:.2f;
+            boolean removing=shape.removing()||ControllerClient.destructiveBuild();
+            float red=valid?(removing?1f:.25f):1f,green=valid?(removing?.55f:.9f):.2f,blue=valid&&!removing?1f:.2f;
             if(ControllerClient.anchor!=null&&(shape.mining()||shape==BuildShape.AREA||shape==BuildShape.BLUEPRINT_CAPTURE||ControllerClient.inventoryPlacement())){
                 // Use the actual generated shape, particularly the projected plane, rather than raw drag corners.
                 AABB cage=bounds(a,b);
@@ -121,7 +122,7 @@ public final class ClientEvents {
                 AABB box=bounds(a,b).inflate(.004).move(-cam.x,-cam.y,-cam.z);
                 LevelRenderer.renderLineBox(pose,buffer.getBuffer(RenderType.lines()),box,red,green,blue,.95f);
             }else for(BlockPos pos:positions){
-                boolean ok=shape==BuildShape.AREA||shape==BuildShape.BLUEPRINT_CAPTURE||(shape==BuildShape.ROTATE||shape==BuildShape.UNMIMIC?mc.level.getBlockState(pos).is(GrayMatter.MIMIC.get()):shape.mining()?!mc.level.getBlockState(pos).isAir()&&!NaniteBlock.isMaterial(mc.level.getBlockState(pos)):shape==BuildShape.MIMIC||shape.removing()?NaniteBlock.isMaterial(mc.level.getBlockState(pos)):mc.level.getBlockState(pos).isAir());
+                boolean ok=shape==BuildShape.AREA||shape==BuildShape.BLUEPRINT_CAPTURE||(shape==BuildShape.ROTATE||shape==BuildShape.UNMIMIC?mc.level.getBlockState(pos).is(GrayMatter.MIMIC.get()):shape.mining()?!mc.level.getBlockState(pos).isAir()&&!NaniteBlock.isMaterial(mc.level.getBlockState(pos)):shape==BuildShape.MIMIC||shape.removing()?NaniteBlock.isMaterial(mc.level.getBlockState(pos)):ControllerClient.destructiveBuild()||mc.level.getBlockState(pos).isAir());
                 float rr=ok?red:1f,gg=ok?green:.18f,bb=ok?blue:.18f;
                 AABB box=new AABB(pos).inflate(.002).move(-cam.x,-cam.y,-cam.z);
                 if(positions.size()<=64)DebugRenderer.renderFilledBox(pose,buffer,box.minX,box.minY,box.minZ,box.maxX,box.maxY,box.maxZ,rr,gg,bb,.12f);
@@ -134,6 +135,18 @@ public final class ClientEvents {
     @EventBusSubscriber(modid=GrayMatter.ID,value=Dist.CLIENT,bus=EventBusSubscriber.Bus.MOD)
     public static final class ModEvents {
         @SubscribeEvent public static void renderers(EntityRenderersEvent.RegisterRenderers event){event.registerBlockEntityRenderer(GrayMatter.MIMIC_ENTITY.get(),MimicRenderer::new);}
+        @SubscribeEvent public static void models(ModelEvent.ModifyBakingResult event){
+            var id=net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(GrayMatter.ID,"mimic_nanomaterial");
+            event.getModels().replaceAll((key,model)->key.id().equals(id)?new MimicBakedModel(model):model);
+        }
+        @SubscribeEvent public static void colors(RegisterColorHandlersEvent.Block event){
+            var colors=event.getBlockColors();
+            event.register((state,level,pos,tint)->{
+                if(level!=null&&pos!=null&&level.getBlockEntity(pos) instanceof MimicEntity e&&!NaniteBlock.isMaterial(e.appearance()))
+                    return colors.getColor(e.appearance(),level,pos,tint);
+                return -1;
+            },GrayMatter.MIMIC.get());
+        }
         @SubscribeEvent public static void particles(RegisterParticleProvidersEvent event){event.registerSpriteSet(GrayMatter.SWARM.get(),NaniteParticle.Provider::new);event.registerSpriteSet(GrayMatter.FAST_SWARM.get(),NaniteParticle.Provider::new);event.registerSpriteSet(GrayMatter.TENDRIL.get(),NaniteParticle.Provider::new);}
     }
 }

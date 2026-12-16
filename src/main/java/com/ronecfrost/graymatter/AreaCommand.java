@@ -10,19 +10,19 @@ import net.minecraft.world.InteractionHand;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
-public record AreaCommand(int tool, BlockPos first, BlockPos second, int speed,boolean hollow,boolean autoGather) implements CustomPacketPayload {
+public record AreaCommand(int tool, BlockPos first, BlockPos second, int speed,boolean hollow,boolean autoGather,boolean destructive) implements CustomPacketPayload {
     public static final Type<AreaCommand> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(GrayMatter.ID,"area_command"));
     public static final StreamCodec<RegistryFriendlyByteBuf,AreaCommand> CODEC = new StreamCodec<>() {
         @Override public AreaCommand decode(RegistryFriendlyByteBuf buf) {
-            return new AreaCommand(buf.readVarInt(),buf.readBlockPos(),buf.readBlockPos(),buf.readVarInt(),buf.readBoolean(),buf.readBoolean());
+            return new AreaCommand(buf.readVarInt(),buf.readBlockPos(),buf.readBlockPos(),buf.readVarInt(),buf.readBoolean(),buf.readBoolean(),buf.readBoolean());
         }
         @Override public void encode(RegistryFriendlyByteBuf buf, AreaCommand msg) {
-            buf.writeVarInt(msg.tool); buf.writeBlockPos(msg.first); buf.writeBlockPos(msg.second); buf.writeVarInt(msg.speed);buf.writeBoolean(msg.hollow);buf.writeBoolean(msg.autoGather);
+            buf.writeVarInt(msg.tool); buf.writeBlockPos(msg.first); buf.writeBlockPos(msg.second); buf.writeVarInt(msg.speed);buf.writeBoolean(msg.hollow);buf.writeBoolean(msg.autoGather);buf.writeBoolean(msg.destructive);
         }
     };
     @Override public Type<AreaCommand> type() { return TYPE; }
     public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("19").playToServer(TYPE,CODEC,AreaCommand::handle)
+        event.registrar("20").playToServer(TYPE,CODEC,AreaCommand::handle)
             .playToServer(ControlCommand.TYPE,ControlCommand.CODEC,ControlCommand::handle)
             .playToClient(LegPose.TYPE,LegPose.CODEC,LegPose::handle)
             .playToServer(MimicCommand.TYPE,MimicCommand.CODEC,MimicCommand::handle)
@@ -41,7 +41,7 @@ public record AreaCommand(int tool, BlockPos first, BlockPos second, int speed,b
             if(shape==BuildShape.SELECT||shape==BuildShape.MOVEMENT||shape==BuildShape.AREA||shape.appearanceTool()||shape.blueprint()) return;
             InteractionHand hand=p.getMainHandItem().getItem() instanceof ControllerItem?InteractionHand.MAIN_HAND:
                 p.getOffhandItem().getItem() instanceof ControllerItem?InteractionHand.OFF_HAND:null;
-            if(hand!=null) AssemblyJobs.area(p,shape,msg.first,msg.second,hand,Math.clamp(msg.speed,0,100),msg.hollow,msg.autoGather);
+            if(hand!=null) AssemblyJobs.area(p,shape,msg.first,msg.second,hand,Math.clamp(msg.speed,0,100),msg.hollow,msg.autoGather,msg.destructive);
         });
     }
 }

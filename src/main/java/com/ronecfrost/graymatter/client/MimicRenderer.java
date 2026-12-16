@@ -55,16 +55,15 @@ public final class MimicRenderer implements BlockEntityRenderer<MimicEntity>{
         }
         return result;
     }
+    @Override public boolean shouldRender(MimicEntity e,Vec3 camera){return e.visualAnimating()&&BlockEntityRenderer.super.shouldRender(e,camera);}
     @Override public void render(MimicEntity e,float tick,PoseStack pose,MultiBufferSource buffers,int packed,int overlay){
-        if(e.getLevel()==null)return;
+        if(e.getLevel()==null||!e.visualAnimating())return;
         BlockState state=e.appearance();int light=lighting(e,packed);
         double age=e.transitionStart()<0?100:e.getLevel().getGameTime()+tick-e.transitionStart();
         int shaping=e.reshape()?14:0;
-        // Finished models use the ordinary baked-model rendering path with corrected exterior light.
-        if(age>=shaping+24||age<0){
-            ctx.getBlockRenderDispatcher().renderSingleBlock(state,pose,buffers,light,OverlayTexture.NO_OVERLAY);
-            return;
-        }
+        // The normal chunk mesh takes over after the temporary transition.
+        if(age>=shaping+24)return;
+        age=Math.max(0,age);
         List<Face> faces=faces(state);
         if(faces.isEmpty()){ctx.getBlockRenderDispatcher().renderSingleBlock(state,pose,buffers,light,OverlayTexture.NO_OVERLAY);return;}
         Matrix4f matrix=pose.last().pose();

@@ -59,4 +59,4 @@ jobs:
           fi
           jar="build/libs/gray-matter-neoforge-1.21.1-$VERSION.jar"
           test -f "$jar"
-          gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | NeoForge 1.21.1" --notes "Minecraft 1.21.1 / NeoForge / Java 21. v0.5.12 increases imported schematic dimensions to 512 per axis and up to 1 million printable blocks, with fragmented uploads, chunk-aware placement, bounded previews and fabrication progress/cancellation." --latest
+          gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | NeoForge 1.21.1" --notes "Minecraft 1.21.1 / NeoForge / Java 21. v0.5.13 adds the Creative Nanite Tablet, optional conflict replacement and blueprint footprint excavation with material recovery, and chunk-mesh rendering for finished mimicked nanomaterial." --latest

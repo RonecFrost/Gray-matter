@@ -37,6 +37,8 @@ public final class ControllerClient {
     static void selectInventoryTool(BuildShape shape){BuildShape previous=placement;selectTool(shape);placement=previous;inventoryShape=shape;inventoryMode=true;}
     static String inventoryLabel(){var i=InventoryPlacement.item(inventoryItem);return i==null?"Choose material":i.getDescription().getString();}
     static boolean hollow=false;
+    static boolean destructive=false;
+    static boolean destructiveBuild(){return destructive&&!inventoryMode&&tool.placement();}
     static boolean autoGather=false;
     static void gather(boolean cancel){
         Minecraft mc=Minecraft.getInstance();if(mc.player==null||mc.getConnection()==null)return;
@@ -118,11 +120,11 @@ public final class ControllerClient {
     }
     static BlockPos target(Minecraft mc){
         if(mc.player==null)return null;
-        boolean existing=tool==BuildShape.AREA||tool==BuildShape.SELECT||tool.removing()||tool.appearanceTool()||tool==BuildShape.BLUEPRINT_CAPTURE;
+        boolean existing=tool==BuildShape.AREA||tool==BuildShape.SELECT||tool.removing()||tool.appearanceTool()||tool==BuildShape.BLUEPRINT_CAPTURE||destructiveBuild();
         HitResult hit=mc.player.pick(24,1f,false);
         if(!freeAim&&hit instanceof BlockHitResult b&&hit.getType()==HitResult.Type.BLOCK)
             return existing?b.getBlockPos():b.getBlockPos().relative(b.getDirection());
-        if(existing&&anchor==null&&tool!=BuildShape.AREA&&tool!=BuildShape.BLUEPRINT_CAPTURE)return null;
+        if(existing&&anchor==null&&tool!=BuildShape.AREA&&tool!=BuildShape.BLUEPRINT_CAPTURE&&!destructiveBuild())return null;
         Vec3 p=mc.player.getEyePosition().add(mc.player.getLookAngle().scale(depth));
         return BlockPos.containing(p);
     }
@@ -218,11 +220,11 @@ public final class ControllerClient {
             Minecraft mc=Minecraft.getInstance();if(InventoryPlacement.count(mc.player,inventoryItem)<=0){notifyPlayer("Choose an available block in Placement");return;}
             PacketDistributor.sendToServer(new InventoryPlaceCommand(inventoryItem,shape.ordinal(),a,b,speed,hollow&&shape.hollowable(),inventoryFace));return;
         }
-        if(!shape.removing())noteBuild();PacketDistributor.sendToServer(new AreaCommand(shape.ordinal(),a,b,speed,hollow&&shape.hollowable(),autoGather));
+        if(!shape.removing())noteBuild();PacketDistributor.sendToServer(new AreaCommand(shape.ordinal(),a,b,speed,hollow&&shape.hollowable(),autoGather,destructiveBuild()));
     }
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
         Minecraft mc=Minecraft.getInstance();
-        if(world!=mc.level){world=mc.level;miningHeld=false;nextMineTick=0;BlueprintLibrary.reset();anchor=null;sampling=false;tool=BuildShape.SINGLE;placement=BuildShape.SINGLE;inventoryMode=false;inventoryItem=null;inventoryShape=BuildShape.SINGLE;ToolWheel.resetPage();undoOrder.clear();debugProperties.clear();captured=false;freeAim=false;movementSent=false;movementEnabled=false;lastInput=-1;lastInputTick=-100;}
+        if(world!=mc.level){world=mc.level;miningHeld=false;nextMineTick=0;BlueprintLibrary.reset();anchor=null;sampling=false;tool=BuildShape.SINGLE;placement=BuildShape.SINGLE;inventoryMode=false;destructive=false;inventoryItem=null;inventoryShape=BuildShape.SINGLE;ToolWheel.resetPage();undoOrder.clear();debugProperties.clear();captured=false;freeAim=false;movementSent=false;movementEnabled=false;lastInput=-1;lastInputTick=-100;}
         AreaStore.sync(mc);BlueprintLibrary.tickUpload();
         boolean holding=!held(mc).isEmpty();
         boolean carrying=Supplies.hasController(mc.player);
@@ -249,7 +251,7 @@ public final class ControllerClient {
             if(GLFW.glfwGetMouseButton(mc.getWindow().getWindow(),GLFW.GLFW_MOUSE_BUTTON_RIGHT)==GLFW.GLFW_PRESS)mineHeld(mc);else miningHeld=false;
         }
         if(!holding)sampling=false;
-        LegRenderer.tick();SwarmRenderer.tick();
+        LegRenderer.tick();SwarmRenderer.tick();MimicVisuals.tick();
         while(BLUEPRINT_ROTATE.consumeClick())if(holding&&mc.screen==null&&tool==BuildShape.BLUEPRINT_PLACE)BlueprintLibrary.rotateAim(Screen.hasShiftDown()?-1:1);
         while(MOVEMENT.consumeClick())if(carrying&&mc.screen==null)toggleMovement();
         while(SELECT_TOOL.consumeClick())if(holding&&mc.screen==null){selectTool(BuildShape.SELECT);notifyPlayer("Select tool | Ctrl+left: multi-select");}

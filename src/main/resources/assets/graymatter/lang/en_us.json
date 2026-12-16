@@ -2,6 +2,8 @@
   "item.graymatter.nanite_storage": "Nanite Storage",
   "item.graymatter.creative_nanite_storage": "Creative Nanite Storage",
   "item.graymatter.nanite_controller": "Nanite Tablet",
+  "item.graymatter.creative_nanite_controller": "Creative Nanite Tablet",
+  "block.graymatter.mimic_nanomaterial": "Mimicked Nanomaterial",
   "block.graymatter.nanomaterial": "Nanomaterial",
   "itemGroup.graymatter.tools": "Gray Matter",
   "key.categories.graymatter": "Gray Matter",

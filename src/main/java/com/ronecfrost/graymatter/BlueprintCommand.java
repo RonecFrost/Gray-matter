@@ -18,20 +18,20 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /** Ordered, bounded upload fragments. No single large custom payload and no server-side file paths. */
-public record BlueprintCommand(BlockPos origin,int speed,int request,int total,int offset,byte[] data) implements CustomPacketPayload{
+public record BlueprintCommand(BlockPos origin,int speed,int request,int total,int offset,int mode,byte[] data) implements CustomPacketPayload{
     public static final int CHUNK_BYTES=24*1024,MAX_BYTES=16*1024*1024;
     private static final int GLOBAL_BYTES=64*1024*1024,IDLE_TICKS=600;
     private static final Map<UUID,Upload> UPLOADS=new HashMap<>();
     private static int reserved;
     private static final class Upload{
-        final ServerLevel level;final BlockPos origin;final int speed,request;final byte[] bytes;
+        final ServerLevel level;final BlockPos origin;final int speed,request,mode;final byte[] bytes;
         int received,lastTick;
-        Upload(ServerPlayer p,BlueprintCommand msg){level=p.serverLevel();origin=msg.origin;speed=msg.speed;request=msg.request;bytes=new byte[msg.total];lastTick=p.getServer().getTickCount();}
+        Upload(ServerPlayer p,BlueprintCommand msg){level=p.serverLevel();origin=msg.origin;speed=msg.speed;request=msg.request;mode=msg.mode;bytes=new byte[msg.total];lastTick=p.getServer().getTickCount();}
     }
     public static final Type<BlueprintCommand> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(GrayMatter.ID,"blueprint"));
     public static final StreamCodec<RegistryFriendlyByteBuf,BlueprintCommand> CODEC=new StreamCodec<>(){
-        public BlueprintCommand decode(RegistryFriendlyByteBuf b){return new BlueprintCommand(b.readBlockPos(),b.readVarInt(),b.readVarInt(),b.readVarInt(),b.readVarInt(),b.readByteArray(CHUNK_BYTES));}
-        public void encode(RegistryFriendlyByteBuf b,BlueprintCommand p){b.writeBlockPos(p.origin);b.writeVarInt(p.speed);b.writeVarInt(p.request);b.writeVarInt(p.total);b.writeVarInt(p.offset);b.writeByteArray(p.data);}
+        public BlueprintCommand decode(RegistryFriendlyByteBuf b){return new BlueprintCommand(b.readBlockPos(),b.readVarInt(),b.readVarInt(),b.readVarInt(),b.readVarInt(),b.readVarInt(),b.readByteArray(CHUNK_BYTES));}
+        public void encode(RegistryFriendlyByteBuf b,BlueprintCommand p){b.writeBlockPos(p.origin);b.writeVarInt(p.speed);b.writeVarInt(p.request);b.writeVarInt(p.total);b.writeVarInt(p.offset);b.writeVarInt(p.mode);b.writeByteArray(p.data);}
     };
     public static byte[] pack(BlueprintData.Plan plan) throws IOException{
         ByteArrayOutputStream bytes=new ByteArrayOutputStream();
@@ -50,7 +50,7 @@ public record BlueprintCommand(BlockPos origin,int speed,int request,int total,i
         UUID id=p.getUUID();Upload u=UPLOADS.get(id);
         InteractionHand hand=p.getMainHandItem().getItem() instanceof ControllerItem?InteractionHand.MAIN_HAND:
             p.getOffhandItem().getItem() instanceof ControllerItem?InteractionHand.OFF_HAND:null;
-        if(hand==null||p.isSpectator()||!p.isAlive()||msg.request==0||msg.total<=0||msg.total>MAX_BYTES||msg.offset<0||msg.offset>=msg.total||
+        if(hand==null||p.isSpectator()||!p.isAlive()||msg.request==0||msg.mode<0||msg.mode>2||msg.total<=0||msg.total>MAX_BYTES||msg.offset<0||msg.offset>=msg.total||
             msg.data==null||msg.data.length!=Math.min(CHUNK_BYTES,msg.total-msg.offset)){
             if(u!=null&&u.request==msg.request)remove(id);
             reject(p,msg.request,"Invalid blueprint upload");return;
@@ -62,7 +62,7 @@ public record BlueprintCommand(BlockPos origin,int speed,int request,int total,i
             }
             u=new Upload(p,msg);UPLOADS.put(id,u);reserved+=msg.total;
         }
-        if(u==null||u.request!=msg.request||u.received!=msg.offset||u.bytes.length!=msg.total||!u.origin.equals(msg.origin)||u.speed!=msg.speed||u.level!=p.serverLevel()){
+        if(u==null||u.request!=msg.request||u.received!=msg.offset||u.bytes.length!=msg.total||!u.origin.equals(msg.origin)||u.speed!=msg.speed||u.mode!=msg.mode||u.level!=p.serverLevel()){
             if(u!=null&&u.request==msg.request)remove(id);
             reject(p,msg.request,"Blueprint upload out of sequence");return;
         }
@@ -74,7 +74,7 @@ public record BlueprintCommand(BlockPos origin,int speed,int request,int total,i
         try{
             CompoundTag tag=NbtIo.readCompressed(new ByteArrayInputStream(u.bytes),NbtAccounter.create(64L*1024*1024));
             BlueprintData.Plan plan=BlueprintData.parseCompact(tag,p.serverLevel().registryAccess().lookupOrThrow(Registries.BLOCK));
-            accepted=AssemblyJobs.blueprint(p,u.origin,plan,Math.clamp(u.speed,0,100),hand);
+            accepted=AssemblyJobs.blueprint(p,u.origin,plan,Math.clamp(u.speed,0,100),hand,u.mode);
         }catch(IOException|RuntimeException e){p.displayClientMessage(Component.literal("Invalid blueprint data: "+e.getMessage()),true);}
         reply(p,msg.request,accepted);
     });}

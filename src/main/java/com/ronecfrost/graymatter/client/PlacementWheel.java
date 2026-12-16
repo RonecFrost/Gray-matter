@@ -10,12 +10,13 @@ import net.minecraft.network.chat.Component;
 final class PlacementWheel extends Screen {
     private static final BuildShape[] SHAPES={BuildShape.SINGLE,BuildShape.LINE,BuildShape.PLANE,BuildShape.SOLID,BuildShape.CIRCLE,BuildShape.CYLINDER,BuildShape.SPHERE};
     private int x,y,w,h,cx,cy,r;
-    private Button back,home,hollow,movement;
+    private Button back,home,hollow,movement,destructive;
     private final boolean inventory;
     PlacementWheel(){this(false);}
     PlacementWheel(boolean inventory){super(Component.literal("Placement tools"));this.inventory=inventory;}
     @Override public boolean isPauseScreen(){return false;}
     private String hollowLabel(){return "Hollow: "+(ControllerClient.hollow?"ON":"OFF");}
+    private String destructiveLabel(){return ControllerClient.destructive?"Replace: ON":"Replace: OFF";}
     private String movementLabel(){return "Legs: "+(ControllerClient.movementEnabled?"ON":"OFF");}
     @Override protected void init(){
         w=Math.min(356,width-12);h=Math.min(244,height-12);x=(width-w)/2;y=(height-h)/2;
@@ -23,7 +24,9 @@ final class PlacementWheel extends Screen {
         back=addRenderableWidget(Button.builder(Component.literal("<"),b->minecraft.setScreen(new ToolWheel(inventory?ToolWheel.Page.PLACEMENT:ToolWheel.Page.BUILD))).bounds(x+9,y+8,20,18).build());
         home=addRenderableWidget(Button.builder(Component.literal("Home"),b->{ToolWheel.home();minecraft.setScreen(new ToolWheel());}).bounds(x+33,y+8,38,18).build());
         movement=addRenderableWidget(Button.builder(Component.literal(movementLabel()),b->{ControllerClient.toggleMovement();b.setMessage(Component.literal(movementLabel()));}).bounds(x+w-73,y+8,64,18).build());
-        hollow=addRenderableWidget(Button.builder(Component.literal(hollowLabel()),b->{ControllerClient.hollow=!ControllerClient.hollow;b.setMessage(Component.literal(hollowLabel()));}).bounds(cx-57,y+h-26,114,19).build());
+        int buttonWidth=Math.min(144,(w-28)/2);
+        hollow=addRenderableWidget(Button.builder(Component.literal(hollowLabel()),b->{ControllerClient.hollow=!ControllerClient.hollow;b.setMessage(Component.literal(hollowLabel()));}).bounds(inventory?cx-57:cx-buttonWidth-3,y+h-26,inventory?114:buttonWidth,19).build());
+        if(!inventory)destructive=addRenderableWidget(Button.builder(Component.literal(destructiveLabel()),b->{ControllerClient.destructive=!ControllerClient.destructive;b.setMessage(Component.literal(destructiveLabel()));}).bounds(cx+3,y+h-26,buttonWidth,19).build());
     }
     private int sector(double xx,double yy){
         double a=Math.atan2(yy-cy,xx-cx)+Math.PI/2+Math.PI/SHAPES.length;
@@ -54,7 +57,7 @@ final class PlacementWheel extends Screen {
             g.drawCenteredString(font,SHAPES[i].label,cx+(int)(Math.cos(a)*r*.70),cy+(int)(Math.sin(a)*r*.70)-4,0xdbe9ec);
         }
         g.drawCenteredString(font,ControllerClient.hollow?"HOLLOW":"SOLID",cx,cy-4,0x9ce2e9);
-        back.render(g,mx,my,partial);home.render(g,mx,my,partial);movement.render(g,mx,my,partial);hollow.render(g,mx,my,partial);
+        back.render(g,mx,my,partial);home.render(g,mx,my,partial);movement.render(g,mx,my,partial);hollow.render(g,mx,my,partial);if(destructive!=null)destructive.render(g,mx,my,partial);
     }
     @Override public boolean mouseClicked(double mx,double my,int button){
         if(super.mouseClicked(mx,my,button))return true;

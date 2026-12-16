@@ -36,12 +36,13 @@ public final class AssemblyJobs {
     private static final class Batch {
         final ServerLevel level; final InteractionHand hand; final boolean remove;
         final ArrayDeque<BlockPos> pending; final List<Task> active=new ArrayList<>();
-        int done, skipped;
+        int done, skipped, cleared,clearSkipped;
         final int parallel,duration;
         final List<Placement> placed=new ArrayList<>();
         Map<BlockPos,Placement> undo;
-        boolean mining,mimicking,autoGather;
+        boolean mining,mimicking,autoGather,destructive;
         BlueprintWork blueprint;
+        ClearanceWork clearance;
         int nextReport;
         net.minecraft.resources.ResourceLocation inventoryItem;
         Direction placementFace=Direction.UP;
@@ -89,6 +90,40 @@ public final class AssemblyJobs {
             queue.addFirst(new Cell(task.pos,task.blueprintState));remaining++;
         }
     }
+    /** Streaming scan of air/void space in a schematic. Only one cursor per chunk column;
+        no allocation of millions of air positions. Scan top-down to reduce falling debris. */
+    private static final class ClearanceWork{
+        private static final class Slice{
+            final int minX,maxX,minZ,maxZ,minY;int x,z,y;
+            Slice(int minX,int maxX,int minZ,int maxZ,int minY,int maxY){
+                this.minX=minX;this.maxX=maxX;this.minZ=minZ;this.maxZ=maxZ;this.minY=minY;
+                x=minX;z=minZ;y=maxY;
+            }
+            BlockPos peek(){return new BlockPos(x,y,z);}
+            boolean advance(){if(++x>maxX){x=minX;if(++z>maxZ){z=minZ;y--;}}return y>=minY;}
+        }
+        final BlockPos origin;final BlueprintData.Plan plan;final ArrayDeque<Slice> slices=new ArrayDeque<>();
+        final int total;int remaining;
+        ClearanceWork(BlockPos origin,BlueprintData.Plan plan){
+            this.origin=origin;this.plan=plan;BlockPos size=plan.size();
+            int x0=origin.getX(),z0=origin.getZ(),y0=origin.getY(),x1=x0+size.getX()-1,z1=z0+size.getZ()-1,y1=y0+size.getY()-1;
+            total=remaining=size.getX()*size.getY()*size.getZ();
+            for(int cx=x0>>4;cx<=x1>>4;cx++)for(int cz=z0>>4;cz<=z1>>4;cz++)
+                slices.addLast(new Slice(Math.max(x0,cx<<4),Math.min(x1,(cx<<4)+15),Math.max(z0,cz<<4),Math.min(z1,(cz<<4)+15),y0,y1));
+        }
+        BlockPos take(ServerLevel level){
+            int attempts=Math.min(64,slices.size());
+            while(attempts-->0){
+                Slice slice=slices.removeFirst();BlockPos pos=slice.peek();
+                if(!level.hasChunkAt(pos)){slices.addLast(slice);continue;}
+                if(slice.advance())slices.addLast(slice);remaining--;return pos;
+            }
+            return null;
+        }
+        boolean isAirCell(BlockPos pos){
+            BlockPos rel=pos.subtract(origin);return !plan.blocks().containsKey(rel)&&!plan.preserve(rel);
+        }
+    }
     private static void message(ServerPlayer p,String text){p.displayClientMessage(Component.literal(text),true);}
     private static boolean allowed(ServerPlayer p,BlockPos pos){
         ServerLevel l=p.serverLevel();
@@ -96,13 +131,58 @@ public final class AssemblyJobs {
             l.getWorldBorder().isWithinBounds(pos)&&l.mayInteract(p,pos)&&p.getAbilities().mayBuild&&
             p.getEyePosition().distanceToSqr(Vec3.atCenterOf(pos))<=RANGE*RANGE;
     }
+    private static boolean noBlockingEntities(ServerLevel l,BlockPos pos){
+        return l.getEntities(null,new AABB(pos),e->!(e instanceof net.minecraft.world.entity.item.ItemEntity)&&!(e instanceof net.minecraft.world.entity.ExperienceOrb)).isEmpty();
+    }
     private static boolean empty(ServerLevel l,BlockPos pos){
-        return l.getBlockState(pos).isAir()&&l.getEntities(null,new AABB(pos)).isEmpty();
+        return l.getBlockState(pos).isAir()&&noBlockingEntities(l,pos);
+    }
+    private static boolean permitted(ServerPlayer p,BlockPos pos,InteractionHand hand,boolean remote){
+        ServerLevel l=p.serverLevel();
+        return (remote?!p.isSpectator()&&p.isAlive()&&p.getAbilities().mayBuild&&l.hasChunkAt(pos)&&!l.isOutsideBuildHeight(pos)&&
+            l.getWorldBorder().isWithinBounds(pos)&&l.mayInteract(p,pos):allowed(p,pos))&&p.mayUseItemAt(pos,Direction.UP,p.getItemInHand(hand));
+    }
+    private static boolean mayClear(ServerPlayer p,BlockPos pos,InteractionHand hand,boolean remote){
+        if(!permitted(p,pos,hand,remote))return false;
+        ServerLevel l=p.serverLevel();BlockState state=l.getBlockState(pos);
+        if(state.isAir())return true;
+        if(!noBlockingEntities(l,pos))return false;
+        if(NaniteBlock.isMaterial(state))return !Supplies.find(p,state.getValue(NaniteBlock.PAID)).isEmpty();
+        // Containers, machines, protected/admin blocks, fluids and unbreakable blocks are never excavated.
+        return !state.hasBlockEntity()&&state.getFluidState().isEmpty()&&state.getDestroySpeed(l,pos)>=0
+            &&!state.is(Blocks.STRUCTURE_VOID)&&!state.is(Blocks.LIGHT)&&!state.is(Blocks.BARRIER)&&!state.is(Blocks.END_PORTAL_FRAME);
+    }
+    private static boolean canBuildAt(ServerPlayer p,BlockPos pos,InteractionHand hand,boolean destructive,boolean remote,BlockState desired){
+        if(!permitted(p,pos,hand,remote))return false;
+        BlockState state=p.serverLevel().getBlockState(pos);
+        if(desired!=null&&state.equals(desired))return false;
+        if(desired==null&&state.is(GrayMatter.MATERIAL.get()))return false;
+        return state.isAir()?noBlockingEntities(p.serverLevel(),pos):destructive&&mayClear(p,pos,hand,remote);
+    }
+    private static boolean clearForBuild(ServerPlayer p,Batch batch,BlockPos pos,boolean remote){
+        ServerLevel l=p.serverLevel();BlockState state=l.getBlockState(pos);
+        if(state.isAir())return true;
+        if(!batch.destructive||Supplies.total(p)<=0||!mayClear(p,pos,batch.hand,remote))return false;
+        boolean ok;
+        if(NaniteBlock.isMaterial(state))ok=reclaim(p,pos,batch.hand,batch.parallel>16,remote);
+        else{
+            ItemStack tool=bestTool(state),previous=p.getMainHandItem();
+            List<ItemStack> creativeLoot=p.isCreative()&&l.getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_DOBLOCKDROPS)
+                ?Block.getDrops(state,l,pos,null,p,tool):List.of();
+            ok=ItemTransport.mineReturned(p,pos,creativeLoot,()->{
+                p.setItemInHand(InteractionHand.MAIN_HAND,tool);
+                try{return p.gameMode.destroyBlock(pos);}finally{p.setItemInHand(InteractionHand.MAIN_HAND,previous);}
+            });
+            if(ok)for(int n=0;n<16;n+=4)send(l,lattice(pos,n),handPosition(p,batch.hand),6);
+        }
+        if(ok&&l.getBlockState(pos).isAir()){batch.cleared++;return true;}
+        return false;
     }
     private static boolean canPlace(ServerPlayer p,BlockPos pos,InteractionHand h){
         return allowed(p,pos)&&p.mayUseItemAt(pos,Direction.UP,p.getItemInHand(h))&&empty(p.serverLevel(),pos);
     }
-    public static void area(ServerPlayer p,BuildShape shape,BlockPos a,BlockPos b,InteractionHand hand,int speed,boolean hollow,boolean autoGather){
+    public static void area(ServerPlayer p,BuildShape shape,BlockPos a,BlockPos b,InteractionHand hand,int speed,boolean hollow,boolean autoGather,boolean destructive){
+        destructive=destructive&&shape.placement();
         if(!allowed(p,a)||!allowed(p,b)||!BuildShape.validBounds(a,b)){
             message(p,"Area outside construction range");return;
         }
@@ -113,15 +193,15 @@ public final class AssemblyJobs {
         List<BlockPos> eligible=new ArrayList<>();
         for(BlockPos pos:blocks){
             if(!allowed(p,pos))continue;
-            if(shape.mining()?mineable(p,pos):remove?NaniteBlock.isMaterial(p.serverLevel().getBlockState(pos)):canPlace(p,pos,hand))
+            if(shape.mining()?mineable(p,pos):remove?NaniteBlock.isMaterial(p.serverLevel().getBlockState(pos)):canBuildAt(p,pos,hand,destructive,false,null))
                 eligible.add(pos);
         }
         if(eligible.isEmpty()){if(shape==BuildShape.MINE_SINGLE)return;message(p,shape.mining()?"No mineable blocks in selection":remove?"No nanomaterial in selection":"No empty build positions");return;}
         if(shape.mining()&&Supplies.total(p)<=0){message(p,"Need available nanites");return;}
         if(!remove&&Supplies.total(p)<eligible.size()){message(p,"Not enough nanites: "+eligible.size()+" required");return;}
         if(remove&&shape!=BuildShape.MINE&&Supplies.find(p,true).isEmpty()&&Supplies.find(p,false).isEmpty()){message(p,"No compatible reservoir");return;}
-        Batch batch=new Batch(p,hand,remove,eligible,speed);batch.mining=shape.mining();batch.autoGather=autoGather;BATCHES.put(p.getUUID(),batch);
-        message(p,(batch.mining?"Mining ":remove?"Reclaiming ":"Assembling ")+eligible.size()+" blocks");
+        Batch batch=new Batch(p,hand,remove,eligible,speed);batch.mining=shape.mining();batch.autoGather=autoGather;batch.destructive=destructive;BATCHES.put(p.getUUID(),batch);
+        message(p,(batch.mining?"Mining ":remove?"Reclaiming ":destructive?"Replacing / assembling ":"Assembling ")+eligible.size()+" blocks");
     }
     public static void tick(ServerTickEvent.Post event){
         BlueprintCommand.tick(event.getServer());
@@ -140,23 +220,43 @@ public final class AssemblyJobs {
             }
             if(b.blueprint!=null){
                 boolean ready=ResourceTankItem.available(p)&&Supplies.total(p)>0;
+                if(b.clearance!=null&&b.clearance.remaining>0){
+                    boolean waiting=false;
+                    if(ready){
+                        int mined=0;
+                        for(int n=0;n<512&&mined<Math.max(2,b.parallel/4)&&b.clearance.remaining>0;n++){
+                            BlockPos pos=b.clearance.take(b.level);if(pos==null){waiting=true;break;}
+                            if(!b.clearance.isAirCell(pos)||b.level.getBlockState(pos).isAir())continue;
+                            mined++;
+                            if(!clearForBuild(p,b,pos,true))b.clearSkipped++;
+                        }
+                    }
+                    int tick=event.getServer().getTickCount();
+                    if(tick>=b.nextReport||b.clearance.remaining==0){
+                        b.nextReport=tick+100;
+                        message(p,"Excavating blueprint: "+(b.clearance.total-b.clearance.remaining)+"/"+b.clearance.total+" checked | "+b.cleared+" mined"+
+                            (b.clearSkipped>0?" | "+b.clearSkipped+" protected/blocked":"")+(!ready?" | Waiting for supplies":waiting?" | Move to load remaining chunks":""));
+                    }
+                    if(b.clearance.remaining==0)b.clearance=null;
+                    continue;
+                }
                 if(!ready){
                     for(Task task:b.active)b.blueprint.retry(task);
                     globalActive-=b.active.size();b.active.clear();
                 }else{
                     for(int n=0;n<128&&globalActive<GLOBAL_ACTIVE&&b.active.size()<b.parallel&&b.blueprint.remaining>0;n++){
                         Cell cell=b.blueprint.take(b.level);if(cell==null)break;
-                        if(canPlaceBlueprint(p,cell.pos,b.hand)){b.active.add(new Task(cell.pos,cell.state));globalActive++;}
+                        if(canBuildAt(p,cell.pos,b.hand,b.destructive,true,cell.state)){b.active.add(new Task(cell.pos,cell.state));globalActive++;}
                         else b.skipped++;
                     }
                     Iterator<Task> tasks=b.active.iterator();
                     while(tasks.hasNext()){
                         Task t=tasks.next();
                         if(!b.level.hasChunkAt(t.pos)){b.blueprint.retry(t);tasks.remove();globalActive--;continue;}
-                        if(!canPlaceBlueprint(p,t.pos,b.hand)){b.skipped++;tasks.remove();globalActive--;continue;}
+                        if(!canBuildAt(p,t.pos,b.hand,b.destructive,true,t.blueprintState)){b.skipped++;tasks.remove();globalActive--;continue;}
                         if(t.age<=Math.max(0,b.duration-5)&&t.age%Math.max(1,b.duration/5)==0)emitWave(b.level,t.pos,t.age,p,b.hand,b.parallel,b.duration);
                         if(++t.age>=b.duration){
-                            if(finishBlueprint(b.level,t.pos,p,b.hand,t.blueprintState))b.done++;else b.skipped++;
+                            if(clearForBuild(p,b,t.pos,true)&&finishBlueprint(b.level,t.pos,p,b.hand,t.blueprintState))b.done++;else b.skipped++;
                             tasks.remove();globalActive--;
                         }
                     }
@@ -191,22 +291,22 @@ public final class AssemblyJobs {
                 // Bound both job count and work when obstructed.
                 for(int n=0;n<128&&globalActive<GLOBAL_ACTIVE&&b.active.size()<b.parallel&&!b.pending.isEmpty();n++){
                     BlockPos pos=b.pending.remove();
-                    if(canPlace(p,pos,b.hand)){b.active.add(new Task(pos));globalActive++;}else b.skipped++;
+                    if(b.inventoryItem!=null?canPlace(p,pos,b.hand):canBuildAt(p,pos,b.hand,b.destructive,false,null)){b.active.add(new Task(pos));globalActive++;}else b.skipped++;
                 }
                 Iterator<Task> tasks=b.active.iterator();
                 while(tasks.hasNext()){
                     Task t=tasks.next();
-                    if(!canPlace(p,t.pos,b.hand)){tasks.remove();globalActive--;b.skipped++;continue;}
+                    if(!(b.inventoryItem!=null?canPlace(p,t.pos,b.hand):canBuildAt(p,t.pos,b.hand,b.destructive,false,null))){tasks.remove();globalActive--;b.skipped++;continue;}
                     if(t.age<=Math.max(0,b.duration-5)&&t.age%Math.max(1,b.duration/5)==0)emitWave(b.level,t.pos,t.age,p,b.hand,b.parallel,b.duration);
                     if(++t.age>=b.duration){
                         if(b.inventoryItem!=null){if(finishInventory(p,b,t.pos))b.done++;else b.skipped++;}
-                        else{Placement placed=finish(b.level,t.pos,p,b.hand);if(placed!=null){b.done++;b.placed.add(placed);}else b.skipped++;}
+                        else{Placement placed=Supplies.total(p)>0&&clearForBuild(p,b,t.pos,false)?finish(b.level,t.pos,p,b.hand):null;if(placed!=null){b.done++;b.placed.add(placed);}else b.skipped++;}
                         tasks.remove();globalActive--;
                     }
                 }
             }
             if(b.pending.isEmpty()&&b.active.isEmpty()&&(b.blueprint==null||b.blueprint.remaining==0)){
-                message(p,(b.undo!=null?"Undid ":b.mining?"Mined ":b.mimicking?"Reskinned ":b.inventoryItem!=null?"Placed ":b.blueprint!=null?"Fabricated ":b.remove?"Reclaimed ":"Built ")+b.done+" blocks"+(b.skipped>0?" ("+b.skipped+" skipped)":""));remember(entry.getKey(),b);it.remove();
+                message(p,(b.undo!=null?"Undid ":b.mining?"Mined ":b.mimicking?"Reskinned ":b.inventoryItem!=null?"Placed ":b.blueprint!=null?"Fabricated ":b.remove?"Reclaimed ":"Built ")+b.done+" blocks"+(b.skipped>0?" ("+b.skipped+" skipped)":"")+(b.cleared>0?" | "+b.cleared+" cleared":"")+(b.clearSkipped>0?" | "+b.clearSkipped+" excavation cells skipped":""));remember(entry.getKey(),b);it.remove();
             }
         }
         ItemTransport.tick(event.getServer());
@@ -261,7 +361,7 @@ public final class AssemblyJobs {
             l.getWorldBorder().isWithinBounds(pos)&&l.mayInteract(p,pos)&&p.mayUseItemAt(pos,Direction.UP,p.getItemInHand(hand))&&
             empty(l,pos);
     }
-    public static boolean blueprint(ServerPlayer p,BlockPos origin,BlueprintData.Plan plan,int speed,InteractionHand hand){
+    public static boolean blueprint(ServerPlayer p,BlockPos origin,BlueprintData.Plan plan,int speed,InteractionHand hand,int mode){
         if(!canStartBlueprint(p,origin)){message(p,"Blueprint requires nearby origin, resource tank, nanites and no active operation");return false;}
         ServerLevel l=p.serverLevel();
         BlockPos size=plan.size(),far=origin.offset(size.getX()-1,size.getY()-1,size.getZ()-1);
@@ -270,8 +370,10 @@ public final class AssemblyJobs {
         long queued=BATCHES.values().stream().filter(b->b.blueprint!=null).mapToLong(b->b.blueprint.total).sum();
         if(queued+plan.blocks().size()>2L*BlueprintData.MAX_BLOCKS){message(p,"Server's large blueprint queue is full; try again later");return false;}
         Batch b=new Batch(p,hand,false,List.of(),speed);
-        b.blueprint=new BlueprintWork(origin,plan);BATCHES.put(p.getUUID(),b);
-        message(p,"Fabricating "+b.blueprint.total+" blocks; unloaded chunks wait, occupied/protected blocks are skipped");return true;
+        b.blueprint=new BlueprintWork(origin,plan);b.destructive=mode>0;
+        if(mode==2)b.clearance=new ClearanceWork(origin,plan);
+        BATCHES.put(p.getUUID(),b);
+        message(p,(mode==2?"Excavating footprint, then fabricating ":mode==1?"Replacing conflicts and fabricating ":"Fabricating ")+b.blueprint.total+" blocks; protected blocks stay");return true;
     }
     private static boolean finishBlueprint(ServerLevel l,BlockPos pos,ServerPlayer p,InteractionHand hand,BlockState state){
         if(state==null||!ResourceTankItem.available(p)||Supplies.total(p)<=0||!canPlaceBlueprint(p,pos,hand)||!BlueprintData.printable(state))return false;
@@ -312,8 +414,9 @@ public final class AssemblyJobs {
         if(particleBudget<=0)return;
         particleBudget--;SwarmRoutes.add(l,from,to,travel);
     }
-    private static boolean reclaim(ServerPlayer p,BlockPos pos,InteractionHand hand,boolean fast){
-        if(!allowed(p,pos)||!p.mayUseItemAt(pos,Direction.UP,p.getItemInHand(hand)))return false;
+    private static boolean reclaim(ServerPlayer p,BlockPos pos,InteractionHand hand,boolean fast){return reclaim(p,pos,hand,fast,false);}
+    private static boolean reclaim(ServerPlayer p,BlockPos pos,InteractionHand hand,boolean fast,boolean remote){
+        if(!permitted(p,pos,hand,remote))return false;
         ServerLevel l=p.serverLevel();BlockState state=l.getBlockState(pos);
         if(!NaniteBlock.isMaterial(state))return false;
         boolean paid=state.getValue(NaniteBlock.PAID);
@@ -334,19 +437,21 @@ public final class AssemblyJobs {
     private static boolean mine(ServerPlayer p,BlockPos pos,InteractionHand hand,boolean autoGather){
         if(!mineable(p,pos)||Supplies.total(p)<=0||!p.mayUseItemAt(pos,Direction.UP,p.getItemInHand(hand)))return false;
         // Use the vanilla server break path and its permission/loot hooks with an ephemeral appropriate tool.
-        var state=p.serverLevel().getBlockState(pos);
-        ItemStack best=new ItemStack(net.minecraft.world.item.Items.DIAMOND_PICKAXE);
-        for(var item:List.of(net.minecraft.world.item.Items.DIAMOND_AXE,net.minecraft.world.item.Items.DIAMOND_SHOVEL,net.minecraft.world.item.Items.DIAMOND_HOE,net.minecraft.world.item.Items.SHEARS)){
-            ItemStack test=new ItemStack(item);
-            if(test.getDestroySpeed(state)>best.getDestroySpeed(state))best=test;
-        }
-        ItemStack previous=p.getMainHandItem(),tool=best;
+        ItemStack tool=bestTool(p.serverLevel().getBlockState(pos)),previous=p.getMainHandItem();
         boolean ok=ItemTransport.mine(p,pos,autoGather,()->{
             p.setItemInHand(InteractionHand.MAIN_HAND,tool);
             try{return p.gameMode.destroyBlock(pos);}finally{p.setItemInHand(InteractionHand.MAIN_HAND,previous);}
         });
         if(ok&&!autoGather){Vec3 to=handPosition(p,hand);for(int n=0;n<32;n+=4)send(p.serverLevel(),lattice(pos,n),to,4);}
         return ok;
+    }
+    private static ItemStack bestTool(BlockState state){
+        ItemStack best=new ItemStack(net.minecraft.world.item.Items.DIAMOND_PICKAXE);
+        for(var item:List.of(net.minecraft.world.item.Items.DIAMOND_AXE,net.minecraft.world.item.Items.DIAMOND_SHOVEL,net.minecraft.world.item.Items.DIAMOND_HOE,net.minecraft.world.item.Items.SHEARS)){
+            ItemStack test=new ItemStack(item);
+            if(test.getDestroySpeed(state)>best.getDestroySpeed(state))best=test;
+        }
+        return best;
     }
     private static net.minecraft.world.level.block.Rotation rotation(int turns){
         return switch(turns){case 1->net.minecraft.world.level.block.Rotation.CLOCKWISE_90;
