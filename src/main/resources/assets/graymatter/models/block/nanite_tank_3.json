@@ -1,0 +1,14 @@
+{
+  "parent": "minecraft:block/block",
+  "loader": "neoforge:obj",
+  "model": "graymatter:models/block/tank_3.obj",
+  "render_type": "minecraft:translucent",
+  "automatic_culling": false,
+  "flip_v": true,
+  "emissive_ambient": false,
+  "textures": {
+    "glass": "graymatter:block/nanite_tank_glass",
+    "frame": "graymatter:block/steel_panel",
+    "particle": "graymatter:block/steel_panel"
+  }
+}

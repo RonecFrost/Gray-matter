@@ -1,0 +1,11 @@
+{
+  "replace": false,
+  "values": [
+    "graymatter:tin_ore",
+    "graymatter:deepslate_tin_ore",
+    "graymatter:silver_ore",
+    "graymatter:deepslate_silver_ore",
+    "graymatter:molybdenum_ore",
+    "graymatter:deepslate_molybdenum_ore"
+  ]
+}

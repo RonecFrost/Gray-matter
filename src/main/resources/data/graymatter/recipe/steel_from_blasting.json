@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:blasting",
+  "category": "misc",
+  "ingredient": {
+    "item": "graymatter:carbon_charged_iron"
+  },
+  "result": {
+    "id": "graymatter:steel_ingot"
+  },
+  "experience": 1,
+  "cookingtime": 100
+}

@@ -173,7 +173,7 @@ public final class AssemblyJobs {
                 p.setItemInHand(InteractionHand.MAIN_HAND,tool);
                 try{return p.gameMode.destroyBlock(pos);}finally{p.setItemInHand(InteractionHand.MAIN_HAND,previous);}
             });
-            if(ok)for(int n=0;n<16;n+=4)send(l,lattice(pos,n),handPosition(p,batch.hand),6);
+            if(ok){Supplies.consume(p,1);for(int n=0;n<16;n+=4)send(l,lattice(pos,n),handPosition(p,batch.hand),6);}
         }
         if(ok&&l.getBlockState(pos).isAir()){batch.cleared++;return true;}
         return false;
@@ -256,7 +256,7 @@ public final class AssemblyJobs {
                         if(!canBuildAt(p,t.pos,b.hand,b.destructive,true,t.blueprintState)){b.skipped++;tasks.remove();globalActive--;continue;}
                         if(t.age<=Math.max(0,b.duration-5)&&t.age%Math.max(1,b.duration/5)==0)emitWave(b.level,t.pos,t.age,p,b.hand,b.parallel,b.duration);
                         if(++t.age>=b.duration){
-                            if(clearForBuild(p,b,t.pos,true)&&finishBlueprint(b.level,t.pos,p,b.hand,t.blueprintState))b.done++;else b.skipped++;
+                            if(ResourceTankItem.has(p,t.blueprintState)&&Supplies.total(p)>(b.level.getBlockState(t.pos).isAir()?0:1)&&clearForBuild(p,b,t.pos,true)&&finishBlueprint(b.level,t.pos,p,b.hand,t.blueprintState))b.done++;else b.skipped++;
                             tasks.remove();globalActive--;
                         }
                     }
@@ -300,7 +300,7 @@ public final class AssemblyJobs {
                     if(t.age<=Math.max(0,b.duration-5)&&t.age%Math.max(1,b.duration/5)==0)emitWave(b.level,t.pos,t.age,p,b.hand,b.parallel,b.duration);
                     if(++t.age>=b.duration){
                         if(b.inventoryItem!=null){if(finishInventory(p,b,t.pos))b.done++;else b.skipped++;}
-                        else{Placement placed=Supplies.total(p)>0&&clearForBuild(p,b,t.pos,false)?finish(b.level,t.pos,p,b.hand):null;if(placed!=null){b.done++;b.placed.add(placed);}else b.skipped++;}
+                        else{Placement placed=Supplies.total(p)>(b.level.getBlockState(t.pos).isAir()?0:1)&&clearForBuild(p,b,t.pos,false)?finish(b.level,t.pos,p,b.hand):null;if(placed!=null){b.done++;b.placed.add(placed);}else b.skipped++;}
                         tasks.remove();globalActive--;
                     }
                 }
@@ -341,7 +341,7 @@ public final class AssemblyJobs {
         if(!ctx.getClickedPos().equals(pos)||!ctx.canPlace())return false;
         var result=stack.useOn(ctx);
         p.getInventory().setChanged();
-        return result.consumesAction()&&!b.level.getBlockState(pos).isAir();
+        boolean placed=result.consumesAction()&&!b.level.getBlockState(pos).isAir();if(placed)Supplies.consume(p,1);return placed;
     }
     public static void cancelInventoryPlacement(ServerPlayer p){
         Batch b=BATCHES.get(p.getUUID());if(b!=null&&b.inventoryItem!=null){BATCHES.remove(p.getUUID());message(p,"Placement cancelled; completed blocks retained");}
@@ -376,11 +376,11 @@ public final class AssemblyJobs {
         message(p,(mode==2?"Excavating footprint, then fabricating ":mode==1?"Replacing conflicts and fabricating ":"Fabricating ")+b.blueprint.total+" blocks; protected blocks stay");return true;
     }
     private static boolean finishBlueprint(ServerLevel l,BlockPos pos,ServerPlayer p,InteractionHand hand,BlockState state){
-        if(state==null||!ResourceTankItem.available(p)||Supplies.total(p)<=0||!canPlaceBlueprint(p,pos,hand)||!BlueprintData.printable(state))return false;
+        if(state==null||!ResourceTankItem.has(p,state)||Supplies.total(p)<=0||!canPlaceBlueprint(p,pos,hand)||!BlueprintData.printable(state))return false;
         BlockSnapshot snap=BlockSnapshot.create(l.dimension(),l,pos,Block.UPDATE_ALL);
         if(!l.setBlock(pos,state,Block.UPDATE_ALL))return false;
         if(EventHooks.onBlockPlace(p,snap,Direction.UP)){snap.restore();return false;}
-        return true;
+        ResourceTankItem.consume(p,state);Supplies.consume(p,1);return true;
     }
     private static Placement finish(ServerLevel l,BlockPos pos,ServerPlayer p,InteractionHand hand){
         ItemStack supply=Supplies.find(p,false);
@@ -442,6 +442,7 @@ public final class AssemblyJobs {
             p.setItemInHand(InteractionHand.MAIN_HAND,tool);
             try{return p.gameMode.destroyBlock(pos);}finally{p.setItemInHand(InteractionHand.MAIN_HAND,previous);}
         });
+        if(ok)Supplies.consume(p,1);
         if(ok&&!autoGather){Vec3 to=handPosition(p,hand);for(int n=0;n<32;n+=4)send(p.serverLevel(),lattice(pos,n),to,4);}
         return ok;
     }

@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "side": "graymatter:block/nanite_core_side",
+    "top": "graymatter:block/nanite_core_top",
+    "bottom": "graymatter:block/steel_panel"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:smelting",
+  "category": "misc",
+  "ingredient": {
+    "item": "graymatter:deepslate_molybdenum_ore"
+  },
+  "result": {
+    "id": "graymatter:molybdenum_ingot"
+  },
+  "experience": 0.7,
+  "cookingtime": 200
+}

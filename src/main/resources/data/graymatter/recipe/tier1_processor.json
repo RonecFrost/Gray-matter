@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "STS",
+    "RQR",
+    "STS"
+  ],
+  "key": {
+    "S": {
+      "tag": "c:ingots/silver"
+    },
+    "T": {
+      "tag": "c:ingots/tin"
+    },
+    "R": {
+      "item": "minecraft:redstone"
+    },
+    "Q": {
+      "tag": "c:silicon"
+    }
+  },
+  "result": {
+    "id": "graymatter:tier1_processor",
+    "count": 2
+  }
+}

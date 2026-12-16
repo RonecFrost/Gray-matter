@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "side": "graymatter:block/creative_power_supply_side",
+    "top": "graymatter:block/creative_power_supply_top",
+    "bottom": "graymatter:block/steel_panel"
+  }
+}

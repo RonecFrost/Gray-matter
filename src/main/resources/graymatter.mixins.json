@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.ronecfrost.graymatter",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "SteelFurnaceMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

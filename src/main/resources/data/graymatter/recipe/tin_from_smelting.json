@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:smelting",
+  "category": "misc",
+  "ingredient": {
+    "tag": "c:raw_materials/tin"
+  },
+  "result": {
+    "id": "graymatter:tin_ingot"
+  },
+  "experience": 0.7,
+  "cookingtime": 200
+}

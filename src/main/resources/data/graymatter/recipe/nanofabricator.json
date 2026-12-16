@@ -1,0 +1,30 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "SMS",
+    "PDP",
+    "STS"
+  ],
+  "key": {
+    "S": {
+      "tag": "c:ingots/steel"
+    },
+    "M": {
+      "item": "graymatter:euv_mirror"
+    },
+    "P": {
+      "item": "graymatter:tier1_processor"
+    },
+    "D": {
+      "item": "minecraft:diamond"
+    },
+    "T": {
+      "tag": "c:ingots/tin"
+    }
+  },
+  "result": {
+    "id": "graymatter:nanofabricator",
+    "count": 1
+  }
+}

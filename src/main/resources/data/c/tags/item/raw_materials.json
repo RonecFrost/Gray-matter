@@ -1,0 +1,8 @@
+{
+  "replace": false,
+  "values": [
+    "graymatter:raw_tin",
+    "graymatter:raw_silver",
+    "graymatter:raw_molybdenum"
+  ]
+}

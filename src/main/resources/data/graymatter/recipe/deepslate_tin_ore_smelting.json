@@ -1,0 +1,12 @@
+{
+  "type": "minecraft:smelting",
+  "category": "misc",
+  "ingredient": {
+    "item": "graymatter:deepslate_tin_ore"
+  },
+  "result": {
+    "id": "graymatter:tin_ingot"
+  },
+  "experience": 0.7,
+  "cookingtime": 200
+}

@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "MSM",
+    "SGS",
+    "MSM"
+  ],
+  "key": {
+    "M": {
+      "tag": "c:ingots/molybdenum"
+    },
+    "S": {
+      "tag": "c:silicon"
+    },
+    "G": {
+      "item": "minecraft:glass"
+    }
+  },
+  "result": {
+    "id": "graymatter:euv_mirror",
+    "count": 2
+  }
+}

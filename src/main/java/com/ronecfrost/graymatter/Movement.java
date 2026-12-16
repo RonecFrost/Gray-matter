@@ -456,6 +456,7 @@ public final class Movement {
             Session s=ACTIVE.get(id);
             if(!Supplies.hasController(p)||Supplies.total(p)<=0||!p.isAlive()||p.isSpectator()||p.serverLevel()!=s.level){stop(p);continue;}
             Vec3 move=intent(p,s);gait(p,s,move);
+            if(p.tickCount%20==0&&move.lengthSqr()>.0001)Supplies.consume(p,1);
             boolean supported=false;
             // Any real planted floor, wall, or ceiling corner can sustain the existing flight controls.
             for(Foot f:s.feet)if(valid(p,f.support())){supported=true;break;}

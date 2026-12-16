@@ -1,0 +1,196 @@
+{
+  "variants": {
+    "down=false,east=false,north=false,south=false,up=false,west=false": {
+      "model": "graymatter:block/nanite_tank_0"
+    },
+    "down=false,east=false,north=false,south=false,up=false,west=true": {
+      "model": "graymatter:block/nanite_tank_1"
+    },
+    "down=false,east=true,north=false,south=false,up=false,west=false": {
+      "model": "graymatter:block/nanite_tank_2"
+    },
+    "down=false,east=true,north=false,south=false,up=false,west=true": {
+      "model": "graymatter:block/nanite_tank_3"
+    },
+    "down=true,east=false,north=false,south=false,up=false,west=false": {
+      "model": "graymatter:block/nanite_tank_4"
+    },
+    "down=true,east=false,north=false,south=false,up=false,west=true": {
+      "model": "graymatter:block/nanite_tank_5"
+    },
+    "down=true,east=true,north=false,south=false,up=false,west=false": {
+      "model": "graymatter:block/nanite_tank_6"
+    },
+    "down=true,east=true,north=false,south=false,up=false,west=true": {
+      "model": "graymatter:block/nanite_tank_7"
+    },
+    "down=false,east=false,north=false,south=false,up=true,west=false": {
+      "model": "graymatter:block/nanite_tank_8"
+    },
+    "down=false,east=false,north=false,south=false,up=true,west=true": {
+      "model": "graymatter:block/nanite_tank_9"
+    },
+    "down=false,east=true,north=false,south=false,up=true,west=false": {
+      "model": "graymatter:block/nanite_tank_10"
+    },
+    "down=false,east=true,north=false,south=false,up=true,west=true": {
+      "model": "graymatter:block/nanite_tank_11"
+    },
+    "down=true,east=false,north=false,south=false,up=true,west=false": {
+      "model": "graymatter:block/nanite_tank_12"
+    },
+    "down=true,east=false,north=false,south=false,up=true,west=true": {
+      "model": "graymatter:block/nanite_tank_13"
+    },
+    "down=true,east=true,north=false,south=false,up=true,west=false": {
+      "model": "graymatter:block/nanite_tank_14"
+    },
+    "down=true,east=true,north=false,south=false,up=true,west=true": {
+      "model": "graymatter:block/nanite_tank_15"
+    },
+    "down=false,east=false,north=true,south=false,up=false,west=false": {
+      "model": "graymatter:block/nanite_tank_16"
+    },
+    "down=false,east=false,north=true,south=false,up=false,west=true": {
+      "model": "graymatter:block/nanite_tank_17"
+    },
+    "down=false,east=true,north=true,south=false,up=false,west=false": {
+      "model": "graymatter:block/nanite_tank_18"
+    },
+    "down=false,east=true,north=true,south=false,up=false,west=true": {
+      "model": "graymatter:block/nanite_tank_19"
+    },
+    "down=true,east=false,north=true,south=false,up=false,west=false": {
+      "model": "graymatter:block/nanite_tank_20"
+    },
+    "down=true,east=false,north=true,south=false,up=false,west=true": {
+      "model": "graymatter:block/nanite_tank_21"
+    },
+    "down=true,east=true,north=true,south=false,up=false,west=false": {
+      "model": "graymatter:block/nanite_tank_22"
+    },
+    "down=true,east=true,north=true,south=false,up=false,west=true": {
+      "model": "graymatter:block/nanite_tank_23"
+    },
+    "down=false,east=false,north=true,south=false,up=true,west=false": {
+      "model": "graymatter:block/nanite_tank_24"
+    },
+    "down=false,east=false,north=true,south=false,up=true,west=true": {
+      "model": "graymatter:block/nanite_tank_25"
+    },
+    "down=false,east=true,north=true,south=false,up=true,west=false": {
+      "model": "graymatter:block/nanite_tank_26"
+    },
+    "down=false,east=true,north=true,south=false,up=true,west=true": {
+      "model": "graymatter:block/nanite_tank_27"
+    },
+    "down=true,east=false,north=true,south=false,up=true,west=false": {
+      "model": "graymatter:block/nanite_tank_28"
+    },
+    "down=true,east=false,north=true,south=false,up=true,west=true": {
+      "model": "graymatter:block/nanite_tank_29"
+    },
+    "down=true,east=true,north=true,south=false,up=true,west=false": {
+      "model": "graymatter:block/nanite_tank_30"
+    },
+    "down=true,east=true,north=true,south=false,up=true,west=true": {
+      "model": "graymatter:block/nanite_tank_31"
+    },
+    "down=false,east=false,north=false,south=true,up=false,west=false": {
+      "model": "graymatter:block/nanite_tank_32"
+    },
+    "down=false,east=false,north=false,south=true,up=false,west=true": {
+      "model": "graymatter:block/nanite_tank_33"
+    },
+    "down=false,east=true,north=false,south=true,up=false,west=false": {
+      "model": "graymatter:block/nanite_tank_34"
+    },
+    "down=false,east=true,north=false,south=true,up=false,west=true": {
+      "model": "graymatter:block/nanite_tank_35"
+    },
+    "down=true,east=false,north=false,south=true,up=false,west=false": {
+      "model": "graymatter:block/nanite_tank_36"
+    },
+    "down=true,east=false,north=false,south=true,up=false,west=true": {
+      "model": "graymatter:block/nanite_tank_37"
+    },
+    "down=true,east=true,north=false,south=true,up=false,west=false": {
+      "model": "graymatter:block/nanite_tank_38"
+    },
+    "down=true,east=true,north=false,south=true,up=false,west=true": {
+      "model": "graymatter:block/nanite_tank_39"
+    },
+    "down=false,east=false,north=false,south=true,up=true,west=false": {
+      "model": "graymatter:block/nanite_tank_40"
+    },
+    "down=false,east=false,north=false,south=true,up=true,west=true": {
+      "model": "graymatter:block/nanite_tank_41"
+    },
+    "down=false,east=true,north=false,south=true,up=true,west=false": {
+      "model": "graymatter:block/nanite_tank_42"
+    },
+    "down=false,east=true,north=false,south=true,up=true,west=true": {
+      "model": "graymatter:block/nanite_tank_43"
+    },
+    "down=true,east=false,north=false,south=true,up=true,west=false": {
+      "model": "graymatter:block/nanite_tank_44"
+    },
+    "down=true,east=false,north=false,south=true,up=true,west=true": {
+      "model": "graymatter:block/nanite_tank_45"
+    },
+    "down=true,east=true,north=false,south=true,up=true,west=false": {
+      "model": "graymatter:block/nanite_tank_46"
+    },
+    "down=true,east=true,north=false,south=true,up=true,west=true": {
+      "model": "graymatter:block/nanite_tank_47"
+    },
+    "down=false,east=false,north=true,south=true,up=false,west=false": {
+      "model": "graymatter:block/nanite_tank_48"
+    },
+    "down=false,east=false,north=true,south=true,up=false,west=true": {
+      "model": "graymatter:block/nanite_tank_49"
+    },
+    "down=false,east=true,north=true,south=true,up=false,west=false": {
+      "model": "graymatter:block/nanite_tank_50"
+    },
+    "down=false,east=true,north=true,south=true,up=false,west=true": {
+      "model": "graymatter:block/nanite_tank_51"
+    },
+    "down=true,east=false,north=true,south=true,up=false,west=false": {
+      "model": "graymatter:block/nanite_tank_52"
+    },
+    "down=true,east=false,north=true,south=true,up=false,west=true": {
+      "model": "graymatter:block/nanite_tank_53"
+    },
+    "down=true,east=true,north=true,south=true,up=false,west=false": {
+      "model": "graymatter:block/nanite_tank_54"
+    },
+    "down=true,east=true,north=true,south=true,up=false,west=true": {
+      "model": "graymatter:block/nanite_tank_55"
+    },
+    "down=false,east=false,north=true,south=true,up=true,west=false": {
+      "model": "graymatter:block/nanite_tank_56"
+    },
+    "down=false,east=false,north=true,south=true,up=true,west=true": {
+      "model": "graymatter:block/nanite_tank_57"
+    },
+    "down=false,east=true,north=true,south=true,up=true,west=false": {
+      "model": "graymatter:block/nanite_tank_58"
+    },
+    "down=false,east=true,north=true,south=true,up=true,west=true": {
+      "model": "graymatter:block/nanite_tank_59"
+    },
+    "down=true,east=false,north=true,south=true,up=true,west=false": {
+      "model": "graymatter:block/nanite_tank_60"
+    },
+    "down=true,east=false,north=true,south=true,up=true,west=true": {
+      "model": "graymatter:block/nanite_tank_61"
+    },
+    "down=true,east=true,north=true,south=true,up=true,west=false": {
+      "model": "graymatter:block/nanite_tank_62"
+    },
+    "down=true,east=true,north=true,south=true,up=true,west=true": {
+      "model": "graymatter:block/nanite_tank_63"
+    }
+  }
+}

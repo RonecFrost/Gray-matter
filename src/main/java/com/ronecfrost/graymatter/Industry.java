@@ -1,0 +1,64 @@
+package com.ronecfrost.graymatter;
+
+import java.util.*;
+import net.minecraft.core.registries.Registries;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.state.BlockBehaviour;
+import net.minecraft.world.level.block.entity.BlockEntityType;
+import net.minecraft.world.item.*;
+import net.neoforged.neoforge.registries.*;
+import net.neoforged.neoforge.capabilities.*;
+
+public final class Industry {
+    public enum Kind { BURNER, FABRICATOR, RACK, CORE, CREATIVE_CORE, CREATIVE_BURNER, CREATIVE_FABRICATOR, NANITE_TANK, MATERIAL_TANK, PORT }
+    static final Map<String,DeferredItem<Item>> PARTS=new LinkedHashMap<>();
+    static final Map<String,DeferredBlock<Block>> ORES=new LinkedHashMap<>();
+    static final Map<Kind,DeferredBlock<MachineBlock>> MACHINES=new EnumMap<>(Kind.class);
+    static final Map<Kind,DeferredItem<BlockItem>> MACHINE_ITEMS=new EnumMap<>(Kind.class);
+    static final List<DeferredItem<?>> DISPLAY=new ArrayList<>();
+    static DeferredHolder<BlockEntityType<?>,BlockEntityType<MachineEntity>> ENTITY;
+    public static DeferredItem<ResourceTankItem> PORTABLE_MATERIAL;
+    static void register(){
+        for(String metal:List.of("tin","silver","molybdenum")){
+            part("raw_"+metal);part(metal+"_ingot");
+            for(String prefix:List.of("","deepslate_")){
+                String name=prefix+metal+"_ore";
+                var b=GrayMatter.BLOCKS.register(name,()->new Block(BlockBehaviour.Properties.of().strength(prefix.isEmpty()?3f:4.5f,3f).requiresCorrectToolForDrops()));
+                ORES.put(name,b);DISPLAY.add(GrayMatter.ITEMS.register(name,()->new BlockItem(b.get(),new Item.Properties())));
+            }
+        }
+        for(String p:List.of("steel_ingot","carbon_charged_iron","silicon","euv_mirror","tier1_processor","tier1_memory"))part(p);
+        machine(Kind.BURNER,"coal_burner");machine(Kind.FABRICATOR,"nanofabricator");
+        machine(Kind.RACK,"server_rack");machine(Kind.CORE,"nanite_core");
+        machine(Kind.CREATIVE_CORE,"creative_nanite_core");machine(Kind.CREATIVE_BURNER,"creative_power_supply");
+        machine(Kind.CREATIVE_FABRICATOR,"creative_nanofabricator");
+        machine(Kind.NANITE_TANK,"nanite_tank");machine(Kind.MATERIAL_TANK,"material_tank");machine(Kind.PORT,"nano_port");
+        PORTABLE_MATERIAL=GrayMatter.ITEMS.register("resource_tank",()->new ResourceTankItem(false));DISPLAY.add(PORTABLE_MATERIAL);
+        ENTITY=GrayMatter.BLOCK_ENTITIES.register("industry",()->BlockEntityType.Builder.of(MachineEntity::new,MACHINES.values().stream().map(DeferredBlock::get).toArray(Block[]::new)).build(null));
+    }
+    private static void part(String name){var p=GrayMatter.ITEMS.register(name,()->new Item(new Item.Properties()));PARTS.put(name,p);DISPLAY.add(p);}
+    private static void machine(Kind kind,String name){
+        var b=GrayMatter.BLOCKS.register(name,()->new MachineBlock(kind,BlockBehaviour.Properties.of().strength(4f,6f).requiresCorrectToolForDrops().noOcclusion()));
+        MACHINES.put(kind,b);var i=GrayMatter.ITEMS.register(name,()->new BlockItem(b.get(),new Item.Properties()){
+            @Override public void appendHoverText(ItemStack stack,Item.TooltipContext ctx,List<net.minecraft.network.chat.Component> lines,TooltipFlag flag){
+                if(kind!=Kind.NANITE_TANK&&kind!=Kind.MATERIAL_TANK)return;
+                var data=stack.get(net.minecraft.core.component.DataComponents.BLOCK_ENTITY_DATA);
+                int n=data==null?0:data.copyTag().getInt("Stock");
+                lines.add(net.minecraft.network.chat.Component.literal((kind==Kind.NANITE_TANK?"Nanites: ":"Material: ")+n+" / "+(kind==Kind.NANITE_TANK?MachineEntity.NANITE_CAP:MachineEntity.MAT_CAP)));
+                if(kind==Kind.MATERIAL_TANK&&n>0)lines.add(net.minecraft.network.chat.Component.literal(data.copyTag().getString("Material")));
+            }
+        });MACHINE_ITEMS.put(kind,i);DISPLAY.add(i);
+    }
+    static void portInteract(net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock e){
+        var level=e.getLevel();if(!(level.getBlockEntity(e.getPos()) instanceof MachineEntity be)||be.kind()!=Kind.PORT)return;
+        ItemStack s=e.getItemStack();if(!s.isEmpty()&&!(s.getItem() instanceof ResourceTankItem)&&!(s.getItem() instanceof ReservoirItem)&&!ResourceTankItem.validMaterial(s))return;
+        if(!level.isClientSide)be.portUse(e.getEntity(),s);
+        e.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);e.setCanceled(true);
+    }
+    static void capabilities(RegisterCapabilitiesEvent event){
+        event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK,ENTITY.get(),(be,side)->be.energyCapability());
+        event.registerBlockEntity(Capabilities.ItemHandler.BLOCK,ENTITY.get(),(be,side)->be.itemCapability());
+    }
+    public static Block coreBlock(boolean creative){return MACHINES.get(creative?Kind.CREATIVE_CORE:Kind.CORE).get();}
+    static boolean inTag(ItemStack stack,String tag){return stack.is(net.minecraft.tags.TagKey.create(Registries.ITEM,net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("c",tag)));}
+}

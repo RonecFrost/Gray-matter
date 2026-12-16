@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "graymatter:block/nanite_core"
+    }
+  }
+}

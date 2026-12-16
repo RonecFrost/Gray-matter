@@ -1,0 +1,7 @@
+{
+  "variants": {
+    "": {
+      "model": "graymatter:block/nano_port"
+    }
+  }
+}

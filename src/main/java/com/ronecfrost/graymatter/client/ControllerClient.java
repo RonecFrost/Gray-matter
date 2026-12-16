@@ -307,6 +307,7 @@ public final class ControllerClient {
         }
         if(mc.screen!=null||held(mc).isEmpty()||mc.player.isSpectator() )return;
         if(event.getAction()!=GLFW.GLFW_PRESS)return;
+        if(mc.hitResult instanceof BlockHitResult hit&&mc.level!=null){var core=mc.level.getBlockState(hit.getBlockPos()).getBlock();if(core==Industry.coreBlock(false)||core==Industry.coreBlock(true))return;}
         event.setCanceled(true);captured=true;
         if(tool==BuildShape.SELECT){clickSelect(mc,false,Screen.hasControlDown());return;}
         BlockPos pos=target(mc);if(pos==null)return;

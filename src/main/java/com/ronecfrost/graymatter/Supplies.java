@@ -37,6 +37,14 @@ public final class Supplies {
         }
         return total;
     }
+    public static boolean consume(Player player,int amount){
+        if(amount<=0)return true;if(total(player)<amount)return false;
+        ItemStack s=find(player,false);if(ReservoirItem.amount(s)==Long.MAX_VALUE)return true;
+        int left=amount;
+        for(int i=0;i<player.getInventory().getContainerSize()&&left>0;i++){ItemStack item=player.getInventory().getItem(i);if(!(item.getItem() instanceof ReservoirItem))continue;
+            long stock=ReservoirItem.amount(item);int n=(int)Math.min(stock,left);if(n>0){ReservoirItem.set(item,stock-n);left-=n;}
+        }player.getInventory().setChanged();return left==0;
+    }
     public static String display(Player player) {
         long n = total(player);
         return n == Long.MAX_VALUE ? "Unlimited" : String.format(java.util.Locale.ROOT, "%,d", n);

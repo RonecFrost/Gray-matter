@@ -45,13 +45,15 @@ public final class GrayMatter {
         container.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT,SwarmConfig.SPEC);
         if(net.neoforged.fml.loading.FMLEnvironment.dist==net.neoforged.api.distmarker.Dist.CLIENT)com.ronecfrost.graymatter.client.SwarmConfigScreen.register(container);
         bus.addListener(AreaCommand::register);
+        Industry.register(); bus.addListener(Industry::capabilities);
         BLOCKS.register(bus); BLOCK_ENTITIES.register(bus); ITEMS.register(bus); PARTICLES.register(bus); TABS.register(bus);
         TABS.register("tools", () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.graymatter.tools"))
             .icon(() -> new ItemStack(CONTROLLER.get()))
             .displayItems((params, out) -> {
-                out.accept(STORAGE.get()); out.accept(CREATIVE_STORAGE.get()); out.accept(CREATIVE_RESOURCES.get()); out.accept(CONTROLLER.get()); out.accept(CREATIVE_CONTROLLER.get());
+                out.accept(STORAGE.get()); out.accept(CREATIVE_STORAGE.get()); out.accept(CREATIVE_RESOURCES.get()); out.accept(CONTROLLER.get()); out.accept(CREATIVE_CONTROLLER.get()); Industry.DISPLAY.forEach(i->out.accept(i.get()));
             }).build());
+        NeoForge.EVENT_BUS.addListener(Industry::portInteract);
         NeoForge.EVENT_BUS.addListener(AssemblyJobs::tick);
         NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST,ItemTransport::drops);
         NeoForge.EVENT_BUS.addListener(ItemTransport::joined);

@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "side": "graymatter:block/nanofabricator_side",
+    "top": "graymatter:block/nanofabricator_top",
+    "bottom": "graymatter:block/steel_panel"
+  }
+}

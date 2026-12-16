@@ -22,7 +22,7 @@ public final class ReservoirItem extends Item {
         if (!(stack.getItem() instanceof ReservoirItem r)) return 0;
         if (r.unlimited) return Long.MAX_VALUE;
         CompoundTag tag = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
-        return tag.contains("nanites") ? Math.clamp(tag.getLong("nanites"), 0L, CAPACITY) : CAPACITY;
+        return tag.contains("nanites") ? Math.clamp(tag.getLong("nanites"), 0L, CAPACITY) : 0L;
     }
     public static void set(ItemStack stack, long value) {
         CompoundTag tag = stack.getOrDefault(DataComponents.CUSTOM_DATA, CustomData.EMPTY).copyTag();
@@ -37,8 +37,11 @@ public final class ReservoirItem extends Item {
         if (!level.isClientSide) player.displayClientMessage(Component.literal("Nanites: " + describe(stack)), true);
         return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
     }
+    @Override public boolean isBarVisible(ItemStack s){return !unlimited;}
+    @Override public int getBarWidth(ItemStack s){return (int)Math.round(13.0*amount(s)/CAPACITY);}
+    @Override public int getBarColor(ItemStack s){return 0x64d7de;}
     @Override public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
         lines.add(Component.literal("Nanites: " + describe(stack)));
-        lines.add(Component.literal(unlimited ? "Unlimited supply • works in Survival • no recipe" : "Prototype reservoir • starts full"));
+        lines.add(Component.literal(unlimited ? "Unlimited supply • works in Survival • no recipe" : "Tier 1 reservoir • refill at a fabricator or nano port"));
     }
 }
