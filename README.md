@@ -1,5 +1,7 @@
-# Gray Matter — 0.6.0
-Minecraft 1.21.1 / NeoForge 21.1.209 / Java 21.
+# Gray Matter — 0.6.1
+Minecraft 1.21.1 / NeoForge 21.1.268 (build target; declared minimum 21.1.209) / Java 21.
+
+0.6.1 hotfix: isolated the furnace mixin in a dedicated package, exposed a public steel-item accessor for transformed vanilla code, and added a game-test launch check to CI.
 
 ## Tier 1 survival foundations (0.6.0)
 - New Overworld ores: tin Y -16..64 (peak 24, 5 attempts/chunk, vein size 7), silver Y -48..24 (peak -12, 3 attempts, size 5), molybdenum Y -60..4 (peak -28, 2 attempts, size 5). Tin needs a stone pickaxe; others iron. Ore drops raw metal with silk touch/fortune; smelt or blast. The ore features and biome modifiers are independent data files; modpack authors can replace or disable them. Common `c:ores/<metal>`, `c:raw_materials/<metal>`, `c:ingots/<metal>` tags support unification. Existing chunks do not retro-generate ores.

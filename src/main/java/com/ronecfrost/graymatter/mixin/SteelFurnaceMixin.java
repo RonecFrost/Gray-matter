@@ -1,4 +1,6 @@
-package com.ronecfrost.graymatter;
+package com.ronecfrost.graymatter.mixin;
+
+import com.ronecfrost.graymatter.Industry;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.world.item.*;
@@ -26,10 +28,10 @@ public abstract class SteelFurnaceMixin {
         var data=furnace.getPersistentData();
         boolean running=data.getBoolean("graymatter_steel");
         ItemStack iron=furnace.getItem(0),coal=furnace.getItem(1),out=furnace.getItem(2);
-        ItemStack steel=new ItemStack(Industry.PARTS.get("steel_ingot").get());
+        ItemStack steel=new ItemStack(Industry.steelIngot());
         boolean valid=iron.is(Items.IRON_INGOT)&&coal.is(Items.COAL)&&(out.isEmpty()||(ItemStack.isSameItemSameComponents(out,steel)&&out.getCount()<out.getMaxStackSize()));
         if(!valid){
-            if(running){data.remove("graymatter_steel");f.litTime=0;f.litDuration=0;f.cookingProgress=0;f.cookingTotalTime=100;furnace.setChanged();}
+            if(running){data.remove("graymatter_steel");f.litTime=0;f.litDuration=0;f.cookingProgress=0;f.cookingTotalTime=100;if(state.getValue(AbstractFurnaceBlock.LIT))level.setBlock(pos,state.setValue(AbstractFurnaceBlock.LIT,false),3);furnace.setChanged();}
             return;
         }
         // Let a previously lit vanilla furnace finish its ongoing fuel burn before taking control.

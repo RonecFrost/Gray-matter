@@ -59,6 +59,7 @@ public final class Industry {
         event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK,ENTITY.get(),(be,side)->be.energyCapability());
         event.registerBlockEntity(Capabilities.ItemHandler.BLOCK,ENTITY.get(),(be,side)->be.itemCapability());
     }
+    public static Item steelIngot(){return PARTS.get("steel_ingot").get();}
     public static Block coreBlock(boolean creative){return MACHINES.get(creative?Kind.CREATIVE_CORE:Kind.CORE).get();}
     static boolean inTag(ItemStack stack,String tag){return stack.is(net.minecraft.tags.TagKey.create(Registries.ITEM,net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("c",tag)));}
 }

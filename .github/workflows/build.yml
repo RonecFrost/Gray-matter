@@ -41,6 +41,20 @@ jobs:
           if ! test -f "build/libs/gray-matter-neoforge-1.21.1-${{ steps.version.outputs.version }}.jar"; then
             gradle build --no-daemon
           fi
+      - name: Check packaged mixin namespace
+        run: |
+          python3 - <<'PY'
+          import glob, json, zipfile
+          with zipfile.ZipFile(glob.glob('build/libs/*.jar')[0]) as z:
+              cfg=json.loads(z.read('graymatter.mixins.json'))
+              namespace=cfg['package'].replace('.','/')+'/'
+              assert namespace.endswith('/mixin/')
+              assert not 'com/ronecfrost/graymatter/GrayMatter.class'.startswith(namespace)
+              assert all(namespace+name.replace('.','/')+'.class' in z.namelist() for name in cfg['mixins'])
+          PY
+      - name: Boot Minecraft and test furnace conversion
+        timeout-minutes: 6
+        run: gradle runGameTestServer --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: gray-matter-neoforge-1.21.1
@@ -59,4 +73,4 @@ jobs:
           fi
           jar="build/libs/gray-matter-neoforge-1.21.1-$VERSION.jar"
           test -f "$jar"
-          gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | NeoForge 1.21.1" --notes "Minecraft 1.21.1 / NeoForge / Java 21. v0.6.0 introduces the Tier 1 survival industry: metal ores, coal power, fabrication, connected tanks, ports, cores, tablet and research hardware." --latest
+          gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | NeoForge 1.21.1" --notes "Minecraft 1.21.1 / NeoForge / Java 21. v0.6.1 fixes the startup failure caused by the steel-furnace mixin owning the main mod package, and updates the build to NeoForge 21.1.268." --latest
