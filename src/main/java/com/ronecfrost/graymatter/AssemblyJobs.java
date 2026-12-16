@@ -132,7 +132,7 @@ public final class AssemblyJobs {
             p.getEyePosition().distanceToSqr(Vec3.atCenterOf(pos))<=RANGE*RANGE;
     }
     private static boolean noBlockingEntities(ServerLevel l,BlockPos pos){
-        return l.getEntities(null,new AABB(pos),e->!(e instanceof net.minecraft.world.entity.item.ItemEntity)&&!(e instanceof net.minecraft.world.entity.ExperienceOrb)).isEmpty();
+        return l.getEntities((net.minecraft.world.entity.Entity)null,new AABB(pos),e->!(e instanceof net.minecraft.world.entity.item.ItemEntity)&&!(e instanceof net.minecraft.world.entity.ExperienceOrb)).isEmpty();
     }
     private static boolean empty(ServerLevel l,BlockPos pos){
         return l.getBlockState(pos).isAir()&&noBlockingEntities(l,pos);
