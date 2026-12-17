@@ -1,7 +1,10 @@
-# Gray Matter — 0.6.4
+# Gray Matter — 0.6.5
 Minecraft 1.21.1 / NeoForge 21.1.268 (build target; declared minimum 21.1.209) / Java 21.
 
 0.6.1 hotfix: isolated the furnace mixin in a dedicated package, exposed a public steel-item accessor for transformed vanilla code, and added a game-test launch check to CI.
+
+## Texture hotfix (0.6.5)
+- Steel frame uses a clean solid 16x16 steel-gray cube sprite instead of the poorly resolved hollow frame. The cut molybdenum gem is the raw item, and the refined ingot uses the steel ingot silhouette with a pale purple-silver palette. Recipes and registered item IDs are unchanged.
 
 ## Survival texture and component update (0.6.4)
 - Refined item sprites: pale silver tin, faceted molybdenum, cylindrical silicon, polished carbon-charged iron and gunmetal steel, compact memory drive, processor and EUV mirror. Ingots for steel and carbon-charged iron use 32x32 textures; other refreshed items use 16x16.
