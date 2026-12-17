@@ -51,11 +51,15 @@ public final class Industry {
             @Override public void appendHoverText(ItemStack stack,Item.TooltipContext ctx,List<net.minecraft.network.chat.Component> lines,TooltipFlag flag){
                 if(kind!=Kind.NANITE_TANK&&kind!=Kind.MATERIAL_TANK)return;
                 var data=stack.get(net.minecraft.core.component.DataComponents.BLOCK_ENTITY_DATA);
-                int n=data==null?0:data.copyTag().getInt("Stock");
-                lines.add(net.minecraft.network.chat.Component.literal((kind==Kind.NANITE_TANK?"Nanites: ":"Material: ")+n+" / "+(kind==Kind.NANITE_TANK?MachineEntity.NANITE_CAP:MachineEntity.MAT_CAP)));
-                if(kind==Kind.MATERIAL_TANK&&n>0)lines.add(net.minecraft.network.chat.Component.literal(data.copyTag().getString("Material")));
+                var tag=data==null?new net.minecraft.nbt.CompoundTag():data.copyTag();
+                int n=tag.getInt("Stock");String id=tag.getString("Material");
+                if(n<=0)lines.add(net.minecraft.network.chat.Component.literal("Empty | 1,000,000 N or 4,096 items"));
+                else {
+                    boolean nanites=id.isEmpty()||id.equals(MachineEntity.NANITE_RESOURCE);
+                    lines.add(net.minecraft.network.chat.Component.literal((nanites?"Nanites":id)+": "+n+" / "+(nanites?MachineEntity.NANITE_CAP:MachineEntity.MAT_CAP)));
+                }
             }
-        });MACHINE_ITEMS.put(kind,i);DISPLAY.add(i);
+        });MACHINE_ITEMS.put(kind,i);if(kind!=Kind.MATERIAL_TANK)DISPLAY.add(i);
     }
     static void portInteract(net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock e){
         var level=e.getLevel();if(!(level.getBlockEntity(e.getPos()) instanceof MachineEntity be)||be.kind()!=Kind.PORT)return;

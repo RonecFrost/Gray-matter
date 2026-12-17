@@ -52,6 +52,40 @@ public final class IndustryGameTests {
         test.assertTrue(net.minecraft.world.phys.shapes.Shapes.joinIsNotEmpty(SteelFrameBlock.WALLS,corner,and),"Frame corner post must collide");
         test.succeed();
     }
+    @GameTest(template="furnace_test")
+    public static void universalTanksSwitchResources(GameTestHelper test){
+        BlockPos p=new BlockPos(1,1,1),a=new BlockPos(2,1,1),b=new BlockPos(2,1,2);
+        test.setBlock(p,Industry.MACHINES.get(Industry.Kind.PORT).get());
+        test.setBlock(a,Industry.MACHINES.get(Industry.Kind.NANITE_TANK).get());
+        test.setBlock(b,Industry.MACHINES.get(Industry.Kind.MATERIAL_TANK).get());
+        var level=test.getLevel();
+        MachineEntity port=(MachineEntity)level.getBlockEntity(test.absolutePos(p));
+        MachineEntity tank=(MachineEntity)level.getBlockEntity(test.absolutePos(a));
+        MachineEntity legacy=(MachineEntity)level.getBlockEntity(test.absolutePos(b));
+        test.assertTrue(port!=null&&tank!=null&&legacy!=null,"Tank network failed to initialize");
+        int amount=MachineEntity.NANITE_CAP+128;
+        test.assertTrue(port.insertNanites(amount)==amount,"Universal and legacy cells must share capacity");
+        var items=port.itemCapability();var stone=new ItemStack(Items.STONE,64);
+        test.assertTrue(items.insertItem(0,stone,false).getCount()==64,"Nanite-filled tank must reject materials");
+        test.assertTrue(port.withdrawNanites(amount)==amount,"Nanite withdrawal must conserve stock");
+        test.assertTrue(items.insertItem(0,stone,true).isEmpty(),"Simulated material insertion should succeed");
+        test.assertTrue(items.getStackInSlot(0).isEmpty(),"Simulation must not mutate contents");
+        test.assertTrue(items.insertItem(0,stone,false).isEmpty(),"Empty network must accept material");
+        test.assertTrue(port.insertNanites(1)==0,"Material-filled tank must reject nanites");
+        test.assertTrue(items.insertItem(0,new ItemStack(Items.DIRT),false).getCount()==1,"Tank must reject a different material");
+        test.assertTrue(items.extractItem(0,32,true).getCount()==32&&items.getStackInSlot(0).getCount()==64,"Simulation must not extract contents");
+        test.assertTrue(items.extractItem(0,64,false).getCount()==64,"Item withdrawal must conserve stock");
+        test.assertTrue(port.insertNanites(128)==128&&port.withdrawNanites(128)==128,"Empty tank must switch back to nanites");
+        var oldNanites=new net.minecraft.nbt.CompoundTag();oldNanites.putInt("Stock",243);
+        tank.loadAdditional(oldNanites,level.registryAccess());
+        var oldMaterial=new net.minecraft.nbt.CompoundTag();oldMaterial.putInt("Stock",17);oldMaterial.putString("Material","minecraft:stone");
+        legacy.loadAdditional(oldMaterial,level.registryAccess());
+        test.assertTrue(port.insertNanites(1)==0,"Mixed legacy networks must reject insertion");
+        test.assertTrue(port.withdrawNanites(243)==243,"Legacy nanites must survive migration");
+        test.assertTrue(items.extractItem(0,17,false).getCount()==17,"Legacy materials must survive migration");
+        test.assertTrue(port.insertNanites(1)==1,"Drained legacy cells must be reusable");
+        test.succeed();
+    }
     @GameTest(template="furnace_test", timeoutTicks=180)
     public static void coalMakesSteelButCharcoalDoesNot(GameTestHelper test) {
         BlockPos a=new BlockPos(1,1,1), b=new BlockPos(2,1,1);

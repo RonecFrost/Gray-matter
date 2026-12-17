@@ -19,6 +19,7 @@ import net.neoforged.neoforge.items.wrapper.InvWrapper;
 public final class MachineEntity extends BlockEntity implements IEnergyStorage {
     static final int ENERGY_CAP=64000, FAB_COST=40, FAB_TICKS=100, BATCH=128, TIN_CAP=32768, NANITE_CAP=1000000, MAT_CAP=4096, BUFFER=8192;
     private int energy,burn,progress,tin,stock;
+    static final String NANITE_RESOURCE="!nanites", MIXED_RESOURCE="!mixed";
     private String material="";
     final SimpleContainer inventory=new SimpleContainer(9){
         @Override public void setChanged(){super.setChanged();MachineEntity.this.setChanged();}
@@ -83,45 +84,110 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
         if(n>0){ReservoirItem.set(stack,old+n);if(!creative()){stock-=n;setChanged();}p.getInventory().setChanged();}
         p.displayClientMessage(Component.literal("Received "+n+" nanites | "+ReservoirItem.describe(stack)),true);
     }
-    // Each cell owns its own capacity and saved contents. Only loaded, face-adjacent cells of one type join.
-    List<MachineEntity> network(Industry.Kind type){
-        MachineEntity start=null;
-        if(kind()==type)start=this;
-        else if(kind()==Industry.Kind.PORT)for(Direction d:Direction.values()){
-            BlockPos pos=worldPosition.relative(d);
-            if(level.hasChunkAt(pos)&&level.getBlockEntity(pos) instanceof MachineEntity m&&m.kind()==type){start=m;break;}
-        }
-        if(start==null)return List.of();
-        List<MachineEntity> result=new ArrayList<>();Set<BlockPos> seen=new HashSet<>();ArrayDeque<MachineEntity> pending=new ArrayDeque<>();
+    // Universal tanks: loaded, face-adjacent tank cells form a resource-locked network.
+    // Old nanite and material tank IDs remain readable and join the same networks.
+    private record TankNetwork(List<MachineEntity> cells,boolean truncated){}
+    private static TankNetwork connected(MachineEntity start){
+        List<MachineEntity> result=new ArrayList<>();Set<BlockPos> seen=new HashSet<>();
+        ArrayDeque<MachineEntity> pending=new ArrayDeque<>();
         pending.add(start);seen.add(start.worldPosition);
         while(!pending.isEmpty()&&result.size()<512){
             MachineEntity cell=pending.remove();result.add(cell);
             for(Direction d:Direction.values()){
                 BlockPos pos=cell.worldPosition.relative(d);
-                if(seen.size()>=4096||!seen.add(pos)||!level.hasChunkAt(pos))continue;
-                if(level.getBlockEntity(pos) instanceof MachineEntity next&&next.kind()==type)pending.add(next);
+                if(!seen.add(pos)||!cell.level.hasChunkAt(pos))continue;
+                if(cell.level.getBlockEntity(pos) instanceof MachineEntity next&&next.tank())pending.add(next);
+            }
+        }
+        return new TankNetwork(result,!pending.isEmpty());
+    }
+    private List<TankNetwork> networks(){
+        if(level==null)return List.of();
+        if(tank())return List.of(connected(this));
+        if(kind()!=Industry.Kind.PORT)return List.of();
+        List<TankNetwork> result=new ArrayList<>();Set<BlockPos> covered=new HashSet<>();
+        for(Direction d:Direction.values()){
+            BlockPos pos=worldPosition.relative(d);
+            if(covered.contains(pos)||!level.hasChunkAt(pos))continue;
+            if(level.getBlockEntity(pos) instanceof MachineEntity cell&&cell.tank()){
+                TankNetwork n=connected(cell);
+                for(var c:n.cells())covered.add(c.worldPosition);
+                result.add(n);
             }
         }
         return result;
     }
     boolean hasStock(){return stock>0;}
-    int insertNanites(int amount){int remaining=amount;for(var cell:network(Industry.Kind.NANITE_TANK)){int n=Math.min(remaining,NANITE_CAP-cell.stock);if(n>0){cell.stock+=n;remaining-=n;cell.setChanged();}if(remaining==0)break;}return amount-remaining;}
-    private int withdrawNanites(int amount){int remaining=amount;for(var cell:network(Industry.Kind.NANITE_TANK)){int n=Math.min(remaining,cell.stock);if(n>0){cell.stock-=n;remaining-=n;cell.setChanged();}if(remaining==0)break;}return amount-remaining;}
-    private static String type(List<MachineEntity> cells){String id="";for(var c:cells)if(c.stock>0){if(!id.isEmpty()&&!id.equals(c.material))return "!mixed";id=c.material;}return id;}
-    private static int units(List<MachineEntity> cells){return cells.stream().mapToInt(c->c.stock).sum();}
-    private int insertMaterial(String id,int amount,boolean simulate){
-        var cells=network(Industry.Kind.MATERIAL_TANK);String type=type(cells);
-        if(!type.isEmpty()&&!type.equals(id))return 0;
+    private String resource(){return stock>0?(material.isEmpty()?NANITE_RESOURCE:material):"";}
+    private static String type(List<MachineEntity> cells){
+        String id="";
+        for(var c:cells)if(c.stock>0){
+            String r=c.resource();
+            if(!id.isEmpty()&&!id.equals(r))return MIXED_RESOURCE;
+            id=r;
+        }
+        return id;
+    }
+    private static int units(List<MachineEntity> cells,String id){
+        return cells.stream().filter(c->c.resource().equals(id)).mapToInt(c->c.stock).sum();
+    }
+    private static int capacity(String id){return NANITE_RESOURCE.equals(id)?NANITE_CAP:MAT_CAP;}
+    private TankNetwork selectInsert(String id){
+        TankNetwork empty=null;
+        for(var n:networks()){
+            if(n.truncated())continue; // fail closed rather than mix unseen contents of oversized networks
+            String type=type(n.cells());
+            if(type.equals(id)&&units(n.cells(),id)<(long)n.cells().size()*capacity(id))return n;
+            if(type.isEmpty()&&empty==null)empty=n;
+        }
+        return empty;
+    }
+    private TankNetwork selectWithdraw(String id){
+        for(var n:networks())if(units(n.cells(),id)>0)return n;
+        return null;
+    }
+    private int insertStock(String id,int amount,boolean simulate){
+        if(amount<=0||id.isEmpty()||id.equals(MIXED_RESOURCE))return 0;
+        TankNetwork n=selectInsert(id);if(n==null)return 0;
         int remaining=amount;
-        for(var c:cells){int n=Math.min(remaining,MAT_CAP-c.stock);
-            if(n>0&&!simulate){c.material=id;c.stock+=n;c.setChanged();}remaining-=n;if(remaining==0)break;}
+        for(var c:n.cells()){
+            int add=Math.min(remaining,capacity(id)-c.stock);
+            if(add>0&&!simulate){c.material=id;c.stock+=add;c.setChanged();}
+            remaining-=add;if(remaining==0)break;
+        }
         return amount-remaining;
     }
-    private int withdrawMaterial(String id,int amount,boolean simulate){
+    private int withdrawStock(String id,int amount,boolean simulate){
+        if(amount<=0||id.isEmpty())return 0;
+        TankNetwork n=selectWithdraw(id);if(n==null)return 0;
         int remaining=amount;
-        for(var c:network(Industry.Kind.MATERIAL_TANK)){if(!c.material.equals(id))continue;int n=Math.min(remaining,c.stock);
-            if(n>0&&!simulate){c.stock-=n;if(c.stock==0)c.material="";c.setChanged();}remaining-=n;if(remaining==0)break;}
+        for(var c:n.cells()){
+            if(!c.resource().equals(id))continue;
+            int take=Math.min(remaining,c.stock);
+            if(take>0&&!simulate){c.stock-=take;if(c.stock==0)c.material="";c.setChanged();}
+            remaining-=take;if(remaining==0)break;
+        }
         return amount-remaining;
+    }
+    int insertNanites(int amount){return insertStock(NANITE_RESOURCE,amount,false);}
+    int withdrawNanites(int amount){return withdrawStock(NANITE_RESOURCE,amount,false);}
+    private int insertMaterial(String id,int amount,boolean simulate){
+        return id.isEmpty()||id.startsWith("!")?0:insertStock(id,amount,simulate);
+    }
+    private int withdrawMaterial(String id,int amount,boolean simulate){
+        return id.isEmpty()||id.startsWith("!")?0:withdrawStock(id,amount,simulate);
+    }
+    private String availableMaterial(){
+        for(var n:networks())for(var c:n.cells()){
+            String id=c.resource();if(!id.isEmpty()&&!id.startsWith("!"))return id;
+        }
+        return "";
+    }
+    private static String describeNetwork(TankNetwork n){
+        var cells=n.cells();String id=type(cells);
+        if(id.equals(MIXED_RESOURCE))return "Mixed contents; withdraw or separate tanks";
+        if(id.isEmpty())return "Empty | "+cells.size()+" tank(s) | 1,000,000 N or 4,096 items per cell"+(n.truncated()?" | network too large":"");
+        return (id.equals(NANITE_RESOURCE)?"Nanites":id)+": "+units(cells,id)+" / "+(long)cells.size()*capacity(id)+" | "+cells.size()+" tank(s)"+(n.truncated()?" | network too large":"");
     }
     private static ItemStack item(String id,int count){
         ResourceLocation key=ResourceLocation.tryParse(id);
@@ -130,7 +196,7 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
     }
     private final IItemHandler portItems=new IItemHandler(){
         public int getSlots(){return 1;}
-        public ItemStack getStackInSlot(int slot){if(slot!=0)return ItemStack.EMPTY;var cells=network(Industry.Kind.MATERIAL_TANK);return item(type(cells),units(cells));}
+        public ItemStack getStackInSlot(int slot){if(slot!=0)return ItemStack.EMPTY;String id=availableMaterial();var n=selectWithdraw(id);return n==null?ItemStack.EMPTY:item(id,units(n.cells(),id));}
         public int getSlotLimit(int slot){return slot==0?64:0;}
         public boolean isItemValid(int slot,ItemStack stack){return slot==0&&ResourceTankItem.validMaterial(stack);}
         public ItemStack insertItem(int slot,ItemStack stack,boolean sim){
@@ -153,7 +219,7 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
             if(r.unlimited)return;
             String id=ResourceTankItem.material(stack);int old=ResourceTankItem.amount(stack);
             if(deposit){int n=insertMaterial(id,old,false);ResourceTankItem.set(stack,id,old-n);}
-            else{String available=type(network(Industry.Kind.MATERIAL_TANK));if(!available.isEmpty()&&!available.equals("!mixed")&&(old==0||available.equals(id))){
+            else{String available=old==0?availableMaterial():id;if(!available.isEmpty()&&!available.startsWith("!")){
                 int n=withdrawMaterial(available,ResourceTankItem.CAPACITY-old,false);ResourceTankItem.set(stack,available,old+n);
             }}
             p.getInventory().setChanged();
@@ -173,9 +239,8 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
             case CORE -> "Tier 1 Core | "+energy+" FE | "+worldPosition.toShortString();
             case CREATIVE_CORE -> "Creative Core | all programs available";
             case RACK -> {int cpu=0,mem=0;for(int i=0;i<9;i++){ItemStack s=inventory.getItem(i);if(s.is(Industry.PARTS.get("tier1_processor").get()))cpu+=s.getCount();if(s.is(Industry.PARTS.get("tier1_memory").get()))mem+=s.getCount();}yield "Rack | "+Math.min(4,cpu)+"/4 CPU | "+Math.min(4,mem)+"/4 RAM | "+Math.min(4,Math.min(cpu,mem))+" paired";}
-            case NANITE_TANK -> {var cells=network(kind());yield "Nanites: "+units(cells)+" / "+(long)cells.size()*NANITE_CAP+" | "+cells.size()+" tanks";}
-            case MATERIAL_TANK -> {var cells=network(kind());yield "Material: "+type(cells)+" | "+units(cells)+" / "+cells.size()*MAT_CAP;}
-            case PORT -> {var n=network(Industry.Kind.NANITE_TANK);var m=network(Industry.Kind.MATERIAL_TANK);yield "Port | N "+units(n)+"/"+(long)n.size()*NANITE_CAP+" | "+type(m)+" "+units(m)+"/"+m.size()*MAT_CAP;}
+            case NANITE_TANK, MATERIAL_TANK -> "Universal Tank | "+describeNetwork(connected(this));
+            case PORT -> {var ns=networks();yield ns.isEmpty()?"Port | No adjacent tank":"Port | "+String.join(" ; ",ns.stream().map(MachineEntity::describeNetwork).toList());}
         };
     }
     @Override protected void saveAdditional(CompoundTag t,HolderLookup.Provider reg){
@@ -184,7 +249,13 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
     }
     @Override protected void loadAdditional(CompoundTag t,HolderLookup.Provider reg){
         super.loadAdditional(t,reg);energy=Math.clamp(t.getInt("Energy"),0,ENERGY_CAP);burn=Math.clamp(t.getInt("Burn"),0,1600);progress=Math.clamp(t.getInt("Progress"),0,FAB_TICKS);tin=Math.clamp(t.getInt("Tin"),0,TIN_CAP);
-        stock=Math.clamp(t.getInt("Stock"),0,kind()==Industry.Kind.NANITE_TANK?NANITE_CAP:kind()==Industry.Kind.MATERIAL_TANK?MAT_CAP:BUFFER);material=t.getString("Material");
+        material=t.getString("Material");
+        if(tank()){
+            // v0.6.6 nanite tanks stored stock with an empty Material field.
+            if(t.getInt("Stock")>0&&material.isEmpty())material=NANITE_RESOURCE;
+            stock=Math.clamp(t.getInt("Stock"),0,capacity(material));
+            if(stock==0)material="";
+        }else stock=Math.clamp(t.getInt("Stock"),0,BUFFER);
         for(int i=0;i<9;i++)inventory.setItem(i,ItemStack.parseOptional(reg,t.getCompound("Slot"+i)));
     }
 }

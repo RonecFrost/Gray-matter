@@ -25,7 +25,7 @@ public final class MachineBlock extends Block implements EntityBlock {
     }
     boolean tank(){return kind==Industry.Kind.NANITE_TANK||kind==Industry.Kind.MATERIAL_TANK;}
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> b){for(var p:SIDES.values())b.add(p);}
-    private boolean connects(BlockState s){return tank()&&s.getBlock()==this;}
+    private boolean connects(BlockState s){return tank()&&s.getBlock() instanceof MachineBlock other&&other.tank();}
     @Override public BlockState getStateForPlacement(BlockPlaceContext c){
         BlockState s=defaultBlockState();for(Direction d:Direction.values())s=s.setValue(SIDES.get(d),connects(c.getLevel().getBlockState(c.getClickedPos().relative(d))));return s;
     }
@@ -64,9 +64,20 @@ public final class MachineBlock extends Block implements EntityBlock {
         return InteractionResult.CONSUME;
     }
     @Override protected java.util.List<ItemStack> getDrops(BlockState state,net.minecraft.world.level.storage.loot.LootParams.Builder builder){
-        var drops=super.getDrops(state,builder);
-        if(tank()&&builder.getOptionalParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.BLOCK_ENTITY) instanceof MachineEntity be&&be.hasStock()){
-            for(ItemStack drop:drops)if(drop.is(asItem()))BlockItem.setBlockEntityData(drop,Industry.ENTITY.get(),be.saveWithoutMetadata(builder.getLevel().registryAccess()));
+        var drops=new ArrayList<>(super.getDrops(state,builder));
+        if(tank()){
+            var be=builder.getOptionalParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.BLOCK_ENTITY);
+            for(int i=0;i<drops.size();i++){
+                ItemStack drop=drops.get(i);
+                if(!drop.is(asItem()))continue;
+                // Upgrade legacy material tanks to the standard universal tank when mined.
+                if(kind==Industry.Kind.MATERIAL_TANK){
+                    drop=new ItemStack(Industry.MACHINE_ITEMS.get(Industry.Kind.NANITE_TANK).get(),drop.getCount());
+                    drops.set(i,drop);
+                }
+                if(be instanceof MachineEntity m&&m.hasStock())
+                    BlockItem.setBlockEntityData(drop,Industry.ENTITY.get(),m.saveWithoutMetadata(builder.getLevel().registryAccess()));
+            }
         }
         return drops;
     }

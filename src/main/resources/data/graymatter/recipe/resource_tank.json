@@ -3,7 +3,7 @@
   "category": "misc",
   "pattern": [
     "SMS",
-    "S S",
+    "SUS",
     "SPS"
   ],
   "key": {
@@ -15,6 +15,9 @@
     },
     "P": {
       "item": "graymatter:tier1_processor"
+    },
+    "U": {
+      "item": "graymatter:nanite_tank"
     }
   },
   "result": {

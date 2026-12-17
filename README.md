@@ -1,7 +1,13 @@
-# Gray Matter — 0.6.6
+# Gray Matter — 0.6.7
 Minecraft 1.21.1 / NeoForge 21.1.268 (build target; declared minimum 21.1.209) / Java 21.
 
 0.6.1 hotfix: isolated the furnace mixin in a dedicated package, exposed a public steel-item accessor for transformed vanilla code, and added a game-test launch check to CI.
+
+## Survival recipe and universal tank update (0.6.7)
+- Revised Tier 1 recipes: individual EUV mirrors, processors and memory; new machine layouts; tin-bodied tablet; portable tanks use one universal tank plus their specified electronics. Universal tanks craft four at once. No diamonds in the new core or fabricator recipe.
+- Tin ingots now match the other ingot sprites. Steel frames keep their open visual model but have solid side collision and open vertical passage.
+- A single craftable Universal Tank (existing `graymatter:nanite_tank` ID) accepts either nanites or one plain item material. A connected network locks to its first resource until completely empty. Per-cell capacity remains 1,000,000 nanites or 4,096 items. Legacy material tanks retain their saved contents, use the same models and behavior, connect to universal tanks, and drop the standard tank when mined. No separate legacy recipe or creative-tab entry. Mixed pre-existing networks reject insertion until their contents are drained or separated; withdrawals still work. Connections operate on loaded cells, at most 512 per network traversal; oversized networks reject insertion. Use empty universal tanks when crafting portable tanks, as crafting consumes the input block.
+- Existing mobile storage, ports and item automation continue to work; the research and fluid capability systems remain deferred.
 
 ## Placeable steel frame (0.6.6)
 - The existing steel frame item is now a decorative placeable block with a hollow 12-beam dark steel model. Two-pixel beams leave a 12/16-block opening, with a shallow bottom step and solid corner posts. Upper rails remain solid for entities arriving from above but are passable for entities entering the frame from below/along the sides, so a centered standing player can pass through. Mine it with a pickaxe (stone or better); existing eight-ingot crafting and machine recipes and item ID are unchanged. No special machine functionality.
