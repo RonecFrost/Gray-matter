@@ -52,7 +52,7 @@ jobs:
               assert not 'com/ronecfrost/graymatter/GrayMatter.class'.startswith(namespace)
               assert all(namespace+name.replace('.','/')+'.class' in z.namelist() for name in cfg['mixins'])
           PY
-      - name: Boot Minecraft and test furnace conversion
+      - name: Boot Minecraft and test survival components
         timeout-minutes: 6
         run: gradle runGameTestServer --no-daemon
       - uses: actions/upload-artifact@v4
@@ -73,4 +73,4 @@ jobs:
           fi
           jar="build/libs/gray-matter-neoforge-1.21.1-$VERSION.jar"
           test -f "$jar"
-          gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | NeoForge 1.21.1" --notes "Minecraft 1.21.1 / NeoForge / Java 21. v0.6.3 reworks tin and molybdenum ore visuals using vanilla stone and deepslate bases, removes silver, and uses copper in Tier 1 electronics." --latest
+          gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | NeoForge 1.21.1" --notes "Minecraft 1.21.1 / NeoForge / Java 21. v0.6.4 refreshes survival textures, adds tin storage blocks and eight-ingot steel frames used in machine and tank recipes." --latest

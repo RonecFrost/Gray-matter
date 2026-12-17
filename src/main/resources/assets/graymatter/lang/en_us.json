@@ -45,5 +45,7 @@
   "block.graymatter.nanite_tank": "Nanite Tank",
   "block.graymatter.material_tank": "Nanomaterial Tank",
   "block.graymatter.nano_port": "Nano Port",
-  "item.graymatter.creative_ore_locator": "Creative Ore Locator"
+  "item.graymatter.creative_ore_locator": "Creative Ore Locator",
+  "block.graymatter.raw_tin_block": "Block of Raw Tin",
+  "block.graymatter.tin_block": "Block of Tin"
 }

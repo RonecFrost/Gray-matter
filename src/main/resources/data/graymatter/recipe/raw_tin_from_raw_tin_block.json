@@ -1,0 +1,13 @@
+{
+  "type": "minecraft:crafting_shapeless",
+  "category": "misc",
+  "ingredients": [
+    {
+      "item": "graymatter:raw_tin_block"
+    }
+  ],
+  "result": {
+    "id": "graymatter:raw_tin",
+    "count": 9
+  }
+}

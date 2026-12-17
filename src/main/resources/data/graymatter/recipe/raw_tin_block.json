@@ -1,0 +1,18 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "building",
+  "pattern": [
+    "TTT",
+    "TTT",
+    "TTT"
+  ],
+  "key": {
+    "T": {
+      "tag": "c:raw_materials/tin"
+    }
+  },
+  "result": {
+    "id": "graymatter:raw_tin_block",
+    "count": 1
+  }
+}

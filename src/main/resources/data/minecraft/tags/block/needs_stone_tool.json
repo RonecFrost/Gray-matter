@@ -2,6 +2,8 @@
   "replace": false,
   "values": [
     "graymatter:tin_ore",
-    "graymatter:deepslate_tin_ore"
+    "graymatter:deepslate_tin_ore",
+    "graymatter:raw_tin_block",
+    "graymatter:tin_block"
   ]
 }

@@ -27,6 +27,7 @@ public final class Industry {
                 ORES.put(name,b);DISPLAY.add(GrayMatter.ITEMS.register(name,()->new BlockItem(b.get(),new Item.Properties())));
             }
         }
+        storageBlock("raw_tin_block",5f);storageBlock("tin_block",4f);
         for(String p:List.of("steel_ingot","steel_frame","carbon_charged_iron","silicon","euv_mirror","tier1_processor","tier1_memory"))part(p);
         machine(Kind.BURNER,"coal_burner");machine(Kind.FABRICATOR,"nanofabricator");
         machine(Kind.RACK,"server_rack");machine(Kind.CORE,"nanite_core");
@@ -35,6 +36,10 @@ public final class Industry {
         machine(Kind.NANITE_TANK,"nanite_tank");machine(Kind.MATERIAL_TANK,"material_tank");machine(Kind.PORT,"nano_port");
         PORTABLE_MATERIAL=GrayMatter.ITEMS.register("resource_tank",()->new ResourceTankItem(false));DISPLAY.add(PORTABLE_MATERIAL);
         ENTITY=GrayMatter.BLOCK_ENTITIES.register("industry",()->BlockEntityType.Builder.of(MachineEntity::new,MACHINES.values().stream().map(DeferredBlock::get).toArray(Block[]::new)).build(null));
+    }
+    private static void storageBlock(String name,float hardness){
+        var b=GrayMatter.BLOCKS.register(name,()->new Block(BlockBehaviour.Properties.of().strength(hardness,6f).requiresCorrectToolForDrops()));
+        DISPLAY.add(GrayMatter.ITEMS.register(name,()->new BlockItem(b.get(),new Item.Properties())));
     }
     private static void part(String name){var p=GrayMatter.ITEMS.register(name,()->new Item(new Item.Properties()));PARTS.put(name,p);DISPLAY.add(p);}
     private static void machine(Kind kind,String name){

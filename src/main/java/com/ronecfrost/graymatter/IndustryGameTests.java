@@ -26,6 +26,18 @@ public final class IndustryGameTests {
         test.assertTrue(Industry.inTag(new ItemStack(Items.COPPER_INGOT),"ingots/copper"),"Copper tag must accept vanilla copper");
         test.succeed();
     }
+    @GameTest(template="furnace_test")
+    public static void storageBlocksAndFrameRegistered(GameTestHelper test){
+        for(String material:new String[]{"raw_tin","tin"}){
+            var id=net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(GrayMatter.ID,material+"_block");
+            var block=net.minecraft.core.registries.BuiltInRegistries.BLOCK.get(id);
+            test.assertTrue(block!=Blocks.AIR,"Missing storage block "+id);
+            test.assertTrue(Industry.inTag(new ItemStack(block.asItem()),"storage_blocks/"+material),"Missing common storage item tag "+id);
+            test.assertTrue(Industry.locatorOreType(block.defaultBlockState())==0,"Storage block must not be highlighted as ore");
+        }
+        test.assertTrue(Industry.PARTS.containsKey("steel_frame"),"Steel frame not registered");
+        test.succeed();
+    }
     @GameTest(template="furnace_test", timeoutTicks=180)
     public static void coalMakesSteelButCharcoalDoesNot(GameTestHelper test) {
         BlockPos a=new BlockPos(1,1,1), b=new BlockPos(2,1,1);

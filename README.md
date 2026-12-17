@@ -1,7 +1,12 @@
-# Gray Matter — 0.6.3
+# Gray Matter — 0.6.4
 Minecraft 1.21.1 / NeoForge 21.1.268 (build target; declared minimum 21.1.209) / Java 21.
 
 0.6.1 hotfix: isolated the furnace mixin in a dedicated package, exposed a public steel-item accessor for transformed vanilla code, and added a game-test launch check to CI.
+
+## Survival texture and component update (0.6.4)
+- Refined item sprites: pale silver tin, faceted molybdenum, cylindrical silicon, polished carbon-charged iron and gunmetal steel, compact memory drive, processor and EUV mirror. Ingots for steel and carbon-charged iron use 32x32 textures; other refreshed items use 16x16.
+- Raw tin and refined tin storage blocks compress nine tagged units and unpack into nine Gray Matter units. Both have common `c:storage_blocks/<material>` item and block tags, standard mining and drops. Stone and deepslate tin ore retain their vanilla base layers.
+- Steel Frames are made from eight tagged steel ingots in a ring. They are structural crafting items (not placeable blocks), used in Tier 1 core, rack, burner, fabricator, tanks and port recipes. Other ingredient quantities and recipe yields are unchanged; effective steel cost rises by four per craft using a frame.
 
 ## Ore revision (0.6.3)
 - Tin uses original pale iron-style mineral clusters; molybdenum uses original purplish-silver branching mineral clusters. Both use the installed vanilla stone/deepslate sprites underneath a transparent ore overlay (including resource packs). Silver ore and materials are removed; Tier 1 processors and memory use tagged copper instead. Back up worlds from earlier builds because old Gray Matter silver blocks and items no longer exist.
