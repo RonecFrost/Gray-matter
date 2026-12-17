@@ -19,7 +19,7 @@ public final class Industry {
     static DeferredHolder<BlockEntityType<?>,BlockEntityType<MachineEntity>> ENTITY;
     public static DeferredItem<ResourceTankItem> PORTABLE_MATERIAL;
     static void register(){
-        for(String metal:List.of("tin","silver","molybdenum")){
+        for(String metal:List.of("tin","molybdenum")){
             part("raw_"+metal);part(metal+"_ingot");
             for(String prefix:List.of("","deepslate_")){
                 String name=prefix+metal+"_ore";
@@ -62,8 +62,7 @@ public final class Industry {
     /** Only Gray Matter's own ore blocks, not other mods' shared material tags. */
     public static int locatorOreType(net.minecraft.world.level.block.state.BlockState s){
         if(s.is(ORES.get("tin_ore").get())||s.is(ORES.get("deepslate_tin_ore").get()))return 1;
-        if(s.is(ORES.get("silver_ore").get())||s.is(ORES.get("deepslate_silver_ore").get()))return 2;
-        if(s.is(ORES.get("molybdenum_ore").get())||s.is(ORES.get("deepslate_molybdenum_ore").get()))return 3;
+        if(s.is(ORES.get("molybdenum_ore").get())||s.is(ORES.get("deepslate_molybdenum_ore").get()))return 2;
         return 0;
     }
     public static Item steelIngot(){return PARTS.get("steel_ingot").get();}

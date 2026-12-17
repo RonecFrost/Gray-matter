@@ -19,8 +19,8 @@ import org.lwjgl.glfw.GLFW;
 /** Incremental palette-filtered scan of already received client chunks; never requests new chunks. */
 final class OreLocatorClient {
     static final int RADIUS=64, MAX_BOXES=8192;
-    private static final String[] LABELS={"All Gray Matter ores","Tin","Silver","Molybdenum"};
-    private static final int[] COLORS={0xffffff,0x66f2e4,0xe9edf9,0xc692ff};
+    private static final String[] LABELS={"All Gray Matter ores","Tin","Molybdenum"};
+    private static final int[] COLORS={0xffffff,0x66f2e4,0xc692ff};
     private record Section(int x,int y,int z){}
     private record Hit(BlockPos pos,int type){}
     private static ClientLevel world;
@@ -30,8 +30,8 @@ final class OreLocatorClient {
     private static final ArrayDeque<Section> pending=new ArrayDeque<>();
     private static final ArrayList<Hit> gathering=new ArrayList<>();
     private static List<Hit> snapshot=List.of();
-    private static final int[] workingCounts=new int[4];
-    private static int[] counts=new int[4];
+    private static final int[] workingCounts=new int[3];
+    private static int[] counts=new int[3];
 
     private static boolean carrying(Minecraft mc){
         if(mc.player==null)return false;
@@ -42,7 +42,7 @@ final class OreLocatorClient {
     private static boolean allowed(Minecraft mc){return mc.level!=null&&mc.player!=null&&mc.player.isCreative()&&mc.player.isAlive()&&carrying(mc);}
     private static void clear(){
         enabled=false;scanning=false;pending.clear();gathering.clear();snapshot=List.of();
-        counts=new int[4];Arrays.fill(workingCounts,0);origin=null;delay=0;
+        counts=new int[3];Arrays.fill(workingCounts,0);origin=null;delay=0;
     }
     static boolean mouse(InputEvent.MouseButton.Pre event){
         if(event.getButton()!=GLFW.GLFW_MOUSE_BUTTON_RIGHT)return false;
@@ -143,8 +143,7 @@ final class OreLocatorClient {
         g.drawString(mc.font,LABELS[filter]+(scanning?" (scanning)":""),
             x+8,y+17,0xc5d0d7,false);
         g.drawString(mc.font,"Tin: "+counts[1],x+8,y+29,COLORS[1],false);
-        g.drawString(mc.font,"Silver: "+counts[2],x+90,y+29,COLORS[2],false);
-        g.drawString(mc.font,"Molybdenum: "+counts[3],x+8,y+41,COLORS[3],false);
+        g.drawString(mc.font,"Molybdenum: "+counts[2],x+8,y+41,COLORS[2],false);
         if(counts[0]>MAX_BOXES)g.drawString(mc.font,"Box limit: "+MAX_BOXES,x+8,y-10,0xffc875,true);
     }
 }

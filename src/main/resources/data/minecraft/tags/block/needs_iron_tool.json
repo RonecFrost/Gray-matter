@@ -1,8 +1,6 @@
 {
   "replace": false,
   "values": [
-    "graymatter:silver_ore",
-    "graymatter:deepslate_silver_ore",
     "graymatter:molybdenum_ore",
     "graymatter:deepslate_molybdenum_ore",
     "graymatter:coal_burner",

@@ -2,14 +2,11 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "pattern": [
-    "STS",
+    "CTC",
     "RQR",
-    "STS"
+    "CTC"
   ],
   "key": {
-    "S": {
-      "tag": "c:ingots/silver"
-    },
     "T": {
       "tag": "c:ingots/tin"
     },
@@ -18,6 +15,9 @@
     },
     "Q": {
       "tag": "c:silicon"
+    },
+    "C": {
+      "tag": "c:ingots/copper"
     }
   },
   "result": {

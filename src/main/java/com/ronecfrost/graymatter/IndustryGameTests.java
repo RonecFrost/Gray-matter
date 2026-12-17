@@ -15,13 +15,15 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 public final class IndustryGameTests {
     @GameTest(template="furnace_test")
     public static void locatorRecognizesOres(GameTestHelper test){
-        String[] types={"tin","silver","molybdenum"};
+        String[] types={"tin","molybdenum"};
         for(int i=0;i<types.length;i++)for(String prefix:new String[]{"","deepslate_"}){
             var ore=Industry.ORES.get(prefix+types[i]+"_ore").get();
             test.assertTrue(Industry.locatorOreType(ore.defaultBlockState())==i+1,"Wrong locator type for "+prefix+types[i]);
         }
         test.assertTrue(Industry.locatorOreType(Blocks.IRON_ORE.defaultBlockState())==0,"Locator should ignore vanilla iron");
         test.assertTrue(Industry.locatorOreType(Blocks.STONE.defaultBlockState())==0,"Locator should ignore stone");
+        test.assertTrue(!Industry.ORES.containsKey("silver_ore")&&!Industry.PARTS.containsKey("silver_ingot"),"Silver must not be registered");
+        test.assertTrue(Industry.inTag(new ItemStack(Items.COPPER_INGOT),"ingots/copper"),"Copper tag must accept vanilla copper");
         test.succeed();
     }
     @GameTest(template="furnace_test", timeoutTicks=180)
