@@ -22,6 +22,7 @@ public record MimicCommand(BlockPos a,BlockPos b,ResourceLocation material,int a
         if(!(ctx.player() instanceof ServerPlayer p)||m.action<0||m.action>3||m.rotation<0||m.rotation>3)return;
         InteractionHand hand=p.getMainHandItem().getItem() instanceof ControllerItem?InteractionHand.MAIN_HAND:
             p.getOffhandItem().getItem() instanceof ControllerItem?InteractionHand.OFF_HAND:null;
-        if(hand!=null)AssemblyJobs.mimic(p,m.a,m.b,m.material,m.action,m.rotation,hand);
+        if(hand!=null&&ControllerItem.ready(p.getItemInHand(hand)))AssemblyJobs.mimic(p,m.a,m.b,m.material,m.action,m.rotation,hand);
     });}
 }
+

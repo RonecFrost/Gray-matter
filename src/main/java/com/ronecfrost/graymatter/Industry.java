@@ -63,7 +63,7 @@ public final class Industry {
     }
     static void portInteract(net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock e){
         var level=e.getLevel();if(!(level.getBlockEntity(e.getPos()) instanceof MachineEntity be)||be.kind()!=Kind.PORT)return;
-        ItemStack s=e.getItemStack();if(!s.isEmpty()&&!(s.getItem() instanceof ResourceTankItem)&&!(s.getItem() instanceof ReservoirItem)&&!ResourceTankItem.validMaterial(s))return;
+        ItemStack s=e.getItemStack();if(s.isEmpty())return;if(!(s.getItem() instanceof ResourceTankItem)&&!(s.getItem() instanceof ReservoirItem)&&!ResourceTankItem.validMaterial(s))return;
         if(!level.isClientSide)be.portUse(e.getEntity(),s);
         e.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);e.setCanceled(true);
     }
@@ -81,3 +81,4 @@ public final class Industry {
     public static Block coreBlock(boolean creative){return MACHINES.get(creative?Kind.CREATIVE_CORE:Kind.CORE).get();}
     static boolean inTag(ItemStack stack,String tag){return stack.is(net.minecraft.tags.TagKey.create(Registries.ITEM,net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("c",tag)));}
 }
+

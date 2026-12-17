@@ -1,7 +1,41 @@
 {
-  "variants": {
-    "": {
-      "model": "graymatter:block/server_rack"
+  "multipart": [
+    {
+      "apply": {
+        "model": "graymatter:block/server_rack"
+      }
+    },
+    {
+      "when": {
+        "north": "true"
+      },
+      "apply": {
+        "model": "graymatter:block/server_rack_slot_1"
+      }
+    },
+    {
+      "when": {
+        "east": "true"
+      },
+      "apply": {
+        "model": "graymatter:block/server_rack_slot_2"
+      }
+    },
+    {
+      "when": {
+        "south": "true"
+      },
+      "apply": {
+        "model": "graymatter:block/server_rack_slot_3"
+      }
+    },
+    {
+      "when": {
+        "west": "true"
+      },
+      "apply": {
+        "model": "graymatter:block/server_rack_slot_4"
+      }
     }
-  }
+  ]
 }

@@ -1,7 +1,10 @@
 {
   "variants": {
-    "": {
+    "up=false": {
       "model": "graymatter:block/coal_burner"
+    },
+    "up=true": {
+      "model": "graymatter:block/coal_burner_lit"
     }
   }
 }

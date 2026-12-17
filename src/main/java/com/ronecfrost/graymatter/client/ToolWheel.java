@@ -43,7 +43,7 @@ public final class ToolWheel extends Screen {
         movementToggle=button(toggleLabel(),right-88,y+8,64,18,this::toggle);
         button("X",right-20,y+8,20,18,()->minecraft.setScreen(null));
         if(page==Page.HOME){
-            int appW=(w-42)/2,appH=Math.max(15,Math.min(32,(h-87)/4));
+            int appW=(w-42)/2,appH=Math.max(15,Math.min(32,(h-98)/5));
             button("BUILD",left,top+10,appW,appH,()->go(Page.BUILD));
             button("AREAS ("+AreaStore.areas.size()+")",right-appW,top+10,appW,appH,()->go(Page.AREAS));
             button("MOVEMENT",left,top+appH+16,appW,appH,()->go(Page.MOVEMENT));
@@ -52,6 +52,7 @@ public final class ToolWheel extends Screen {
             button("BLUEPRINTS",right-appW,top+2*appH+22,appW,appH,()->go(Page.BLUEPRINTS));
             button("GATHER",left,top+3*appH+28,appW,appH,()->go(Page.GATHER));
             button("PLACEMENT",right-appW,top+3*appH+28,appW,appH,()->go(Page.PLACEMENT));
+            button("NETWORKS",left,top+4*appH+34,w-26,appH,()->minecraft.setScreen(new NetworkScreen()));
             selection.active=ControllerClient.hasSelection();
         }else if(page==Page.MINING){
             BuildShape[] mining={BuildShape.MINE_SINGLE,BuildShape.MINE_PLANE,BuildShape.MINE_BOX};
@@ -159,3 +160,4 @@ public final class ToolWheel extends Screen {
         for(var widget:widgets)widget.render(g,mx,my,partial);
     }
 }
+

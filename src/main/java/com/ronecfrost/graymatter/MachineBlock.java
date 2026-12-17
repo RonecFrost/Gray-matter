@@ -30,11 +30,11 @@ public final class MachineBlock extends Block implements EntityBlock {
         BlockState s=defaultBlockState();for(Direction d:Direction.values())s=s.setValue(SIDES.get(d),connects(c.getLevel().getBlockState(c.getClickedPos().relative(d))));return s;
     }
     @Override public BlockState updateShape(BlockState s,Direction d,BlockState neighbor,LevelAccessor l,BlockPos pos,BlockPos other){
-        return s.setValue(SIDES.get(d),connects(neighbor));
+        return tank()?s.setValue(SIDES.get(d),connects(neighbor)):s;
     }
     @Override public BlockEntity newBlockEntity(BlockPos pos,BlockState s){return new MachineEntity(pos,s);}
     @Override public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level l,BlockState s,BlockEntityType<T> t){
-        if(l.isClientSide||t!=Industry.ENTITY.get()||tank()||kind==Industry.Kind.PORT)return null;
+        if(l.isClientSide||t!=Industry.ENTITY.get()||tank())return null;
         return (level,pos,state,be)->((MachineEntity)be).tick();
     }
     @Override protected ItemInteractionResult useItemOn(ItemStack stack,BlockState s,Level level,BlockPos pos,Player p,InteractionHand hand,BlockHitResult hit){
@@ -43,7 +43,7 @@ public final class MachineBlock extends Block implements EntityBlock {
             if(!level.isClientSide)be.portUse(p,stack);return ItemInteractionResult.sidedSuccess(level.isClientSide);
         }
         if((kind==Industry.Kind.CORE||kind==Industry.Kind.CREATIVE_CORE)&&stack.getItem() instanceof ControllerItem){
-            if(!level.isClientSide){ControllerItem.bind(stack,level,pos);p.displayClientMessage(Component.literal("Tablet linked to "+be.status()),true);}
+            if(!level.isClientSide){if(ControllerItem.ready(stack))ControllerItem.bind(stack,level,pos);p.displayClientMessage(Component.literal("Tablet linked to "+be.status()),true);}
             return ItemInteractionResult.sidedSuccess(level.isClientSide);
         }
         if(kind==Industry.Kind.FABRICATOR||kind==Industry.Kind.CREATIVE_FABRICATOR){
@@ -56,11 +56,13 @@ public final class MachineBlock extends Block implements EntityBlock {
     @Override protected InteractionResult useWithoutItem(BlockState s,Level level,BlockPos pos,Player p,BlockHitResult h){
         if(level.isClientSide)return InteractionResult.SUCCESS;
         if(!(level.getBlockEntity(pos) instanceof MachineEntity be))return InteractionResult.PASS;
-        if(kind==Industry.Kind.PORT){be.portUse(p,ItemStack.EMPTY);return InteractionResult.CONSUME;}
-        if(tank()||kind==Industry.Kind.CORE||kind==Industry.Kind.CREATIVE_CORE||kind==Industry.Kind.CREATIVE_BURNER||kind==Industry.Kind.CREATIVE_FABRICATOR||p.isShiftKeyDown()){
+        if(kind==Industry.Kind.PORT&&p.isShiftKeyDown()&&be.recovery.isEmpty()){be.portUse(p,ItemStack.EMPTY);return InteractionResult.CONSUME;}
+        if(tank()){
             p.displayClientMessage(Component.literal(be.status()),false);return InteractionResult.CONSUME;
         }
-        p.openMenu(new SimpleMenuProvider((id,inv,player)->new ChestMenu(net.minecraft.world.inventory.MenuType.GENERIC_9x1,id,inv,be.inventory,1),Component.literal(be.status())));
+        be.migrateInventory();
+        boolean recover=p.isShiftKeyDown()&&!be.recovery.isEmpty();
+        p.openMenu(new SimpleMenuProvider((id,inv,player)->new MachineMenu(id,inv,kind,be,recover),recover?Component.literal("Recover old inventory"):getName()));
         return InteractionResult.CONSUME;
     }
     @Override protected java.util.List<ItemStack> getDrops(BlockState state,net.minecraft.world.level.storage.loot.LootParams.Builder builder){
@@ -84,7 +86,9 @@ public final class MachineBlock extends Block implements EntityBlock {
     @Override protected void onRemove(BlockState s,Level level,BlockPos pos,BlockState next,boolean moving){
         if(!s.is(next.getBlock())&&!level.isClientSide&&level.getBlockEntity(pos) instanceof MachineEntity be){
             Containers.dropContents(level,pos,be.inventory);
+            Containers.dropContents(level,pos,be.recovery);
         }
         super.onRemove(s,level,pos,next,moving);
     }
 }
+

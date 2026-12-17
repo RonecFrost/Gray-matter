@@ -50,7 +50,7 @@ public record BlueprintCommand(BlockPos origin,int speed,int request,int total,i
         UUID id=p.getUUID();Upload u=UPLOADS.get(id);
         InteractionHand hand=p.getMainHandItem().getItem() instanceof ControllerItem?InteractionHand.MAIN_HAND:
             p.getOffhandItem().getItem() instanceof ControllerItem?InteractionHand.OFF_HAND:null;
-        if(hand==null||p.isSpectator()||!p.isAlive()||msg.request==0||msg.mode<0||msg.mode>2||msg.total<=0||msg.total>MAX_BYTES||msg.offset<0||msg.offset>=msg.total||
+        if(hand==null||!ControllerItem.ready(p.getItemInHand(hand))||p.isSpectator()||!p.isAlive()||msg.request==0||msg.mode<0||msg.mode>2||msg.total<=0||msg.total>MAX_BYTES||msg.offset<0||msg.offset>=msg.total||
             msg.data==null||msg.data.length!=Math.min(CHUNK_BYTES,msg.total-msg.offset)){
             if(u!=null&&u.request==msg.request)remove(id);
             reject(p,msg.request,"Invalid blueprint upload");return;
@@ -91,3 +91,4 @@ public record BlueprintCommand(BlockPos origin,int speed,int request,int total,i
     static void cancel(ServerPlayer p){Upload u=remove(p.getUUID());if(u!=null)reject(p,u.request,"Blueprint upload cancelled");}
     static void stop(){UPLOADS.clear();reserved=0;}
 }
+

@@ -1,0 +1,8 @@
+{
+  "parent": "minecraft:block/cube_bottom_top",
+  "textures": {
+    "side": "graymatter:block/coal_burner_side_lit",
+    "top": "graymatter:block/coal_burner_top_lit",
+    "bottom": "graymatter:block/steel_panel"
+  }
+}

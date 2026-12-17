@@ -42,7 +42,7 @@ public final class ClientEvents {
         GuiGraphics g=event.getGuiGraphics();int x=8,y=8,w=242,h=ctl.isEmpty()?45:100;
         String amount=storage?ReservoirItem.describe(held):Supplies.display(mc.player);
         g.fill(x,y,x+w,y+h,0xd018222a);g.fill(x,y,x+2,y+h,0xff78d4dc);
-        g.drawString(mc.font,"GRAY MATTER // RESERVES",x+8,y+7,0x9be5e9,false);
+        g.drawString(mc.font,ctl.isEmpty()?"GRAY MATTER // RESERVES":"TABLET | "+(((ControllerItem)ctl.getItem()).unlocksAllPrograms()?"Unlimited FE":ControllerItem.energy(ctl)+" FE"),x+8,y+7,0x9be5e9,false);
         g.drawString(mc.font,"Nanites: "+amount,x+8,y+20,0xffffff,false);
         if(storage&&ReservoirItem.amount(held)!=Long.MAX_VALUE){
             int filled=(int)(226*(double)ReservoirItem.amount(held)/ReservoirItem.CAPACITY);
@@ -136,6 +136,7 @@ public final class ClientEvents {
     }
     @EventBusSubscriber(modid=GrayMatter.ID,value=Dist.CLIENT,bus=EventBusSubscriber.Bus.MOD)
     public static final class ModEvents {
+        @SubscribeEvent public static void menus(RegisterMenuScreensEvent event){MachineMenu.MENUS.values().forEach(type->event.register(type.get(),MachineScreen::new));event.register(MachineMenu.RECOVERY.get(),MachineScreen::new);}
         @SubscribeEvent public static void renderers(EntityRenderersEvent.RegisterRenderers event){event.registerBlockEntityRenderer(GrayMatter.MIMIC_ENTITY.get(),MimicRenderer::new);}
         @SubscribeEvent public static void models(ModelEvent.ModifyBakingResult event){
             var id=net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(GrayMatter.ID,"mimic_nanomaterial");
@@ -152,3 +153,4 @@ public final class ClientEvents {
         @SubscribeEvent public static void particles(RegisterParticleProvidersEvent event){event.registerSpriteSet(GrayMatter.SWARM.get(),NaniteParticle.Provider::new);event.registerSpriteSet(GrayMatter.FAST_SWARM.get(),NaniteParticle.Provider::new);event.registerSpriteSet(GrayMatter.TENDRIL.get(),NaniteParticle.Provider::new);}
     }
 }
+

@@ -1,0 +1,48 @@
+{
+  "textures": {
+    "particle": "graymatter:block/server_rack_side",
+    "side": "graymatter:block/server_rack_side",
+    "top": "graymatter:block/server_rack_top",
+    "panel": "graymatter:block/steel_panel"
+  },
+  "elements": [
+    {
+      "from": [
+        2,
+        11,
+        1
+      ],
+      "to": [
+        14,
+        13,
+        13
+      ],
+      "faces": {
+        "north": {
+          "texture": "#side",
+          "uv": [
+            3,
+            4,
+            13,
+            6
+          ]
+        },
+        "south": {
+          "texture": "#panel"
+        },
+        "east": {
+          "texture": "#panel"
+        },
+        "west": {
+          "texture": "#panel"
+        },
+        "up": {
+          "texture": "#panel"
+        },
+        "down": {
+          "texture": "#panel"
+        }
+      }
+    }
+  ]
+}

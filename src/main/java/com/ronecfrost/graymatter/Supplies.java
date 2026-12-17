@@ -24,7 +24,7 @@ public final class Supplies {
     public static boolean hasController(Player player) {
         if (player == null) return false;
         for (int i=0;i<player.getInventory().getContainerSize();i++)
-            if (player.getInventory().getItem(i).getItem() instanceof ControllerItem) return true;
+            if (ControllerItem.ready(player.getInventory().getItem(i))) return true;
         return false;
     }
     public static long total(Player player) {
@@ -50,3 +50,4 @@ public final class Supplies {
         return n == Long.MAX_VALUE ? "Unlimited" : String.format(java.util.Locale.ROOT, "%,d", n);
     }
 }
+

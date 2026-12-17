@@ -47,7 +47,7 @@ public final class GrayMatter {
         container.registerConfig(net.neoforged.fml.config.ModConfig.Type.CLIENT,SwarmConfig.SPEC);
         if(net.neoforged.fml.loading.FMLEnvironment.dist==net.neoforged.api.distmarker.Dist.CLIENT)com.ronecfrost.graymatter.client.SwarmConfigScreen.register(container);
         bus.addListener(AreaCommand::register);
-        Industry.register(); bus.addListener(Industry::capabilities);
+        Industry.register(); MachineMenu.TYPES.register(bus); bus.addListener(Industry::capabilities);
         BLOCKS.register(bus); BLOCK_ENTITIES.register(bus); ITEMS.register(bus); PARTICLES.register(bus); TABS.register(bus);
         TABS.register("tools", () -> CreativeModeTab.builder()
             .title(Component.translatable("itemGroup.graymatter.tools"))
@@ -69,3 +69,4 @@ public final class GrayMatter {
         NeoForge.EVENT_BUS.addListener(Movement::shutdown);
     }
 }
+

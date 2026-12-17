@@ -215,7 +215,7 @@ public final class AssemblyJobs {
                 remember(entry.getKey(),b);globalActive-=b.active.size();it.remove();continue;
             }
             // Switching tools cancels outstanding work safely; completed blocks remain.
-            if(!(p.getItemInHand(b.hand).getItem() instanceof ControllerItem)){
+            if(!ControllerItem.ready(p.getItemInHand(b.hand))){
                 message(p,"Nanite operation cancelled");remember(entry.getKey(),b);globalActive-=b.active.size();it.remove();continue;
             }
             if(b.blueprint!=null){
@@ -585,3 +585,4 @@ public final class AssemblyJobs {
     }
     public static void stop(ServerStoppedEvent e){BATCHES.clear();HISTORY.clear();LIVE.clear();BlueprintCommand.stop();}
 }
+

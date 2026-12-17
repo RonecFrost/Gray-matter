@@ -86,6 +86,59 @@ public final class IndustryGameTests {
         test.assertTrue(port.insertNanites(1)==1,"Drained legacy cells must be reusable");
         test.succeed();
     }
+    @GameTest(template="furnace_test")
+    public static void burnerChargesTablet(GameTestHelper test){
+        BlockPos pos=new BlockPos(1,1,1);
+        test.setBlock(pos,Industry.MACHINES.get(Industry.Kind.BURNER).get());
+        MachineEntity machine=(MachineEntity)test.getLevel().getBlockEntity(test.absolutePos(pos));
+        var handler=machine.itemCapability();
+        test.assertTrue(handler.getSlots()==2,"Burner needs only fuel and charge slots");
+        test.assertTrue(!handler.isItemValid(0,new ItemStack(Items.STONE)),"Burner must reject unrelated fuel");
+        var tablet=new ItemStack(GrayMatter.CONTROLLER.get());
+        test.assertTrue(!ControllerItem.ready(tablet),"New survival controller must start uncharged");
+        handler.insertItem(0,new ItemStack(Items.COAL),false);handler.insertItem(1,tablet,false);
+        test.runAfterDelay(8,()->{
+            test.assertTrue(ControllerItem.energy(machine.inventory.getItem(1))>0,"Burner must charge tablet");
+            test.assertTrue(machine.getBlockState().getValue(MachineBlock.SIDES.get(net.minecraft.core.Direction.UP)),"Burner must visibly run");
+            test.succeed();
+        });
+    }
+    @GameTest(template="furnace_test")
+    public static void rackMountsFourModules(GameTestHelper test){
+        BlockPos pos=new BlockPos(1,1,1);
+        test.setBlock(pos,Industry.MACHINES.get(Industry.Kind.RACK).get());
+        MachineEntity r=(MachineEntity)test.getLevel().getBlockEntity(test.absolutePos(pos));
+        var slots=r.itemCapability();
+        test.assertTrue(slots.getSlots()==4,"Rack must have exactly four bays");
+        var cpu=new ItemStack(Industry.PARTS.get("tier1_processor").get(),4);
+        test.assertTrue(slots.insertItem(0,cpu,false).getCount()==3,"A rack bay accepts only one module");
+        slots.insertItem(2,new ItemStack(Industry.PARTS.get("tier1_memory").get()),false);
+        r.receiveEnergy(1000,false);
+        test.runAfterDelay(4,()->{
+            test.assertTrue(r.menuValue(MachineMenu.CPU)==1&&r.menuValue(MachineMenu.MEMORY)==1,"Rack counts must reflect modules");
+            test.assertTrue(r.menuValue(MachineMenu.ACTIVE)==1,"Rack must be powered");
+            test.assertTrue(r.getBlockState().getValue(MachineBlock.SIDES.get(net.minecraft.core.Direction.NORTH))&&r.getBlockState().getValue(MachineBlock.SIDES.get(net.minecraft.core.Direction.SOUTH)),"Rack must render matching bays");
+            test.assertTrue(!r.getBlockState().getValue(MachineBlock.SIDES.get(net.minecraft.core.Direction.EAST)),"Empty bay must stay empty");
+            test.succeed();
+        });
+    }
+    @GameTest(template="furnace_test")
+    public static void fabricatorPreservesMaterialTypes(GameTestHelper test){
+        BlockPos pos=new BlockPos(1,1,1);
+        test.setBlock(pos,Industry.MACHINES.get(Industry.Kind.FABRICATOR).get());
+        MachineEntity f=(MachineEntity)test.getLevel().getBlockEntity(test.absolutePos(pos));
+        f.inventory.setItem(0,new ItemStack(Industry.PARTS.get("silicon").get(),5));
+        var tank=new ItemStack(Industry.PORTABLE_MATERIAL.get());ResourceTankItem.set(tank,"minecraft:charcoal",7);
+        f.inventory.setItem(2,tank);
+        test.runAfterDelay(4,()->{
+            test.assertTrue(f.menuValue(MachineMenu.MATERIAL)==12,"Mixed material vat must conserve units");
+            f.inventory.setItem(3,new ItemStack(Industry.PORTABLE_MATERIAL.get()));
+            test.runAfterDelay(4,()->{
+                test.assertTrue(f.menuValue(MachineMenu.MATERIAL)+ResourceTankItem.amount(f.inventory.getItem(3))==12,"Withdrawal must conserve material");
+                test.succeed();
+            });
+        });
+    }
     @GameTest(template="furnace_test", timeoutTicks=180)
     public static void coalMakesSteelButCharcoalDoesNot(GameTestHelper test) {
         BlockPos a=new BlockPos(1,1,1), b=new BlockPos(2,1,1);
@@ -103,3 +156,4 @@ public final class IndustryGameTests {
         });
     }
 }
+
