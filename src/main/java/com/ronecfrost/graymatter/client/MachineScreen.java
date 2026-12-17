@@ -72,6 +72,8 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
             bar(g,75,30,6,18,v(MachineMenu.TIN),32768,BLUE);
             rectangle(g,100,33,49,6,0xff707070);rectangle(g,100,33,(int)(49*Math.clamp(v(MachineMenu.PROGRESS)/100.0,0,1)),6,0xff74c4d0);
             caption(g,fmt(v(MachineMenu.MATERIAL))+"/4096",98,44);
+            String content=v(MachineMenu.MATERIAL)==0?"Empty":v(MachineMenu.MATERIALS+3)>0?"Mixed":BuiltInRegistries.ITEM.byId(v(MachineMenu.MATERIALS)).getDescription().getString();
+            shortCaption(g,content,98,55,51);
             caption(g,"Tank in",8,67);caption(g,"Tank out",49,67);caption(g,"Nanites out",101,67);
             caption(g,fmt(v(MachineMenu.NANITES))+" N",100,100);
             caption(g,fmt(v(MachineMenu.ENERGY))+" FE",8,100);

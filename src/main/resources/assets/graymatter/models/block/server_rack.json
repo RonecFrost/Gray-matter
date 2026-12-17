@@ -1,7 +1,7 @@
 {
   "textures": {
     "particle": "graymatter:block/server_rack_side",
-    "side": "graymatter:block/server_rack_side",
+    "side": "graymatter:block/server_rack_shell",
     "top": "graymatter:block/server_rack_top",
     "panel": "graymatter:block/steel_panel"
   },

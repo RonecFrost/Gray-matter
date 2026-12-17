@@ -43,7 +43,7 @@ public final class MachineBlock extends Block implements EntityBlock {
             if(!level.isClientSide)be.portUse(p,stack);return ItemInteractionResult.sidedSuccess(level.isClientSide);
         }
         if((kind==Industry.Kind.CORE||kind==Industry.Kind.CREATIVE_CORE)&&stack.getItem() instanceof ControllerItem){
-            if(!level.isClientSide){if(ControllerItem.ready(stack))ControllerItem.bind(stack,level,pos);p.displayClientMessage(Component.literal("Tablet linked to "+be.status()),true);}
+            if(!level.isClientSide){if(ControllerItem.ready(stack)){ControllerItem.bind(stack,level,pos);p.displayClientMessage(Component.literal("Tablet linked to "+be.status()),true);}else p.displayClientMessage(Component.literal("Charge the tablet first"),true);}
             return ItemInteractionResult.sidedSuccess(level.isClientSide);
         }
         if(kind==Industry.Kind.FABRICATOR||kind==Industry.Kind.CREATIVE_FABRICATOR){
