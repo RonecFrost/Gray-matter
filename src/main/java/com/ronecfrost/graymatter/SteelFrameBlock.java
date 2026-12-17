@@ -18,9 +18,11 @@ public final class SteelFrameBlock extends Block {
             box(2,y,0,14,y+2,2),box(2,y,14,14,y+2,16),
             box(0,y,2,2,y+2,14),box(14,y,2,16,y+2,14));
     }
-    static final VoxelShape TOP=ring(14);
-    static final VoxelShape WALK_THROUGH=Shapes.or(POSTS,ring(0)).optimize();
-    static final VoxelShape CAGE=Shapes.or(WALK_THROUGH,TOP).optimize();
+    static final VoxelShape CAGE=Shapes.or(POSTS,ring(0),ring(14)).optimize();
+    // A continuous hollow square tube for collision: solid walls, open top and bottom.
+    static final VoxelShape WALLS=Shapes.or(
+        box(0,0,0,16,16,2),box(0,0,14,16,16,16),
+        box(0,0,2,2,16,14),box(14,0,2,16,16,14)).optimize();
 
     public SteelFrameBlock(Properties props){super(props);}
 
@@ -29,9 +31,6 @@ public final class SteelFrameBlock extends Block {
     }
 
     @Override protected VoxelShape getCollisionShape(BlockState state,BlockGetter level,BlockPos pos,CollisionContext context){
-        // A full top rail would stop a standing player even in a centered side opening.
-        // Keep the rail solid when approached from above, but permit walking under/through it
-        // from below. The corner posts and 1/8-block step remain solid at all times.
-        return context.isAbove(TOP,pos,true)?CAGE:WALK_THROUGH;
+        return WALLS;
     }
 }

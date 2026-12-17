@@ -46,10 +46,10 @@ public final class IndustryGameTests {
         var center=net.minecraft.world.phys.shapes.Shapes.create(new net.minecraft.world.phys.AABB(0.20,0,0.20,0.80,1,0.80));
         var corner=net.minecraft.world.phys.shapes.Shapes.create(new net.minecraft.world.phys.AABB(0,0,0,0.12,1,0.12));
         var and=net.minecraft.world.phys.shapes.BooleanOp.AND;
-        test.assertTrue(!net.minecraft.world.phys.shapes.Shapes.joinIsNotEmpty(SteelFrameBlock.WALK_THROUGH,horizontal,and),"Frame blocks east-west passage");
-        test.assertTrue(!net.minecraft.world.phys.shapes.Shapes.joinIsNotEmpty(SteelFrameBlock.WALK_THROUGH,longitudinal,and),"Frame blocks north-south passage");
-        test.assertTrue(!net.minecraft.world.phys.shapes.Shapes.joinIsNotEmpty(SteelFrameBlock.CAGE,center,and),"Frame center must be hollow");
-        test.assertTrue(net.minecraft.world.phys.shapes.Shapes.joinIsNotEmpty(SteelFrameBlock.CAGE,corner,and),"Frame corner post must collide");
+        test.assertTrue(net.minecraft.world.phys.shapes.Shapes.joinIsNotEmpty(SteelFrameBlock.WALLS,horizontal,and),"Frame must block east-west passage");
+        test.assertTrue(net.minecraft.world.phys.shapes.Shapes.joinIsNotEmpty(SteelFrameBlock.WALLS,longitudinal,and),"Frame must block north-south passage");
+        test.assertTrue(!net.minecraft.world.phys.shapes.Shapes.joinIsNotEmpty(SteelFrameBlock.WALLS,center,and),"Frame center must be vertically open");
+        test.assertTrue(net.minecraft.world.phys.shapes.Shapes.joinIsNotEmpty(SteelFrameBlock.WALLS,corner,and),"Frame corner post must collide");
         test.succeed();
     }
     @GameTest(template="furnace_test", timeoutTicks=180)

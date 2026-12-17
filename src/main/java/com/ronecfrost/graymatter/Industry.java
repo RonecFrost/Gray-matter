@@ -29,7 +29,7 @@ public final class Industry {
             }
         }
         storageBlock("raw_tin_block",5f);storageBlock("tin_block",4f);
-        STEEL_FRAME=GrayMatter.BLOCKS.register("steel_frame",()->new SteelFrameBlock(BlockBehaviour.Properties.of().strength(4f,6f).requiresCorrectToolForDrops().noOcclusion().dynamicShape().sound(net.minecraft.world.level.block.SoundType.METAL)));
+        STEEL_FRAME=GrayMatter.BLOCKS.register("steel_frame",()->new SteelFrameBlock(BlockBehaviour.Properties.of().strength(4f,6f).requiresCorrectToolForDrops().noOcclusion().sound(net.minecraft.world.level.block.SoundType.METAL)));
         DISPLAY.add(GrayMatter.ITEMS.register("steel_frame",()->new BlockItem(STEEL_FRAME.get(),new Item.Properties())));
         for(String p:List.of("steel_ingot","carbon_charged_iron","silicon","euv_mirror","tier1_processor","tier1_memory"))part(p);
         machine(Kind.BURNER,"coal_burner");machine(Kind.FABRICATOR,"nanofabricator");
