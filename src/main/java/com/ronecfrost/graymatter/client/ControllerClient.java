@@ -29,6 +29,13 @@ public final class ControllerClient {
     private static boolean miningHeld=false;
     private static int nextMineTick=0;
     static BuildShape placement=BuildShape.SINGLE;
+    static BuildShape miningShape=BuildShape.MINE_SINGLE;
+    static final BuildShape[] BUILD_SHAPES={BuildShape.SINGLE,BuildShape.LINE,BuildShape.PLANE,BuildShape.SOLID,BuildShape.CIRCLE,BuildShape.CYLINDER,BuildShape.SPHERE};
+    static final BuildShape[] MINE_SHAPES={BuildShape.MINE_SINGLE,BuildShape.MINE_PLANE,BuildShape.MINE_BOX};
+    private static BuildShape cycle(BuildShape current,BuildShape[] choices,int delta){
+        int i=java.util.Arrays.asList(choices).indexOf(current);if(i<0)i=0;
+        return choices[Math.floorMod(i+delta,choices.length)];
+    }
     static BuildShape inventoryShape=BuildShape.SINGLE;
     static ResourceLocation inventoryItem;
     static boolean inventoryMode=false;
@@ -135,6 +142,7 @@ public final class ControllerClient {
         if(next==BuildShape.DELETE){delete();return;}
         if(next!=BuildShape.MOVEMENT){if(next!=BuildShape.BLUEPRINT_PLACE)BlueprintLibrary.repositioning=false;tool=next;}
         if(next.placement())placement=next;
+        if(next.mining())miningShape=next==BuildShape.MINE?BuildShape.MINE_SINGLE:next;
     }
     static void chooseBrush(ResourceLocation id,int rotation,String name){
         brushMaterial=id;brushRotation=rotation;brushName=name;selectTool(BuildShape.MIMIC);
@@ -224,7 +232,7 @@ public final class ControllerClient {
     }
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
         Minecraft mc=Minecraft.getInstance();
-        if(world!=mc.level){world=mc.level;miningHeld=false;nextMineTick=0;BlueprintLibrary.reset();anchor=null;sampling=false;tool=BuildShape.SINGLE;placement=BuildShape.SINGLE;inventoryMode=false;destructive=false;inventoryItem=null;inventoryShape=BuildShape.SINGLE;ToolWheel.resetPage();undoOrder.clear();debugProperties.clear();captured=false;freeAim=false;movementSent=false;movementEnabled=false;lastInput=-1;lastInputTick=-100;}
+        if(world!=mc.level){world=mc.level;miningHeld=false;nextMineTick=0;BlueprintLibrary.reset();anchor=null;sampling=false;tool=BuildShape.SINGLE;placement=BuildShape.SINGLE;miningShape=BuildShape.MINE_SINGLE;inventoryMode=false;destructive=false;inventoryItem=null;inventoryShape=BuildShape.SINGLE;ToolWheel.resetPage();undoOrder.clear();debugProperties.clear();captured=false;freeAim=false;movementSent=false;movementEnabled=false;lastInput=-1;lastInputTick=-100;}
         AreaStore.sync(mc);BlueprintLibrary.tickUpload();
         boolean holding=!held(mc).isEmpty();
         boolean carrying=Supplies.hasController(mc.player);
@@ -255,7 +263,7 @@ public final class ControllerClient {
         while(BLUEPRINT_ROTATE.consumeClick())if(holding&&mc.screen==null&&tool==BuildShape.BLUEPRINT_PLACE)BlueprintLibrary.rotateAim(Screen.hasShiftDown()?-1:1);
         while(MOVEMENT.consumeClick())if(carrying&&mc.screen==null)toggleMovement();
         while(SELECT_TOOL.consumeClick())if(holding&&mc.screen==null){selectTool(BuildShape.SELECT);notifyPlayer("Select tool | Ctrl+left: multi-select");}
-        while(MENU.consumeClick())if(carrying&&mc.screen==null)mc.setScreen(new ToolWheel());
+        while(MENU.consumeClick())if((holding||carrying)&&mc.screen==null){if(Screen.hasShiftDown()){ToolWheel.home();mc.setScreen(new ToolWheel(ToolWheel.Page.HOME));}else mc.setScreen(new AppWheel());}
         while(DELETE.consumeClick())if(holding&&mc.screen==null)delete();
         while(CLEAR.consumeClick())if(holding&&mc.screen==null){anchor=null;sampling=false;freeAim=false;AreaStore.clear();notifyPlayer("Selection cleared (areas retained)");}
     }
@@ -323,11 +331,23 @@ public final class ControllerClient {
         depth=Math.clamp(mc.player.getEyePosition().distanceTo(Vec3.atCenterOf(pos)),2.,24.);
     }
     @SubscribeEvent public static void scroll(InputEvent.MouseScrollingEvent event){
-        if(anchor==null||Minecraft.getInstance().screen!=null)return;
-        depth=Math.clamp(depth+event.getScrollDeltaY(),2.,24.);freeAim=true;event.setCanceled(true);
+        Minecraft mc=Minecraft.getInstance();
+        if(mc.screen!=null||held(mc).isEmpty()||event.getScrollDeltaY()==0)return;
+        // An in-progress drag retains depth adjustment, even while sneaking.
+        if(anchor!=null){depth=Math.clamp(depth+event.getScrollDeltaY(),2.,24.);freeAim=true;event.setCanceled(true);return;}
+        if(!Screen.hasShiftDown()||miningHeld||captured)return;
+        int delta=event.getScrollDeltaY()>0?-1:1;
+        if(inventoryPlacement())selectInventoryTool(cycle(inventoryShape,BUILD_SHAPES,delta));
+        else if(tool.placement())selectTool(cycle(placement,BUILD_SHAPES,delta));
+        else if(tool.mining())selectTool(cycle(miningShape,MINE_SHAPES,delta));
+        else if(tool==BuildShape.BLUEPRINT_PLACE){BlueprintLibrary.rotateAim(delta);event.setCanceled(true);return;}
+        else return;
+        event.setCanceled(true);
+        notifyPlayer((inventoryPlacement()?"Place: ":"Tool: ")+(hollow&&tool.hollowable()?"Hollow ":"")+tool.label);
     }
     @EventBusSubscriber(modid=GrayMatter.ID,value=Dist.CLIENT,bus=EventBusSubscriber.Bus.MOD)
     public static final class ModEvents {
         @SubscribeEvent public static void keys(RegisterKeyMappingsEvent event){event.register(MENU);event.register(DELETE);event.register(CLEAR);event.register(MOVEMENT);event.register(SELECT_TOOL);event.register(BLUEPRINT_ROTATE);}
     }
 }
+

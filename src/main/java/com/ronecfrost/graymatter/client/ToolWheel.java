@@ -33,7 +33,7 @@ public final class ToolWheel extends Screen {
     @Override public boolean isPauseScreen(){return false;}
     private void go(Page p){minecraft.setScreen(new ToolWheel(p));}
     private Button button(String text,int bx,int by,int bw,int bh,Runnable action){
-        Button b=addRenderableWidget(Button.builder(Component.literal(text),v->action.run()).bounds(bx,by,bw,bh).build());widgets.add(b);return b;
+        Button b=addRenderableWidget(TechUi.button(Component.literal(text),v->action.run()).bounds(bx,by,bw,bh).build());widgets.add(b);return b;
     }
     @Override protected void init(){
         widgets.clear();movementToggle=null;movementPageToggle=null;w=Math.min(356,width-12);h=Math.min(244,height-12);x=(width-w)/2;y=(height-h)/2;
@@ -43,17 +43,17 @@ public final class ToolWheel extends Screen {
         movementToggle=button(toggleLabel(),right-88,y+8,64,18,this::toggle);
         button("X",right-20,y+8,20,18,()->minecraft.setScreen(null));
         if(page==Page.HOME){
-            int appW=(w-42)/2,appH=Math.max(15,Math.min(32,(h-98)/5));
-            button("BUILD",left,top+10,appW,appH,()->go(Page.BUILD));
-            button("AREAS ("+AreaStore.areas.size()+")",right-appW,top+10,appW,appH,()->go(Page.AREAS));
-            button("MOVEMENT",left,top+appH+16,appW,appH,()->go(Page.MOVEMENT));
-            Button selection=button("Selection actions",right-appW,top+appH+16,appW,appH,()->go(Page.ACTIONS));
-            button("MINING",left,top+2*appH+22,appW,appH,()->go(Page.MINING));
-            button("BLUEPRINTS",right-appW,top+2*appH+22,appW,appH,()->go(Page.BLUEPRINTS));
-            button("GATHER",left,top+3*appH+28,appW,appH,()->go(Page.GATHER));
-            button("PLACEMENT",right-appW,top+3*appH+28,appW,appH,()->go(Page.PLACEMENT));
-            button("NETWORKS",left,top+4*appH+34,w-26,appH,()->minecraft.setScreen(new NetworkScreen()));
-            selection.active=ControllerClient.hasSelection();
+            int appW=(w-34)/2, appH=Math.max(15,Math.min(26,(h-82)/5-3));
+            int step=appH+4, first=top+22;
+            button("BUILD",left,first,appW,appH,()->go(Page.BUILD));
+            button("PLACE ITEMS",right-appW,first,appW,appH,()->go(Page.PLACEMENT));
+            button("MINING",left,first+step,appW,appH,()->go(Page.MINING));
+            button("GATHER",right-appW,first+step,appW,appH,()->go(Page.GATHER));
+            button("SELECT / ACTIONS",left,first+2*step,appW,appH,()->go(Page.ACTIONS));
+            button("AREAS ("+AreaStore.areas.size()+")",right-appW,first+2*step,appW,appH,()->go(Page.AREAS));
+            button("BLUEPRINTS",left,first+3*step,appW,appH,()->go(Page.BLUEPRINTS));
+            button("MOVEMENT",right-appW,first+3*step,appW,appH,()->go(Page.MOVEMENT));
+            button("LOCAL NETWORKS",left,first+4*step,w-26,appH,()->minecraft.setScreen(new NetworkScreen()));
         }else if(page==Page.MINING){
             BuildShape[] mining={BuildShape.MINE_SINGLE,BuildShape.MINE_PLANE,BuildShape.MINE_BOX};
             String[] names={"Single","Plane","Cuboid"};
@@ -63,7 +63,7 @@ public final class ToolWheel extends Screen {
             button("Choose inventory block",left,top+26,w-26,24,()->minecraft.setScreen(new InventoryPalette()));
             button("Shape: "+ControllerClient.inventoryShape.label,left,top+56,w-26,24,()->minecraft.setScreen(new PlacementWheel(true))).active=InventoryPlacement.count(minecraft.player,ControllerClient.inventoryItem)>0;
             int sw=Math.min(230,w-26);
-            var slider=addRenderableWidget(new AbstractSliderButton(mid-sw/2,y+h-29,sw,20,Component.empty(),ControllerClient.speed/100.0){
+            var slider=addRenderableWidget(new TechUi.Slider(mid-sw/2,y+h-29,sw,20,Component.empty(),ControllerClient.speed/100.0){
                 {updateMessage();}
                 @Override protected void updateMessage(){setMessage(Component.literal("Placement speed: "+Math.round(value*100)+"%"));}
                 @Override protected void applyValue(){ControllerClient.speed=(int)Math.round(value*100);}
@@ -82,33 +82,40 @@ public final class ToolWheel extends Screen {
             int bw=Math.min(176,w-26);
             movementPageToggle=button(ControllerClient.movementEnabled?"Disable movement":"Enable movement",mid-bw/2,top+42,bw,26,this::toggle);
         }else if(page==Page.BUILD){
-            int cols=w>=245?3:2,bw=(w-26-(cols-1)*4)/cols,rows=(TOOLS.length+1+cols-1)/cols;
-            int bh=Math.min(24,Math.max(12,(h-79)/rows));
-            button("Place: "+ControllerClient.placement.label,left,top,bw,bh,()->minecraft.setScreen(new PlacementWheel()));
-            for(int i=1;i<=TOOLS.length;i++){
-                BuildShape t=TOOLS[i-1];
-                button((t==ControllerClient.tool?"> ":"")+t.label,left+(i%cols)*(bw+4),top+(i/cols)*(bh+2),bw,bh,()->{
-                    if(t==BuildShape.MIMIC){minecraft.setScreen(new MimicPalette(null,null));return;}
-                    if(t==BuildShape.ROTATE){minecraft.setScreen(new PropertyPad(List.of(),Page.BUILD));return;}
-                    ControllerClient.selectTool(t);minecraft.setScreen(null);
-                });
+            int cols=3,bw=(w-26-(cols-1)*4)/cols;
+            BuildShape[] shapes=ControllerClient.BUILD_SHAPES;
+            int bh=Math.max(15,Math.min(21,(h-107)/5));
+            int stride=bh+3;
+            // Shapes are immediate selections, while settings remain here.
+            for(int i=0;i<shapes.length;i++){
+                BuildShape shape=shapes[i];
+                button((shape==ControllerClient.placement?"> ":"")+shape.label,left+(i%cols)*(bw+4),top+(i/cols)*stride,bw,bh,()->{ControllerClient.selectTool(shape);minecraft.setScreen(null);});
             }
+            button("Shape wheel",left+(bw+4),top+2*stride,bw,bh,()->minecraft.setScreen(new PlacementWheel()));
+            button("Reclaim",left+2*(bw+4),top+2*stride,bw,bh,()->{ControllerClient.selectTool(BuildShape.RECLAIM);minecraft.setScreen(null);});
+            int half=(w-30)/2;
+            button("Hollow: "+(ControllerClient.hollow?"ON":"OFF"),left,top+3*stride,half,bh,()->{ControllerClient.hollow=!ControllerClient.hollow;rebuildWidgets();});
+            button("Replace: "+(ControllerClient.destructive?"ON":"OFF"),right-half,top+3*stride,half,bh,()->{ControllerClient.destructive=!ControllerClient.destructive;rebuildWidgets();});
+            button("Mimic",left,top+4*stride,half,bh,()->minecraft.setScreen(new MimicPalette(null,null)));
+            button("State brush",right-half,top+4*stride,half,bh,()->minecraft.setScreen(new PropertyPad(List.of(),Page.BUILD)));
             int sw=Math.min(230,w-26);
-            var slider=addRenderableWidget(new AbstractSliderButton(mid-sw/2,y+h-29,sw,20,Component.empty(),ControllerClient.speed/100.0){
+            var slider=addRenderableWidget(new TechUi.Slider(mid-sw/2,y+h-29,sw,20,Component.empty(),ControllerClient.speed/100.0){
                 {updateMessage();}
                 @Override protected void updateMessage(){setMessage(Component.literal("Assembly speed: "+Math.round(value*100)+"%"));}
                 @Override protected void applyValue(){ControllerClient.speed=(int)Math.round(value*100);}
             });widgets.add(slider);
         }else if(page==Page.ACTIONS){
-            int bw=(w-30)/2,by=top+24;
+            int bw=(w-30)/2,by=top+29;
+            int bh=Math.max(15,Math.min(22,(h-94)/5-2)),step=bh+3;
             boolean selected=ControllerClient.hasSelection();
-            button("Reclaim",left,by,bw,22,()->ControllerClient.areaAction(BuildShape.DELETE)).active=selected;
-            button("Mine",right-bw,by,bw,22,()->ControllerClient.areaAction(BuildShape.MINE)).active=selected;
-            button("Mimic appearance",left,by+27,bw,22,()->ControllerClient.mimic(false)).active=selected;
-            button("State brush",right-bw,by+27,bw,22,()->minecraft.setScreen(new PropertyPad(AreaStore.regions(),Page.ACTIONS))).active=selected;
-            button("Deselect",left,by+54,bw,22,()->{AreaStore.clear();minecraft.setScreen(null);}).active=selected;
-            button("Delete area marker",right-bw,by+54,bw,22,()->{ControllerClient.selectTool(BuildShape.SELECT);ControllerClient.delete();}).active=AreaStore.selected!=null;
-            button("Save as blueprint",left,by+81,w-26,22,()->{var a=AreaStore.selected; if(a!=null)BlueprintScreen.capture(a.a(),a.b(),Page.ACTIONS);}).active=AreaStore.count()==1&&AreaStore.selectedBlocks.isEmpty();
+            button("Select tool",left,by,w-26,bh,()->{ControllerClient.selectTool(BuildShape.SELECT);minecraft.setScreen(null);});
+            button("Reclaim",left,by+step,bw,bh,()->ControllerClient.areaAction(BuildShape.DELETE)).active=selected;
+            button("Mine",right-bw,by+step,bw,bh,()->ControllerClient.areaAction(BuildShape.MINE)).active=selected;
+            button("Mimic appearance",left,by+2*step,bw,bh,()->ControllerClient.mimic(false)).active=selected;
+            button("State brush",right-bw,by+2*step,bw,bh,()->minecraft.setScreen(new PropertyPad(AreaStore.regions(),Page.ACTIONS))).active=selected;
+            button("Deselect",left,by+3*step,bw,bh,()->{AreaStore.clear();minecraft.setScreen(null);}).active=selected;
+            button("Delete area marker",right-bw,by+3*step,bw,bh,()->{ControllerClient.selectTool(BuildShape.SELECT);ControllerClient.delete();}).active=AreaStore.selected!=null;
+            button("Save as blueprint",left,by+4*step,w-26,bh,()->{var a=AreaStore.selected; if(a!=null)BlueprintScreen.capture(a.a(),a.b(),Page.ACTIONS);}).active=AreaStore.count()==1&&AreaStore.selectedBlocks.isEmpty();
         }else{
             int rows=Math.max(1,(h-80)/22),maxPage=Math.max(0,(AreaStore.areas.size()-1)/rows);
             listPage=Math.min(listPage,maxPage);
@@ -122,42 +129,42 @@ public final class ToolWheel extends Screen {
         }
     }
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
-        g.fill(0,0,width,height,0x70080c10);
-        g.fill(x-3,y-3,x+w+3,y+h+3,0xff0c1115);
-        g.fill(x,y,x+w,y+h,0xff52616a);
-        g.fill(x+4,y+4,x+w-4,y+h-4,0xff17242c);
-        g.fill(x+8,y+30,x+w-8,y+31,0xff537e8d);
+        TechUi.window(g,width,height,x,y,w,h);
         String title=switch(page){case HOME->"TABLET";case BUILD->"BUILD";case ACTIONS->"SELECT";case AREAS->"AREAS";case MOVEMENT->"MOVE";case MINING->"MINE";case BLUEPRINTS->"BLUEPRINTS";case GATHER->"GATHER";case PLACEMENT->"PLACEMENT";};
         int titleLeft=x+78,titleRight=x+w-105;
-        g.drawCenteredString(font,title,(titleLeft+titleRight)/2,y+13,0x9ce2e9);
+        g.drawCenteredString(font,title,(titleLeft+titleRight)/2,y+13,TechUi.ACCENT);
         updateToggle();
         if(page==Page.HOME){
-            g.drawCenteredString(font,"Nanites: "+(minecraft.player==null?"--":Supplies.display(minecraft.player)),x+w/2,y+34,0xc5d4da);
+            var tablet=ControllerClient.held(minecraft);
+            String power=tablet.isEmpty()?"Tablet not held":((ControllerItem)tablet.getItem()).unlocksAllPrograms()?"Unlimited power":ControllerItem.energy(tablet)+" FE";
+            g.drawCenteredString(font,"Nanites: "+(minecraft.player==null?"--":Supplies.display(minecraft.player))+"  |  "+power,x+w/2,y+39,TechUi.TEXT);
+            g.drawCenteredString(font,"Choose an app or use the quick wheel",x+w/2,y+49,TechUi.MUTED);
             
         }else if(page==Page.PLACEMENT){
-            g.drawCenteredString(font,font.plainSubstrByWidth(ControllerClient.inventoryLabel()+" | "+InventoryPlacement.count(minecraft.player,ControllerClient.inventoryItem)+" available",w-26),x+w/2,y+42,0x9ce2e9);
-            g.drawCenteredString(font,"Real blocks from inventory",x+w/2,y+h-57,0xc4d9df);
-            g.drawCenteredString(font,"Left-click cancels unfinished placement",x+w/2,y+h-44,0x90a7b0);
+            g.drawCenteredString(font,font.plainSubstrByWidth(ControllerClient.inventoryLabel()+" | "+InventoryPlacement.count(minecraft.player,ControllerClient.inventoryItem)+" available",w-26),x+w/2,y+42,TechUi.ACCENT);
+            g.drawCenteredString(font,"Real blocks from inventory",x+w/2,y+h-57,TechUi.MUTED);
+            g.drawCenteredString(font,"Left-click cancels unfinished placement",x+w/2,y+h-44,TechUi.MUTED);
         }else if(page==Page.GATHER){
-            g.drawCenteredString(font,"Collect loose items within 24 blocks",x+w/2,y+43,0x9ce2e9);
-            g.drawCenteredString(font,"Real items carried by nanite swarms",x+w/2,y+56,0xc4d9df);
-            g.drawCenteredString(font,"Full inventory: drop at your feet",x+w/2,y+h-30,0x90a7b0);
+            g.drawCenteredString(font,"Collect loose items within 24 blocks",x+w/2,y+43,TechUi.ACCENT);
+            g.drawCenteredString(font,"Real items carried by nanite swarms",x+w/2,y+56,TechUi.MUTED);
+            g.drawCenteredString(font,"Full inventory: drop at your feet",x+w/2,y+h-30,TechUi.MUTED);
         }else if(page==Page.MINING){
-            g.drawCenteredString(font,"Single: hold right-click to mine",x+w/2,y+h-37,0xc4d9df);
-            g.drawCenteredString(font,"Plane / Cuboid: drag and release",x+w/2,y+h-25,0xc4d9df);
-            g.drawCenteredString(font,"Left-click cancels mining",x+w/2,y+h-13,0x90a7b0);
+            g.drawCenteredString(font,"Single: hold right-click to mine",x+w/2,y+h-37,TechUi.MUTED);
+            g.drawCenteredString(font,"Plane / Cuboid: drag and release",x+w/2,y+h-25,TechUi.MUTED);
+            g.drawCenteredString(font,"Left-click cancels mining",x+w/2,y+h-13,TechUi.MUTED);
         }else if(page==Page.MOVEMENT){
-            g.drawCenteredString(font,"NANOTUBE MOVEMENT",x+w/2,y+40,0x9ce2e9);
-            g.drawCenteredString(font,ControllerClient.movementEnabled?"Status: ENABLED":"Status: DISABLED",x+w/2,y+57,ControllerClient.movementEnabled?0x9ce2e9:0xbfcbd0);
-            g.drawCenteredString(font,"WASD: move | Space / Shift: rise / descend",x+w/2,y+h-45,0xc4d9df);
-            g.drawCenteredString(font,"V (default): toggle anywhere",x+w/2,y+h-31,0xc4d9df);
-            g.drawCenteredString(font,"Build and area tools remain active",x+w/2,y+h-17,0x90a7b0);
+            g.drawCenteredString(font,"NANOTUBE MOVEMENT",x+w/2,y+40,TechUi.ACCENT);
+            g.drawCenteredString(font,ControllerClient.movementEnabled?"Status: ENABLED":"Status: DISABLED",x+w/2,y+57,ControllerClient.movementEnabled?TechUi.ACCENT:TechUi.MUTED);
+            g.drawCenteredString(font,"WASD: move | Space / Shift: rise / descend",x+w/2,y+h-45,TechUi.MUTED);
+            g.drawCenteredString(font,"V (default): toggle anywhere",x+w/2,y+h-31,TechUi.MUTED);
+            g.drawCenteredString(font,"Build and area tools remain active",x+w/2,y+h-17,TechUi.MUTED);
         }else if(page==Page.ACTIONS){
             String label=AreaStore.summary();
-            g.drawCenteredString(font,label,x+w/2,y+39,0xc4d9df);
-            if(AreaStore.count()==1&&AreaStore.selectedBlocks.isEmpty())g.drawCenteredString(font,AreaStore.selected.volume()+" total blocks (X x Y x Z)",x+w/2,y+49,0x90a7b0);
+            g.drawCenteredString(font,label,x+w/2,y+39,TechUi.MUTED);
+            if(AreaStore.count()==1&&AreaStore.selectedBlocks.isEmpty())g.drawCenteredString(font,AreaStore.selected.volume()+" total blocks (X x Y x Z)",x+w/2,y+49,TechUi.MUTED);
         }
         for(var widget:widgets)widget.render(g,mx,my,partial);
     }
 }
+
 

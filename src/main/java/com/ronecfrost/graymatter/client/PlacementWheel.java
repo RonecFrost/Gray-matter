@@ -8,7 +8,7 @@ import net.minecraft.network.chat.Component;
 
 /** Placement-only radial menu. Hollow is an independent modifier, not another shape. */
 final class PlacementWheel extends Screen {
-    private static final BuildShape[] SHAPES={BuildShape.SINGLE,BuildShape.LINE,BuildShape.PLANE,BuildShape.SOLID,BuildShape.CIRCLE,BuildShape.CYLINDER,BuildShape.SPHERE};
+    private static final BuildShape[] SHAPES=ControllerClient.BUILD_SHAPES;
     private int x,y,w,h,cx,cy,r;
     private Button back,home,hollow,movement,destructive;
     private final boolean inventory;
@@ -21,12 +21,12 @@ final class PlacementWheel extends Screen {
     @Override protected void init(){
         w=Math.min(356,width-12);h=Math.min(244,height-12);x=(width-w)/2;y=(height-h)/2;
         cx=x+w/2;cy=y+32+(h-65)/2;r=Math.max(12,Math.min(85,Math.min(w/2-12,(h-69)/2)));
-        back=addRenderableWidget(Button.builder(Component.literal("<"),b->minecraft.setScreen(new ToolWheel(inventory?ToolWheel.Page.PLACEMENT:ToolWheel.Page.BUILD))).bounds(x+9,y+8,20,18).build());
-        home=addRenderableWidget(Button.builder(Component.literal("Home"),b->{ToolWheel.home();minecraft.setScreen(new ToolWheel());}).bounds(x+33,y+8,38,18).build());
-        movement=addRenderableWidget(Button.builder(Component.literal(movementLabel()),b->{ControllerClient.toggleMovement();b.setMessage(Component.literal(movementLabel()));}).bounds(x+w-73,y+8,64,18).build());
+        back=addRenderableWidget(TechUi.button(Component.literal("<"),b->minecraft.setScreen(new ToolWheel(inventory?ToolWheel.Page.PLACEMENT:ToolWheel.Page.BUILD))).bounds(x+9,y+8,20,18).build());
+        home=addRenderableWidget(TechUi.button(Component.literal("Home"),b->{ToolWheel.home();minecraft.setScreen(new ToolWheel());}).bounds(x+33,y+8,38,18).build());
+        movement=addRenderableWidget(TechUi.button(Component.literal(movementLabel()),b->{ControllerClient.toggleMovement();b.setMessage(Component.literal(movementLabel()));}).bounds(x+w-73,y+8,64,18).build());
         int buttonWidth=Math.min(144,(w-28)/2);
-        hollow=addRenderableWidget(Button.builder(Component.literal(hollowLabel()),b->{ControllerClient.hollow=!ControllerClient.hollow;b.setMessage(Component.literal(hollowLabel()));}).bounds(inventory?cx-57:cx-buttonWidth-3,y+h-26,inventory?114:buttonWidth,19).build());
-        if(!inventory)destructive=addRenderableWidget(Button.builder(Component.literal(destructiveLabel()),b->{ControllerClient.destructive=!ControllerClient.destructive;b.setMessage(Component.literal(destructiveLabel()));}).bounds(cx+3,y+h-26,buttonWidth,19).build());
+        hollow=addRenderableWidget(TechUi.button(Component.literal(hollowLabel()),b->{ControllerClient.hollow=!ControllerClient.hollow;b.setMessage(Component.literal(hollowLabel()));}).bounds(inventory?cx-57:cx-buttonWidth-3,y+h-26,inventory?114:buttonWidth,19).build());
+        if(!inventory)destructive=addRenderableWidget(TechUi.button(Component.literal(destructiveLabel()),b->{ControllerClient.destructive=!ControllerClient.destructive;b.setMessage(Component.literal(destructiveLabel()));}).bounds(cx+3,y+h-26,buttonWidth,19).build());
     }
     private int sector(double xx,double yy){
         double a=Math.atan2(yy-cy,xx-cx)+Math.PI/2+Math.PI/SHAPES.length;
@@ -36,8 +36,8 @@ final class PlacementWheel extends Screen {
         double d=Math.hypot(xx-cx,yy-cy);return d>=r*.33&&d<=r?sector(xx,yy):-1;
     }
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
-        g.fill(0,0,width,height,0x70080c10);g.fill(x,y,x+w,y+h,0xff52616a);g.fill(x+4,y+4,x+w-4,y+h-4,0xff17242c);
-        g.drawCenteredString(font,"PLACEMENT",x+w/2,y+13,0x9ce2e9);
+        TechUi.window(g,width,height,x,y,w,h);
+        g.drawCenteredString(font,"PLACEMENT",x+w/2,y+13,TechUi.ACCENT);
         int hover=hover(mx,my);
         for(int yy=-r;yy<=r;yy++){
             int last=0,start=-r;
@@ -47,16 +47,16 @@ final class PlacementWheel extends Screen {
                     int s=sector(cx+xx,cy+yy);
                     double a=Math.atan2(yy,xx)+Math.PI/2+Math.PI/SHAPES.length;
                     double f=((a/(2*Math.PI)*SHAPES.length)%1+1)%1;
-                    color=d>r-2||d<r*.33+2||f<.02||f>.98?0xff78b7c0:s==hover?0xff497f8b:SHAPES[s]==(inventory?ControllerClient.inventoryShape:ControllerClient.placement)?0xff365b65:0xff293b45;
+                    color=d>r-2||d<r*.33+2||f<.02||f>.98?0xff78b7c0:s==hover?0xff497f8b:SHAPES[s]==(inventory?ControllerClient.inventoryShape:ControllerClient.placement)?0xff365b65:TechUi.PANEL;
                 }
                 if(color!=last){if(last!=0)g.fill(cx+start,cy+yy,cx+xx,cy+yy+1,last);start=xx;last=color;}
             }
         }
         for(int i=0;i<SHAPES.length;i++){
             double a=i*2*Math.PI/SHAPES.length-Math.PI/2;
-            g.drawCenteredString(font,SHAPES[i].label,cx+(int)(Math.cos(a)*r*.70),cy+(int)(Math.sin(a)*r*.70)-4,0xdbe9ec);
+            g.drawCenteredString(font,SHAPES[i].label,cx+(int)(Math.cos(a)*r*.70),cy+(int)(Math.sin(a)*r*.70)-4,TechUi.TEXT);
         }
-        g.drawCenteredString(font,ControllerClient.hollow?"HOLLOW":"SOLID",cx,cy-4,0x9ce2e9);
+        g.drawCenteredString(font,ControllerClient.hollow?"HOLLOW":"SOLID",cx,cy-4,TechUi.ACCENT);
         back.render(g,mx,my,partial);home.render(g,mx,my,partial);movement.render(g,mx,my,partial);hollow.render(g,mx,my,partial);if(destructive!=null)destructive.render(g,mx,my,partial);
     }
     @Override public boolean mouseClicked(double mx,double my,int button){
@@ -66,3 +66,4 @@ final class PlacementWheel extends Screen {
         return false;
     }
 }
+

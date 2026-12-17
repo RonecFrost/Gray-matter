@@ -29,7 +29,7 @@ final class PropertyPad extends Screen {
     }
     @Override public boolean isPauseScreen(){return false;}
     private Button button(String label,int x,int y,int w,int h,Runnable run){
-        Button b=addRenderableWidget(Button.builder(Component.literal(label),v->run.run()).bounds(x,y,w,h).build());widgets.add(b);return b;
+        Button b=addRenderableWidget(TechUi.button(Component.literal(label),v->run.run()).bounds(x,y,w,h).build());widgets.add(b);return b;
     }
     private void loadCatalogue(){
         if(!catalogue.isEmpty())return;
@@ -79,6 +79,7 @@ final class PropertyPad extends Screen {
         movement=button(movementLabel(),x+w-73,y+8,64,18,()->{ControllerClient.toggleMovement();movement.setMessage(Component.literal(movementLabel()));});
         String prior=search==null?"":search.getValue();
         search=addRenderableWidget(new EditBox(font,x+12,y+32,w-24,18,Component.literal("Search state properties")));
+        search.setTextColor(TechUi.TEXT);
         search.setMaxLength(80);search.setHint(Component.literal("Search properties or values..."));search.setValue(prior);
         search.setResponder(v->{pOffset=vOffset=0;filter();});
         int scrollY=gridY+rows*16+3;
@@ -117,18 +118,19 @@ final class PropertyPad extends Screen {
         for(int i=0;i<rows;i++){
             int yy=gridY+i*16;boolean inside=mx>=bx&&mx<bx+colW&&my>=yy&&my<yy+15;
             String s=offset+i<list.size()?list.get(offset+i):"";
-            g.fill(bx,yy,bx+colW,yy+15,s.equals(chosen)&&!s.isEmpty()?0xff416f7b:inside&&!s.isEmpty()?0xff37515e:0xff24353e);
-            if(!s.isEmpty())g.drawString(font,font.plainSubstrByWidth(pretty(s),colW-8),bx+4,yy+4,0xdbe9ec,false);
+            g.fill(bx,yy,bx+colW,yy+15,s.equals(chosen)&&!s.isEmpty()?0xff24505b:inside&&!s.isEmpty()?0xff37515e:0xff24353e);
+            if(!s.isEmpty())g.drawString(font,font.plainSubstrByWidth(pretty(s),colW-8),bx+4,yy+4,TechUi.TEXT,false);
         }
     }
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
-        g.fill(0,0,width,height,0x70080c10);g.fill(x,y,x+w,y+h,0xff52616a);g.fill(x+4,y+4,x+w-4,y+h-4,0xff17242c);
-        g.drawCenteredString(font,"STATE BRUSH",x+w/2,y+13,0x9ce2e9);
-        g.drawString(font,"Property ("+properties.size()+")",left,y+55,0x9ce2e9,false);
-        g.drawString(font,"Value ("+values.size()+")",right,y+55,0x9ce2e9,false);
+        TechUi.window(g,width,height,x,y,w,h);
+        g.drawCenteredString(font,"STATE BRUSH",x+w/2,y+13,TechUi.ACCENT);
+        g.drawString(font,"Property ("+properties.size()+")",left,y+55,TechUi.ACCENT,false);
+        g.drawString(font,"Value ("+values.size()+")",right,y+55,TechUi.ACCENT,false);
         column(g,properties,pOffset,left,property,mx,my);column(g,values,vOffset,right,value,mx,my);
         String summary=properties.isEmpty()?"No matches":pretty(property)+": "+pretty(value);
-        g.drawCenteredString(font,font.plainSubstrByWidth(summary,w-24),x+w/2,y+h-39,0xc4d9df);
+        g.drawCenteredString(font,font.plainSubstrByWidth(summary,w-24),x+w/2,y+h-39,TechUi.MUTED);
         search.render(g,mx,my,partial);for(Button b:widgets)b.render(g,mx,my,partial);
     }
 }
+

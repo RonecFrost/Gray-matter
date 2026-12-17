@@ -44,21 +44,22 @@ public final class MimicPalette extends Screen {
             if(brush()&&ControllerClient.brushMaterial!=null)selected=all.stream().filter(e->e.id.equals(ControllerClient.brushMaterial)).findFirst().orElse(null);
         }
         String prior=search==null?"":search.getValue();
-        back=addRenderableWidget(Button.builder(Component.literal("< Back"),btn->minecraft.setScreen(new ToolWheel(brush()?ToolWheel.Page.BUILD:ToolWheel.Page.ACTIONS))).bounds(x+9,y+8,42,18).build());
-        home=addRenderableWidget(Button.builder(Component.literal("Home"),btn->{ToolWheel.home();minecraft.setScreen(new ToolWheel());}).bounds(x+55,y+8,38,18).build());
-        movement=addRenderableWidget(Button.builder(Component.literal(moveLabel()),btn->{ControllerClient.toggleMovement();btn.setMessage(Component.literal(moveLabel()));}).bounds(x+w-73,y+8,64,18).build());
-        unmimic=addRenderableWidget(Button.builder(Component.literal("Unmimic - restore silver"),btn->{
+        back=addRenderableWidget(TechUi.button(Component.literal("< Back"),btn->minecraft.setScreen(new ToolWheel(brush()?ToolWheel.Page.BUILD:ToolWheel.Page.ACTIONS))).bounds(x+9,y+8,42,18).build());
+        home=addRenderableWidget(TechUi.button(Component.literal("Home"),btn->{ToolWheel.home();minecraft.setScreen(new ToolWheel());}).bounds(x+55,y+8,38,18).build());
+        movement=addRenderableWidget(TechUi.button(Component.literal(moveLabel()),btn->{ControllerClient.toggleMovement();btn.setMessage(Component.literal(moveLabel()));}).bounds(x+w-73,y+8,64,18).build());
+        unmimic=addRenderableWidget(TechUi.button(Component.literal("Unmimic - restore silver"),btn->{
             if(brush())ControllerClient.chooseBrush(MimicCommand.NONE,0,"Unmimic");
             else ControllerClient.regions(targets,1,MimicCommand.NONE,0,"");
             minecraft.setScreen(null);
         }).bounds(x+12,y+32,w-24,18).build());
         search=addRenderableWidget(new EditBox(font,x+12,y+54,w-24,18,Component.literal("Search blocks")));
+        search.setTextColor(TechUi.TEXT);
         search.setMaxLength(80);search.setHint(Component.literal("Search blocks..."));search.setValue(prior);
         search.setResponder(v->{page=0;filter();});
-        prev=addRenderableWidget(Button.builder(Component.literal("<"),btn->{page=Math.max(0,page-1);buttons();}).bounds(x+12,y+h-25,25,18).build());
-        next=addRenderableWidget(Button.builder(Component.literal(">"),btn->{page=Math.min(maxPage(),page+1);buttons();}).bounds(x+41,y+h-25,25,18).build());
-        rotate=addRenderableWidget(Button.builder(Component.literal(rotationLabel()),btn->{turns=(turns+1)%4;btn.setMessage(Component.literal(rotationLabel()));}).bounds(x+w-104,y+h-48,92,18).build());
-        apply=addRenderableWidget(Button.builder(Component.literal(brush()?"Use brush":"Apply"),btn->{
+        prev=addRenderableWidget(TechUi.button(Component.literal("<"),btn->{page=Math.max(0,page-1);buttons();}).bounds(x+12,y+h-25,25,18).build());
+        next=addRenderableWidget(TechUi.button(Component.literal(">"),btn->{page=Math.min(maxPage(),page+1);buttons();}).bounds(x+41,y+h-25,25,18).build());
+        rotate=addRenderableWidget(TechUi.button(Component.literal(rotationLabel()),btn->{turns=(turns+1)%4;btn.setMessage(Component.literal(rotationLabel()));}).bounds(x+w-104,y+h-48,92,18).build());
+        apply=addRenderableWidget(TechUi.button(Component.literal(brush()?"Use brush":"Apply"),btn->{
             if(selected==null)return;
             if(brush()){ControllerClient.chooseBrush(selected.id,turns,selected.stack.getHoverName().getString());minecraft.setScreen(null);return;}
             if(ControllerClient.held(minecraft).isEmpty())return;
@@ -86,20 +87,19 @@ public final class MimicPalette extends Screen {
         if(dy!=0){page=Math.clamp(page+(dy<0?1:-1),0,maxPage());buttons();return true;}return super.mouseScrolled(mx,my,dx,dy);
     }
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
-        g.fill(0,0,width,height,0x70080c10);g.fill(x-3,y-3,x+w+3,y+h+3,0xff0c1115);
-        g.fill(x,y,x+w,y+h,0xff52616a);g.fill(x+4,y+4,x+w-4,y+h-4,0xff17242c);
-        g.drawCenteredString(font,"MIMIC",x+w/2+9,y+13,0x9ce2e9);
+        TechUi.window(g,width,height,x,y,w,h);
+        g.drawCenteredString(font,"MIMIC",x+w/2+9,y+13,TechUi.ACCENT);
         int count=cols*rows;
         for(int n=0;n<count;n++){
             int i=page*count+n,cx=gridX+(n%cols)*20,cy=gridY+(n/cols)*20;
             Entry e=i<filtered.size()?filtered.get(i):null;
             boolean hover=mx>=cx&&mx<cx+20&&my>=cy&&my<cy+20;
-            g.fill(cx,cy,cx+19,cy+19,e!=null&&e==selected?0xff81bec9:hover?0xff547781:0xff293b45);
+            g.fill(cx,cy,cx+19,cy+19,e!=null&&e==selected?0xff81bec9:hover?0xff547781:TechUi.PANEL);
             if(e!=null)g.renderItem(e.stack,cx+2,cy+2);
         }
-        g.drawString(font,"Page "+(page+1)+"/"+(maxPage()+1)+" | "+filtered.size()+" blocks",x+12,y+h-45,0xc4d9df,false);
+        g.drawString(font,"Page "+(page+1)+"/"+(maxPage()+1)+" | "+filtered.size()+" blocks",x+12,y+h-45,TechUi.MUTED,false);
         if(selected!=null){
-            String name=selected.stack.getHoverName().getString();g.drawString(font,font.plainSubstrByWidth(name,Math.max(10,w-166)),x+75,y+h-20,0x9ce2e9,false);
+            String name=selected.stack.getHoverName().getString();g.drawString(font,font.plainSubstrByWidth(name,Math.max(10,w-166)),x+75,y+h-20,TechUi.ACCENT,false);
         }
         movement.setMessage(Component.literal(moveLabel()));
         back.render(g,mx,my,partial);home.render(g,mx,my,partial);unmimic.render(g,mx,my,partial);movement.render(g,mx,my,partial);search.render(g,mx,my,partial);
@@ -107,3 +107,4 @@ public final class MimicPalette extends Screen {
         Entry hovered=at(mx,my);if(hovered!=null)g.renderTooltip(font,hovered.stack,mx,my);
     }
 }
+

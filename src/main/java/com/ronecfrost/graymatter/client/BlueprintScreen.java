@@ -30,7 +30,7 @@ final class BlueprintScreen extends Screen{
         catch(Exception e){ControllerClient.notifyPlayer(e.getMessage());}
     }
     @Override public boolean isPauseScreen(){return false;}
-    private Button button(String label,int x,int y,int w,int h,Runnable action){Button b=addRenderableWidget(Button.builder(Component.literal(label),v->action.run()).bounds(x,y,w,h).build());widgets.add(b);return b;}
+    private Button button(String label,int x,int y,int w,int h,Runnable action){Button b=addRenderableWidget(TechUi.button(Component.literal(label),v->action.run()).bounds(x,y,w,h).build());widgets.add(b);return b;}
     private void refresh(){
         try{all=BlueprintLibrary.list();status="";}catch(Exception e){all=List.of();status=e.getMessage();}
         filter();
@@ -43,6 +43,7 @@ final class BlueprintScreen extends Screen{
         button("Home",x+33,y+8,38,18,()->{ToolWheel.home();minecraft.setScreen(new ToolWheel());});
         button("Legs: "+(ControllerClient.movementEnabled?"ON":"OFF"),x+w-73,y+8,64,18,()->{ControllerClient.toggleMovement();rebuildWidgets();});
         search=addRenderableWidget(new EditBox(font,x+12,y+37,w-24,20,Component.literal(captured==null?"Search":"Name")));
+        search.setTextColor(TechUi.TEXT);
         search.setMaxLength(80);search.setHint(Component.literal(captured==null?"Search blueprints...":"Blueprint name"));
         if(captured!=null){
             search.setValue("Blueprint");button("Save",x+12,y+h-30,(w-30)/2,22,()->{
@@ -90,25 +91,26 @@ final class BlueprintScreen extends Screen{
         if(captured==null&&dy!=0){page=Math.clamp(page+(dy<0?1:-1),0,maxPage());return true;}return super.mouseScrolled(mx,my,dx,dy);
     }
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
-        g.fill(0,0,width,height,0x70080c10);g.fill(x,y,x+w,y+h,0xff52616a);g.fill(x+4,y+4,x+w-4,y+h-4,0xff17242c);
-        g.drawCenteredString(font,captured==null?"BLUEPRINTS":"SAVE BLUEPRINT",x+w/2,y+13,0x9ce2e9);
+        TechUi.window(g,width,height,x,y,w,h);
+        g.drawCenteredString(font,captured==null?"BLUEPRINTS":"SAVE BLUEPRINT",x+w/2,y+13,TechUi.ACCENT);
         if(captured!=null){
             BlockPos size=BlueprintData.position(captured.getList("size",net.minecraft.nbt.Tag.TAG_INT));
-            g.drawCenteredString(font,"Save selected area as a schematic?",x+w/2,y+68,0xdbe9ec);
-            g.drawCenteredString(font,size.getX()+" x "+size.getY()+" x "+size.getZ()+" | "+captured.getList("blocks",net.minecraft.nbt.Tag.TAG_COMPOUND).size()+" blocks",x+w/2,y+85,0x9ce2e9);
+            g.drawCenteredString(font,"Save selected area as a schematic?",x+w/2,y+68,TechUi.TEXT);
+            g.drawCenteredString(font,size.getX()+" x "+size.getY()+" x "+size.getZ()+" | "+captured.getList("blocks",net.minecraft.nbt.Tag.TAG_COMPOUND).size()+" blocks",x+w/2,y+85,TechUi.ACCENT);
         }else{
             for(int i=0;i<rows;i++){
                 int n=page*rows+i;if(n>=filtered.size())break;Path p=filtered.get(n);int yy=y+88+i*19;
-                g.fill(x+12,yy,x+w-12,yy+18,selected!=null&&selected.name().equals(p.getFileName().toString())?0xff416f7b:0xff293b45);
-                g.drawString(font,font.plainSubstrByWidth(p.getFileName().toString(),w-32),x+16,yy+5,0xdbe9ec,false);
+                g.fill(x+12,yy,x+w-12,yy+18,selected!=null&&selected.name().equals(p.getFileName().toString())?0xff24505b:TechUi.PANEL);
+                g.drawString(font,font.plainSubstrByWidth(p.getFileName().toString(),w-32),x+16,yy+5,TechUi.TEXT,false);
             }
             use.active=selected!=null;prev.active=page>0;next.active=page<maxPage();
             if(selected!=null){
                 var plan=selected.plan();var z=plan.size();
-                g.drawString(font,z.getX()+" x "+z.getY()+" x "+z.getZ()+" | "+plan.blocks().size()+" printable | "+plan.skipped()+" skipped",x+12,y+h-45,0x9ce2e9,false);
-            }else g.drawString(font,"Page "+(page+1)+"/"+(maxPage()+1)+" | "+filtered.size()+" files",x+12,y+h-45,0xc4d9df,false);
+                g.drawString(font,z.getX()+" x "+z.getY()+" x "+z.getZ()+" | "+plan.blocks().size()+" printable | "+plan.skipped()+" skipped",x+12,y+h-45,TechUi.ACCENT,false);
+            }else g.drawString(font,"Page "+(page+1)+"/"+(maxPage()+1)+" | "+filtered.size()+" files",x+12,y+h-45,TechUi.MUTED,false);
         }
         if(!status.isEmpty())g.drawCenteredString(font,font.plainSubstrByWidth(status,w-24),x+w/2,y+h-57,0xff8888);
         search.render(g,mx,my,partial);for(var widget:widgets)widget.render(g,mx,my,partial);
     }
 }
+

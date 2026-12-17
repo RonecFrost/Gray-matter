@@ -21,7 +21,7 @@ final class InventoryPalette extends Screen {
     InventoryPalette(){super(Component.literal("Inventory blocks"));selected=ControllerClient.inventoryItem;}
     @Override public boolean isPauseScreen(){return false;}
     private Button button(String label,int x,int y,int w,int h,Runnable action){
-        Button b=addRenderableWidget(Button.builder(Component.literal(label),v->action.run()).bounds(x,y,w,h).build());buttons.add(b);return b;
+        Button b=addRenderableWidget(TechUi.button(Component.literal(label),v->action.run()).bounds(x,y,w,h).build());buttons.add(b);return b;
     }
     private void refresh(){
         if(minecraft.player==null){entries=List.of();return;}
@@ -46,6 +46,7 @@ final class InventoryPalette extends Screen {
         button("Home",x+33,y+8,38,18,()->{ToolWheel.home();minecraft.setScreen(new ToolWheel());});
         button("Legs: "+(ControllerClient.movementEnabled?"ON":"OFF"),x+w-73,y+8,64,18,()->{ControllerClient.toggleMovement();rebuildWidgets();});
         search=addRenderableWidget(new EditBox(font,x+12,y+36,w-24,20,Component.literal("Search inventory")));
+        search.setTextColor(TechUi.TEXT);
         search.setHint(Component.literal("Search available blocks..."));search.setMaxLength(80);
         search.setResponder(v->{page=0;refresh();});
         prev=button("<",x+12,y+h-30,24,22,()->page=Math.max(0,page-1));
@@ -71,22 +72,23 @@ final class InventoryPalette extends Screen {
         if(dy!=0){page=Math.clamp(page+(dy<0?1:-1),0,maxPage());return true;}return super.mouseScrolled(mx,my,dx,dy);
     }
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
-        g.fill(0,0,width,height,0x70080c10);g.fill(x,y,x+w,y+h,0xff52616a);g.fill(x+4,y+4,x+w-4,y+h-4,0xff17242c);
-        g.drawCenteredString(font,"INVENTORY BLOCKS",x+w/2,y+13,0x9ce2e9);
+        TechUi.window(g,width,height,x,y,w,h);
+        g.drawCenteredString(font,"INVENTORY BLOCKS",x+w/2,y+13,TechUi.ACCENT);
         int hover=hover(mx,my);
         for(int i=0;i<perPage();i++){
             int index=page*perPage()+i;if(index>=entries.size())break;Entry e=entries.get(index);
             int xx=x+12+(i%columns)*25,yy=y+62+(i/columns)*25;
-            g.fill(xx,yy,xx+24,yy+24,e.id.equals(selected)?0xff416f7b:index==hover?0xff354e5a:0xff293b45);
+            g.fill(xx,yy,xx+24,yy+24,e.id.equals(selected)?0xff24505b:index==hover?0xff294452:TechUi.PANEL);
             g.renderItem(e.icon,xx+4,yy+2);
             g.drawString(font,Integer.toString(e.count),xx+23-font.width(Integer.toString(e.count)),yy+15,0xffffff,true);
         }
-        if(entries.isEmpty())g.drawCenteredString(font,"No matching placeable blocks",x+w/2,y+75,0xc4d9df);
+        if(entries.isEmpty())g.drawCenteredString(font,"No matching placeable blocks",x+w/2,y+75,TechUi.MUTED);
         var item=InventoryPlacement.item(selected);int n=InventoryPlacement.count(minecraft.player,selected);
         String label=item==null?"Choose a block | Page "+(page+1)+"/"+(maxPage()+1):item.getDescription().getString()+" | "+n+" available";
-        g.drawString(font,font.plainSubstrByWidth(label,w-24),x+12,y+h-45,0x9ce2e9,false);
+        g.drawString(font,font.plainSubstrByWidth(label,w-24),x+12,y+h-45,TechUi.ACCENT,false);
         prev.active=page>0;next.active=page<maxPage();use.active=n>0;
         search.render(g,mx,my,partial);for(Button b:buttons)b.render(g,mx,my,partial);
         if(hover>=0){Entry e=entries.get(hover);g.renderTooltip(font,Component.literal(e.icon.getHoverName().getString()+" ("+e.count+")"),mx,my);}
     }
 }
+

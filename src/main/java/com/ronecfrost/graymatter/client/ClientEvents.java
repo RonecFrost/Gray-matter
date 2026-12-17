@@ -19,52 +19,81 @@ import net.neoforged.neoforge.client.event.*;
 
 @EventBusSubscriber(modid=GrayMatter.ID,value=Dist.CLIENT)
 public final class ClientEvents {
+    private static void hudText(GuiGraphics g,Minecraft mc,String label,int x,int y,int w,int color){
+        g.drawString(mc.font,mc.font.plainSubstrByWidth(label,Math.max(1,w)),x,y,color,false);
+    }
     @SubscribeEvent public static void hud(RenderGuiEvent.Post event){
         Minecraft mc=Minecraft.getInstance();
-        if(mc.player==null||mc.options.hideGui)return;
-        OreLocatorClient.hud(event.getGuiGraphics());
+        if(mc.player==null||mc.options.hideGui||mc.screen!=null)return;
+        GuiGraphics g=event.getGuiGraphics();
+        OreLocatorClient.hud(g);
         if(SwarmConfig.SHOW_COUNT.get()){
             String count="Nanite grains: "+SwarmRenderer.count()+" / "+SwarmConfig.MAX_GRAINS.get();
-            var g=event.getGuiGraphics();g.drawString(mc.font,count,g.guiWidth()-mc.font.width(count)-8,8,0x9be5e9,true);
+            g.drawString(mc.font,count,g.guiWidth()-mc.font.width(count)-8,8,TechUi.ACCENT,true);
         }
         ItemStack ctl=ControllerClient.held(mc),held=mc.player.getMainHandItem();
         if(!(held.getItem() instanceof ReservoirItem))held=mc.player.getOffhandItem();
         boolean storage=held.getItem() instanceof ReservoirItem;
+        int x=8,y=8,w=Math.min(242,Math.max(90,g.guiWidth()-16)),inner=w-16;
+        String menuKey=ControllerClient.MENU.getTranslatedKeyMessage().getString(),
+            moveKey=ControllerClient.MOVEMENT.getTranslatedKeyMessage().getString();
         if(ctl.isEmpty()&&!storage){
             if(ControllerClient.movementEnabled&&Supplies.hasController(mc.player)){
-                GuiGraphics g=event.getGuiGraphics();
-                g.fill(8,8,188,36,0xd018222a);g.fill(8,8,10,36,0xff78d4dc);
-                g.drawString(mc.font,"Nanite movement active",16,12,0x9be5e9,false);
-                g.drawString(mc.font,ControllerClient.MOVEMENT.getTranslatedKeyMessage().getString()+": toggle | "+ControllerClient.MENU.getTranslatedKeyMessage().getString()+": menu",16,24,0xbfcbd0,false);
+                TechUi.panel(g,x,y,w,38);
+                hudText(g,mc,"NANOTUBE MOVEMENT",x+8,y+6,inner,TechUi.ACCENT);
+                hudText(g,mc,moveKey+": disable | "+menuKey+": apps",x+8,y+19,inner,TechUi.TEXT);
             }
             return;
         }
-        GuiGraphics g=event.getGuiGraphics();int x=8,y=8,w=242,h=ctl.isEmpty()?45:100;
-        String amount=storage?ReservoirItem.describe(held):Supplies.display(mc.player);
-        g.fill(x,y,x+w,y+h,0xd018222a);g.fill(x,y,x+2,y+h,0xff78d4dc);
-        g.drawString(mc.font,ctl.isEmpty()?"GRAY MATTER // RESERVES":"TABLET | "+(((ControllerItem)ctl.getItem()).unlocksAllPrograms()?"Unlimited FE":ControllerItem.energy(ctl)+" FE"),x+8,y+7,0x9be5e9,false);
-        g.drawString(mc.font,"Nanites: "+amount,x+8,y+20,0xffffff,false);
-        if(storage&&ReservoirItem.amount(held)!=Long.MAX_VALUE){
-            int filled=(int)(226*(double)ReservoirItem.amount(held)/ReservoirItem.CAPACITY);
-            g.fill(x+8,y+34,x+234,y+38,0xff354650);g.fill(x+8,y+34,x+8+filled,y+38,0xff78d4dc);
+        if(ctl.isEmpty()){
+            TechUi.panel(g,x,y,w,45);
+            hudText(g,mc,"NANITE RESERVOIR",x+8,y+5,inner,TechUi.ACCENT);
+            hudText(g,mc,ReservoirItem.describe(held),x+8,y+17,inner,TechUi.TEXT);
+            if(ReservoirItem.amount(held)!=Long.MAX_VALUE)TechUi.meter(g,x+8,y+32,inner,8,ReservoirItem.amount(held),ReservoirItem.CAPACITY,TechUi.ACCENT,false);
+            return;
         }
-        if(!ctl.isEmpty()){
-            BuildShape shape=ControllerClient.tool;
-            g.drawString(mc.font,(ControllerClient.inventoryPlacement()?"Place: ":"Tool: ")+(shape.hollowable()&&ControllerClient.hollow?"Hollow ":"")+shape.label+"  |  "+ControllerClient.MENU.getTranslatedKeyMessage().getString()+": menu",x+8,y+42,0x9be5e9,false);
-            g.drawString(mc.font,"Movement: "+(ControllerClient.movementEnabled?"ON":"OFF")+"  |  "+ControllerClient.MOVEMENT.getTranslatedKeyMessage().getString()+": toggle",x+8,y+82,ControllerClient.movementEnabled?0x9be5e9:0xbfcbd0,false);
-            BlockPos a=ControllerClient.anchor,b=ControllerClient.target(mc);
-            if(a!=null&&b!=null){
-                int n=ControllerClient.blocks(shape,a,b).size();
-                boolean valid=BuildShape.validBounds(a,b)&&n<=BuildShape.MAX_BLOCKS;
-                g.drawString(mc.font,valid?(shape==BuildShape.MINE_PLANE&&n>0?AreaStore.dimensions(ControllerClient.blocks(shape,a,b).getFirst(),ControllerClient.blocks(shape,a,b).getLast()):AreaStore.dimensions(a,b))+" | "+n+" voxels":"Selection exceeds limits",x+8,y+54,valid?0xffffff:0xff7777,false);
-                int stock=InventoryPlacement.count(mc.player,ControllerClient.inventoryItem);
-                g.drawString(mc.font,ControllerClient.inventoryPlacement()?"Available: "+stock+" | "+(stock<n?"May run out":"Release: place"):shape.mining()?"Release: mine | Left-click: cancel":"Scroll: adjust depth | Release: apply",x+8,y+66,0xbfcbd0,false);
-            }else{
-                g.drawString(mc.font,ControllerClient.inventoryPlacement()?mc.font.plainSubstrByWidth(ControllerClient.inventoryLabel()+" | "+InventoryPlacement.count(mc.player,ControllerClient.inventoryItem)+" available",226):shape==BuildShape.MIMIC?"Mimic: "+mc.font.plainSubstrByWidth(ControllerClient.brushName+" / "+(ControllerClient.brushRotation*90)+"°",184):shape==BuildShape.ROTATE?(ControllerClient.debugStick?mc.font.plainSubstrByWidth(ControllerClient.debugLabel(mc),226):"Brush: "+mc.font.plainSubstrByWidth(ControllerClient.stateBrushLabel(),188)):shape==BuildShape.UNMIMIC?"Click to restore silver nanomaterial":shape==BuildShape.SELECT?"Ctrl+L: add | Ctrl+Shift+L: block":shape==BuildShape.AREA?"Drag to save an area":shape==BuildShape.MINE_SINGLE?"Hold to mine | Auto Gather: "+(ControllerClient.autoGather?"ON":"OFF"):shape.mining()?"Drag region | Auto Gather: "+(ControllerClient.autoGather?"ON":"OFF"):shape==BuildShape.BLUEPRINT_CAPTURE?"Drag region to save blueprint":shape==BuildShape.BLUEPRINT_PLACE&&BlueprintLibrary.active!=null?mc.font.plainSubstrByWidth(BlueprintLibrary.active.name()+" | "+BlueprintLibrary.turns*90+"°",226):ControllerClient.destructiveBuild()?"Replace ON: mine conflicting blocks":"Right-click / drag to use tool",x+8,y+54,0xbfcbd0,false);
-                g.drawString(mc.font,ControllerClient.inventoryPlacement()?"Right-click / drag | L: cancel":shape==BuildShape.BLUEPRINT_PLACE?ControllerClient.BLUEPRINT_ROTATE.getTranslatedKeyMessage().getString()+": rotate | R-click: position | L: cancel":shape==BuildShape.SELECT&&BlueprintLibrary.staged!=null?"Click hologram to adjust / fabricate":shape==BuildShape.ROTATE&&ControllerClient.debugStick?"L: property | R: value | Shift: reverse":ControllerClient.hasSelection()?AreaStore.summary():ControllerClient.SELECT_TOOL.getTranslatedKeyMessage().getString()+": select | Ctrl+Z: undo",x+8,y+66,0xbfcbd0,false);
-            }
+        TechUi.panel(g,x,y,w,105);
+        boolean creative=((ControllerItem)ctl.getItem()).unlocksAllPrograms();
+        int charge=ControllerItem.energy(ctl);
+        String power=creative?"UNLIMITED":fmt(charge)+" FE";
+        hudText(g,mc,"TABLET",x+8,y+5,inner,TechUi.ACCENT);
+        g.drawString(mc.font,power,x+w-8-mc.font.width(power),y+5,creative?TechUi.ACCENT:charge>0?TechUi.TEXT:TechUi.RED,false);
+        TechUi.meter(g,x+8,y+17,inner,8,charge,ControllerItem.CAPACITY,charge>0?TechUi.BLUE:TechUi.RED,false);
+        hudText(g,mc,"Nanites: "+Supplies.display(mc.player),x+8,y+32,inner,TechUi.TEXT);
+        BuildShape shape=ControllerClient.tool;
+        String mode=ControllerClient.inventoryPlacement()?"PLACE  /  ":shape.placement()?"BUILD  /  ":shape.mining()?"MINE  /  ":"";
+        String active=mode+(shape.hollowable()&&ControllerClient.hollow?"Hollow ":"")+shape.label;
+        TechUi.strip(g,x+7,y+44,w-14,15,true);
+        hudText(g,mc,active,x+10,y+48,inner-5,TechUi.ACCENT);
+        BlockPos a=ControllerClient.anchor,b=ControllerClient.target(mc);
+        String detail,action;
+        if(a!=null&&b!=null){
+            List<BlockPos> blocks=ControllerClient.blocks(shape,a,b);int n=blocks.size();
+            boolean valid=BuildShape.validBounds(a,b)&&n<=BuildShape.MAX_BLOCKS;
+            detail=valid?(shape==BuildShape.MINE_PLANE&&n>0?AreaStore.dimensions(blocks.getFirst(),blocks.getLast()):AreaStore.dimensions(a,b))+" | "+n+" voxels":"Selection exceeds limits";
+            action=ControllerClient.inventoryPlacement()?"Stock "+InventoryPlacement.count(mc.player,ControllerClient.inventoryItem)+" | Release to place":shape.mining()?"Release: mine | L-click: cancel":"Scroll: depth | Release: apply";
+        }else{
+            detail=ControllerClient.inventoryPlacement()?ControllerClient.inventoryLabel()+" | "+InventoryPlacement.count(mc.player,ControllerClient.inventoryItem)+" available":
+                shape==BuildShape.MIMIC?ControllerClient.brushName+" / "+(ControllerClient.brushRotation*90)+"°":
+                shape==BuildShape.ROTATE?(ControllerClient.debugStick?ControllerClient.debugLabel(mc):ControllerClient.stateBrushLabel()):
+                shape==BuildShape.UNMIMIC?"Restore silver nanomaterial":
+                shape==BuildShape.SELECT?"Ctrl+L: add | Ctrl+Shift+L: block":
+                shape==BuildShape.AREA?"Drag to save an area":
+                shape.mining()?"Auto gather: "+(ControllerClient.autoGather?"ON":"OFF"):
+                shape==BuildShape.BLUEPRINT_CAPTURE?"Drag to save blueprint":
+                shape==BuildShape.BLUEPRINT_PLACE&&BlueprintLibrary.active!=null?BlueprintLibrary.active.name()+" | "+BlueprintLibrary.turns*90+"°":
+                ControllerClient.destructiveBuild()?"Replace ON: mine conflicting blocks":"Right-click / drag to use tool";
+            action=ControllerClient.inventoryPlacement()||shape.placement()||shape.mining()?"Shift+scroll: switch shape":
+                shape==BuildShape.BLUEPRINT_PLACE?"Shift+scroll: rotate | R-click: place":
+                shape==BuildShape.ROTATE&&ControllerClient.debugStick?"L: property | R: value | Shift: reverse":
+                ControllerClient.hasSelection()?AreaStore.summary():ControllerClient.SELECT_TOOL.getTranslatedKeyMessage().getString()+": select | Ctrl+Z: undo";
         }
+        hudText(g,mc,detail,x+8,y+63,inner,TechUi.TEXT);
+        hudText(g,mc,action,x+8,y+75,inner,TechUi.MUTED);
+        g.fill(x+7,y+87,x+w-7,y+88,TechUi.EDGE);
+        hudText(g,mc,menuKey+": apps | "+moveKey+": legs "+(ControllerClient.movementEnabled?"ON":"OFF"),x+8,y+92,inner,ControllerClient.movementEnabled?TechUi.ACCENT:TechUi.MUTED);
     }
+    private static String fmt(int n){return String.format(java.util.Locale.ROOT,"%,d",n);}
     @SubscribeEvent public static void cancelHighlight(RenderHighlightEvent.Block event){
         if(!ControllerClient.held(Minecraft.getInstance()).isEmpty())event.setCanceled(true);
     }
@@ -153,4 +182,5 @@ public final class ClientEvents {
         @SubscribeEvent public static void particles(RegisterParticleProvidersEvent event){event.registerSpriteSet(GrayMatter.SWARM.get(),NaniteParticle.Provider::new);event.registerSpriteSet(GrayMatter.FAST_SWARM.get(),NaniteParticle.Provider::new);event.registerSpriteSet(GrayMatter.TENDRIL.get(),NaniteParticle.Provider::new);}
     }
 }
+
 

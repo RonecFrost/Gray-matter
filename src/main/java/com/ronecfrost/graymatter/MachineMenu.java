@@ -41,14 +41,14 @@ public final class MachineMenu extends AbstractContainerMenu {
         };
         if(recovery){for(int i=0;i<9;i++)slot(i,8+i*18,25);}
         else switch(kind){
-            case BURNER,CREATIVE_BURNER -> {slot(0,20,39);slot(1,78,39);}
-            case RACK -> {for(int i=0;i<4;i++)slot(i,12,19+i*19);}
-            case FABRICATOR,CREATIVE_FABRICATOR -> {slot(0,12,30);slot(1,55,30);slot(2,12,79);slot(3,55,79);slot(4,112,79);}
-            case PORT -> {slot(0,21,68);slot(1,79,68);}
+            case BURNER,CREATIVE_BURNER -> {slot(0,17,37);slot(1,78,37);}
+            case RACK -> {for(int i=0;i<4;i++)slot(i,12,25+i*19);}
+            case FABRICATOR,CREATIVE_FABRICATOR -> {slot(0,14,33);slot(1,51,33);slot(2,91,33);slot(3,132,33);slot(4,14,112);}
+            case PORT -> {slot(0,25,80);slot(1,86,80);}
             default -> {}
         }
         count=slots.size();
-        rowsTop=recovery?56:switch(kind){case FABRICATOR,CREATIVE_FABRICATOR->123;case RACK,PORT->108;case CORE,CREATIVE_CORE->88;default->83;};
+        rowsTop=recovery?56:switch(kind){case FABRICATOR,CREATIVE_FABRICATOR->151;case RACK,PORT->120;case CORE,CREATIVE_CORE->96;default->93;};
         for(int row=0;row<3;row++)for(int col=0;col<9;col++)addSlot(new Slot(player,col+row*9+9,8+18*col,rowsTop+18*row));
         for(int col=0;col<9;col++)addSlot(new Slot(player,col,8+18*col,rowsTop+58));
         if(!recovery)addDataSlots(data);
@@ -73,3 +73,4 @@ public final class MachineMenu extends AbstractContainerMenu {
         slot.onTake(p,stack);return original;
     }
 }
+
