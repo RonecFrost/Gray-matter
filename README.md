@@ -1,7 +1,10 @@
-# Gray Matter — 0.6.5
+# Gray Matter — 0.6.6
 Minecraft 1.21.1 / NeoForge 21.1.268 (build target; declared minimum 21.1.209) / Java 21.
 
 0.6.1 hotfix: isolated the furnace mixin in a dedicated package, exposed a public steel-item accessor for transformed vanilla code, and added a game-test launch check to CI.
+
+## Placeable steel frame (0.6.6)
+- The existing steel frame item is now a decorative placeable block with a hollow 12-beam dark steel model. Two-pixel beams leave a 12/16-block opening, with a shallow bottom step and solid corner posts. Upper rails remain solid for entities arriving from above but are passable for entities entering the frame from below/along the sides, so a centered standing player can pass through. Mine it with a pickaxe (stone or better); existing eight-ingot crafting and machine recipes and item ID are unchanged. No special machine functionality.
 
 ## Texture hotfix (0.6.5)
 - Steel frame uses a clean solid 16x16 steel-gray cube sprite instead of the poorly resolved hollow frame. The cut molybdenum gem is the raw item, and the refined ingot uses the steel ingot silhouette with a pale purple-silver palette. Recipes and registered item IDs are unchanged.

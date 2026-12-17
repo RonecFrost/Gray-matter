@@ -1,6 +1,3 @@
 {
-  "parent": "minecraft:item/generated",
-  "textures": {
-    "layer0": "graymatter:item/steel_frame"
-  }
+  "parent": "graymatter:block/steel_frame"
 }

@@ -73,4 +73,4 @@ jobs:
           fi
           jar="build/libs/gray-matter-neoforge-1.21.1-$VERSION.jar"
           test -f "$jar"
-          gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | NeoForge 1.21.1" --notes "Minecraft 1.21.1 / NeoForge / Java 21. v0.6.5 corrects the steel frame, raw molybdenum gem and refined molybdenum ingot textures; recipes are unchanged." --latest
+          gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | NeoForge 1.21.1" --notes "Minecraft 1.21.1 / NeoForge / Java 21. v0.6.6 makes the steel frame a decorative placeable hollow block with walk-through openings; crafting recipes remain unchanged." --latest

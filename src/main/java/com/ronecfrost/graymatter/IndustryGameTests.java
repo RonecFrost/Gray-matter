@@ -35,7 +35,21 @@ public final class IndustryGameTests {
             test.assertTrue(Industry.inTag(new ItemStack(block.asItem()),"storage_blocks/"+material),"Missing common storage item tag "+id);
             test.assertTrue(Industry.locatorOreType(block.defaultBlockState())==0,"Storage block must not be highlighted as ore");
         }
-        test.assertTrue(Industry.PARTS.containsKey("steel_frame"),"Steel frame not registered");
+        test.assertTrue(Industry.STEEL_FRAME.get().asItem() instanceof net.minecraft.world.item.BlockItem,"Steel frame must be placeable");
+        test.assertTrue(Industry.locatorOreType(Industry.STEEL_FRAME.get().defaultBlockState())==0,"Frame is not ore");
+        test.succeed();
+    }
+    @GameTest(template="furnace_test")
+    public static void steelFrameOpenings(GameTestHelper test){
+        var horizontal=net.minecraft.world.phys.shapes.Shapes.create(new net.minecraft.world.phys.AABB(0,0.126,0.20,1,1,0.80));
+        var longitudinal=net.minecraft.world.phys.shapes.Shapes.create(new net.minecraft.world.phys.AABB(0.20,0.126,0,0.80,1,1));
+        var center=net.minecraft.world.phys.shapes.Shapes.create(new net.minecraft.world.phys.AABB(0.20,0,0.20,0.80,1,0.80));
+        var corner=net.minecraft.world.phys.shapes.Shapes.create(new net.minecraft.world.phys.AABB(0,0,0,0.12,1,0.12));
+        var and=net.minecraft.world.phys.shapes.BooleanOp.AND;
+        test.assertTrue(!net.minecraft.world.phys.shapes.Shapes.joinIsNotEmpty(SteelFrameBlock.WALK_THROUGH,horizontal,and),"Frame blocks east-west passage");
+        test.assertTrue(!net.minecraft.world.phys.shapes.Shapes.joinIsNotEmpty(SteelFrameBlock.WALK_THROUGH,longitudinal,and),"Frame blocks north-south passage");
+        test.assertTrue(!net.minecraft.world.phys.shapes.Shapes.joinIsNotEmpty(SteelFrameBlock.CAGE,center,and),"Frame center must be hollow");
+        test.assertTrue(net.minecraft.world.phys.shapes.Shapes.joinIsNotEmpty(SteelFrameBlock.CAGE,corner,and),"Frame corner post must collide");
         test.succeed();
     }
     @GameTest(template="furnace_test", timeoutTicks=180)

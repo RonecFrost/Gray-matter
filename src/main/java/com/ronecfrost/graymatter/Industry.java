@@ -18,6 +18,7 @@ public final class Industry {
     static final List<DeferredItem<?>> DISPLAY=new ArrayList<>();
     static DeferredHolder<BlockEntityType<?>,BlockEntityType<MachineEntity>> ENTITY;
     public static DeferredItem<ResourceTankItem> PORTABLE_MATERIAL;
+    static DeferredBlock<SteelFrameBlock> STEEL_FRAME;
     static void register(){
         for(String metal:List.of("tin","molybdenum")){
             part("raw_"+metal);part(metal+"_ingot");
@@ -28,7 +29,9 @@ public final class Industry {
             }
         }
         storageBlock("raw_tin_block",5f);storageBlock("tin_block",4f);
-        for(String p:List.of("steel_ingot","steel_frame","carbon_charged_iron","silicon","euv_mirror","tier1_processor","tier1_memory"))part(p);
+        STEEL_FRAME=GrayMatter.BLOCKS.register("steel_frame",()->new SteelFrameBlock(BlockBehaviour.Properties.of().strength(4f,6f).requiresCorrectToolForDrops().noOcclusion().dynamicShape().sound(net.minecraft.world.level.block.SoundType.METAL)));
+        DISPLAY.add(GrayMatter.ITEMS.register("steel_frame",()->new BlockItem(STEEL_FRAME.get(),new Item.Properties())));
+        for(String p:List.of("steel_ingot","carbon_charged_iron","silicon","euv_mirror","tier1_processor","tier1_memory"))part(p);
         machine(Kind.BURNER,"coal_burner");machine(Kind.FABRICATOR,"nanofabricator");
         machine(Kind.RACK,"server_rack");machine(Kind.CORE,"nanite_core");
         machine(Kind.CREATIVE_CORE,"creative_nanite_core");machine(Kind.CREATIVE_BURNER,"creative_power_supply");
