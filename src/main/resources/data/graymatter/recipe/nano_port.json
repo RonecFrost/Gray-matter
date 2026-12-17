@@ -2,14 +2,11 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "pattern": [
-    "SCS",
-    "RGR",
-    "SCS"
+    "C C",
+    "RFR",
+    " G "
   ],
   "key": {
-    "S": {
-      "tag": "c:ingots/steel"
-    },
     "C": {
       "item": "minecraft:copper_ingot"
     },
@@ -18,6 +15,9 @@
     },
     "G": {
       "item": "minecraft:glass_pane"
+    },
+    "F": {
+      "item": "graymatter:steel_frame"
     }
   },
   "result": {

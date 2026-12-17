@@ -2,9 +2,9 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "pattern": [
-    "STS",
-    "S S",
-    "SSS"
+    " S ",
+    "SFS",
+    " T "
   ],
   "key": {
     "S": {
@@ -12,6 +12,9 @@
     },
     "T": {
       "tag": "c:ingots/tin"
+    },
+    "F": {
+      "item": "graymatter:steel_frame"
     }
   },
   "result": {

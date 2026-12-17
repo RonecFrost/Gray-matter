@@ -2,14 +2,11 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "pattern": [
-    "SMS",
-    "PDP",
-    "STS"
+    "PMP",
+    " F ",
+    "D T"
   ],
   "key": {
-    "S": {
-      "tag": "c:ingots/steel"
-    },
     "M": {
       "item": "graymatter:euv_mirror"
     },
@@ -21,6 +18,9 @@
     },
     "T": {
       "tag": "c:ingots/tin"
+    },
+    "F": {
+      "item": "graymatter:steel_frame"
     }
   },
   "result": {

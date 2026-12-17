@@ -2,14 +2,11 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "pattern": [
-    "SPS",
-    "RDR",
-    "SMS"
+    " P ",
+    "RFR",
+    "D M"
   ],
   "key": {
-    "S": {
-      "tag": "c:ingots/steel"
-    },
     "P": {
       "item": "graymatter:tier1_processor"
     },
@@ -21,6 +18,9 @@
     },
     "D": {
       "item": "minecraft:diamond"
+    },
+    "F": {
+      "item": "graymatter:steel_frame"
     }
   },
   "result": {

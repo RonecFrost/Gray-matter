@@ -2,19 +2,19 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "pattern": [
-    "SGS",
     "GCG",
-    "SGS"
+    " F ",
+    "G G"
   ],
   "key": {
-    "S": {
-      "tag": "c:ingots/steel"
-    },
     "G": {
       "item": "minecraft:glass"
     },
     "C": {
       "item": "minecraft:copper_ingot"
+    },
+    "F": {
+      "item": "graymatter:steel_frame"
     }
   },
   "result": {

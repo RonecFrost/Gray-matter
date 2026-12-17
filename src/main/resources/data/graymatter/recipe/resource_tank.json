@@ -2,9 +2,9 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "pattern": [
-    "SCS",
-    "S S",
-    "SSS"
+    " S ",
+    "SFS",
+    " C "
   ],
   "key": {
     "S": {
@@ -12,6 +12,9 @@
     },
     "C": {
       "item": "minecraft:copper_ingot"
+    },
+    "F": {
+      "item": "graymatter:steel_frame"
     }
   },
   "result": {
