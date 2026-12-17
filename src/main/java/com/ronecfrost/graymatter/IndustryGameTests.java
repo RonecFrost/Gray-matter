@@ -13,6 +13,17 @@ import net.neoforged.neoforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(GrayMatter.ID)
 @PrefixGameTestTemplate(false)
 public final class IndustryGameTests {
+    @GameTest(template="furnace_test")
+    public static void locatorRecognizesOres(GameTestHelper test){
+        String[] types={"tin","silver","molybdenum"};
+        for(int i=0;i<types.length;i++)for(String prefix:new String[]{"","deepslate_"}){
+            var ore=Industry.ORES.get(prefix+types[i]+"_ore").get();
+            test.assertTrue(Industry.locatorOreType(ore.defaultBlockState())==i+1,"Wrong locator type for "+prefix+types[i]);
+        }
+        test.assertTrue(Industry.locatorOreType(Blocks.IRON_ORE.defaultBlockState())==0,"Locator should ignore vanilla iron");
+        test.assertTrue(Industry.locatorOreType(Blocks.STONE.defaultBlockState())==0,"Locator should ignore stone");
+        test.succeed();
+    }
     @GameTest(template="furnace_test", timeoutTicks=180)
     public static void coalMakesSteelButCharcoalDoesNot(GameTestHelper test) {
         BlockPos a=new BlockPos(1,1,1), b=new BlockPos(2,1,1);

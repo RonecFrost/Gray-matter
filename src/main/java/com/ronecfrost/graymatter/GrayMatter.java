@@ -31,6 +31,8 @@ public final class GrayMatter {
     public static final net.neoforged.neoforge.registries.DeferredItem<ReservoirItem> CREATIVE_STORAGE =
         ITEMS.register("creative_nanite_storage", () -> new ReservoirItem(true));
     public static final net.neoforged.neoforge.registries.DeferredItem<ResourceTankItem> CREATIVE_RESOURCES=ITEMS.register("creative_resource_tank",()->new ResourceTankItem());
+    public static final net.neoforged.neoforge.registries.DeferredItem<OreLocatorItem> ORE_LOCATOR =
+        ITEMS.register("creative_ore_locator",OreLocatorItem::new);
     public static final net.neoforged.neoforge.registries.DeferredItem<ControllerItem> CONTROLLER =
         ITEMS.register("nanite_controller",()->new ControllerItem());
     public static final net.neoforged.neoforge.registries.DeferredItem<ControllerItem> CREATIVE_CONTROLLER =
@@ -51,7 +53,7 @@ public final class GrayMatter {
             .title(Component.translatable("itemGroup.graymatter.tools"))
             .icon(() -> new ItemStack(CONTROLLER.get()))
             .displayItems((params, out) -> {
-                out.accept(STORAGE.get()); out.accept(CREATIVE_STORAGE.get()); out.accept(CREATIVE_RESOURCES.get()); out.accept(CONTROLLER.get()); out.accept(CREATIVE_CONTROLLER.get()); Industry.DISPLAY.forEach(i->out.accept(i.get()));
+                out.accept(STORAGE.get()); out.accept(CREATIVE_STORAGE.get()); out.accept(CREATIVE_RESOURCES.get()); out.accept(CONTROLLER.get()); out.accept(CREATIVE_CONTROLLER.get()); out.accept(ORE_LOCATOR.get()); Industry.DISPLAY.forEach(i->out.accept(i.get()));
             }).build());
         NeoForge.EVENT_BUS.addListener(Industry::portInteract);
         NeoForge.EVENT_BUS.addListener(AssemblyJobs::tick);

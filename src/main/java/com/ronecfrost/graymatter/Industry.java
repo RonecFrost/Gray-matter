@@ -59,6 +59,13 @@ public final class Industry {
         event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK,ENTITY.get(),(be,side)->be.energyCapability());
         event.registerBlockEntity(Capabilities.ItemHandler.BLOCK,ENTITY.get(),(be,side)->be.itemCapability());
     }
+    /** Only Gray Matter's own ore blocks, not other mods' shared material tags. */
+    public static int locatorOreType(net.minecraft.world.level.block.state.BlockState s){
+        if(s.is(ORES.get("tin_ore").get())||s.is(ORES.get("deepslate_tin_ore").get()))return 1;
+        if(s.is(ORES.get("silver_ore").get())||s.is(ORES.get("deepslate_silver_ore").get()))return 2;
+        if(s.is(ORES.get("molybdenum_ore").get())||s.is(ORES.get("deepslate_molybdenum_ore").get()))return 3;
+        return 0;
+    }
     public static Item steelIngot(){return PARTS.get("steel_ingot").get();}
     public static Block coreBlock(boolean creative){return MACHINES.get(creative?Kind.CREATIVE_CORE:Kind.CORE).get();}
     static boolean inTag(ItemStack stack,String tag){return stack.is(net.minecraft.tags.TagKey.create(Registries.ITEM,net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("c",tag)));}

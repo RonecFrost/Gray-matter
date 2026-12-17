@@ -1,7 +1,11 @@
-# Gray Matter — 0.6.1
+# Gray Matter — 0.6.2
 Minecraft 1.21.1 / NeoForge 21.1.268 (build target; declared minimum 21.1.209) / Java 21.
 
 0.6.1 hotfix: isolated the furnace mixin in a dedicated package, exposed a public steel-item accessor for transformed vanilla code, and added a game-test launch check to CI.
+
+## Creative Ore Locator (0.6.2)
+- Find the Creative Ore Locator in the Gray Matter creative tab. Right-click to toggle X-ray outlines; sneak-right-click to cycle all ores, tin, silver, and molybdenum. Colors: tin cyan, silver white, molybdenum violet. Includes normal and deepslate variants of Gray Matter ores only.
+- Works in Creative mode while the locator remains in your inventory; turns off when leaving Creative, removing the item, or changing worlds. Scans a 64-block radius around the player, loaded client chunks only, incrementally with section palette checks. The HUD counts blocks from the last complete scan; the rendered outlines refresh with movement and disappear when blocks are broken. No forced chunk loads or world modifications. At most 8,192 highlights at once.
 
 ## Tier 1 survival foundations (0.6.0)
 - New Overworld ores: tin Y -16..64 (peak 24, 5 attempts/chunk, vein size 7), silver Y -48..24 (peak -12, 3 attempts, size 5), molybdenum Y -60..4 (peak -28, 2 attempts, size 5). Tin needs a stone pickaxe; others iron. Ore drops raw metal with silk touch/fortune; smelt or blast. The ore features and biome modifiers are independent data files; modpack authors can replace or disable them. Common `c:ores/<metal>`, `c:raw_materials/<metal>`, `c:ingots/<metal>` tags support unification. Existing chunks do not retro-generate ores.

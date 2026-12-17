@@ -251,7 +251,7 @@ public final class ControllerClient {
             if(GLFW.glfwGetMouseButton(mc.getWindow().getWindow(),GLFW.GLFW_MOUSE_BUTTON_RIGHT)==GLFW.GLFW_PRESS)mineHeld(mc);else miningHeld=false;
         }
         if(!holding)sampling=false;
-        LegRenderer.tick();SwarmRenderer.tick();MimicVisuals.tick();
+        LegRenderer.tick();SwarmRenderer.tick();MimicVisuals.tick();OreLocatorClient.tick();
         while(BLUEPRINT_ROTATE.consumeClick())if(holding&&mc.screen==null&&tool==BuildShape.BLUEPRINT_PLACE)BlueprintLibrary.rotateAim(Screen.hasShiftDown()?-1:1);
         while(MOVEMENT.consumeClick())if(carrying&&mc.screen==null)toggleMovement();
         while(SELECT_TOOL.consumeClick())if(holding&&mc.screen==null){selectTool(BuildShape.SELECT);notifyPlayer("Select tool | Ctrl+left: multi-select");}
@@ -268,6 +268,7 @@ public final class ControllerClient {
         }
     }
     @SubscribeEvent public static void mouse(InputEvent.MouseButton.Pre event){
+        if(OreLocatorClient.mouse(event))return;
         Minecraft mc=Minecraft.getInstance();
         if(mc.screen==null&&!held(mc).isEmpty()&&tool==BuildShape.BLUEPRINT_PLACE&&event.getButton()==GLFW.GLFW_MOUSE_BUTTON_LEFT){
             event.setCanceled(true);if(event.getAction()==GLFW.GLFW_PRESS)BlueprintLibrary.cancelAim();return;
