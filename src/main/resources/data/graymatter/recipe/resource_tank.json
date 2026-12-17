@@ -2,19 +2,19 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "pattern": [
-    " S ",
-    "SFS",
-    " C "
+    "SMS",
+    "S S",
+    "SPS"
   ],
   "key": {
     "S": {
       "tag": "c:ingots/steel"
     },
-    "C": {
-      "item": "minecraft:copper_ingot"
+    "M": {
+      "item": "graymatter:tier1_memory"
     },
-    "F": {
-      "item": "graymatter:steel_frame"
+    "P": {
+      "item": "graymatter:tier1_processor"
     }
   },
   "result": {

@@ -2,16 +2,16 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "pattern": [
-    "GTG",
-    " F ",
-    "G G"
+    "SGS",
+    "GFG",
+    "SGS"
   ],
   "key": {
+    "S": {
+      "tag": "c:ingots/steel"
+    },
     "G": {
       "item": "minecraft:glass"
-    },
-    "T": {
-      "tag": "c:ingots/tin"
     },
     "F": {
       "item": "graymatter:steel_frame"
@@ -19,6 +19,6 @@
   },
   "result": {
     "id": "graymatter:nanite_tank",
-    "count": 2
+    "count": 4
   }
 }

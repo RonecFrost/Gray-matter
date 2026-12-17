@@ -2,19 +2,19 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "pattern": [
-    " S ",
-    "SFS",
-    " T "
+    "SNS",
+    "S S",
+    "SPS"
   ],
   "key": {
     "S": {
       "tag": "c:ingots/steel"
     },
-    "T": {
-      "tag": "c:ingots/tin"
+    "N": {
+      "item": "graymatter:nano_port"
     },
-    "F": {
-      "item": "graymatter:steel_frame"
+    "P": {
+      "item": "graymatter:tier1_processor"
     }
   },
   "result": {

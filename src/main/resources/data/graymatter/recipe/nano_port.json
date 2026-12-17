@@ -2,22 +2,25 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "pattern": [
-    "C C",
-    "RFR",
-    " G "
+    "PRP",
+    "CFC",
+    "MRM"
   ],
   "key": {
-    "C": {
-      "item": "minecraft:copper_ingot"
+    "P": {
+      "item": "graymatter:tier1_processor"
     },
     "R": {
       "item": "minecraft:redstone"
     },
-    "G": {
-      "item": "minecraft:glass_pane"
+    "C": {
+      "tag": "c:ingots/copper"
     },
     "F": {
       "item": "graymatter:steel_frame"
+    },
+    "M": {
+      "item": "graymatter:tier1_memory"
     }
   },
   "result": {

@@ -3,24 +3,21 @@
   "category": "misc",
   "pattern": [
     "PMP",
-    " F ",
-    "D T"
+    "MFM",
+    "SSS"
   ],
   "key": {
-    "M": {
-      "item": "graymatter:euv_mirror"
-    },
     "P": {
       "item": "graymatter:tier1_processor"
     },
-    "D": {
-      "item": "minecraft:diamond"
-    },
-    "T": {
-      "tag": "c:ingots/tin"
+    "M": {
+      "item": "graymatter:euv_mirror"
     },
     "F": {
       "item": "graymatter:steel_frame"
+    },
+    "S": {
+      "tag": "c:ingots/steel"
     }
   },
   "result": {

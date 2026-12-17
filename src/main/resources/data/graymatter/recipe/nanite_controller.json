@@ -2,25 +2,22 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "pattern": [
-    "SGS",
-    "PMP",
-    "STS"
+    "TMT",
+    "TGT",
+    "TPT"
   ],
   "key": {
-    "S": {
-      "tag": "c:ingots/steel"
+    "T": {
+      "tag": "c:ingots/tin"
+    },
+    "M": {
+      "item": "graymatter:tier1_memory"
     },
     "G": {
       "item": "minecraft:glass_pane"
     },
     "P": {
       "item": "graymatter:tier1_processor"
-    },
-    "M": {
-      "item": "graymatter:tier1_memory"
-    },
-    "T": {
-      "tag": "c:ingots/tin"
     }
   },
   "result": {

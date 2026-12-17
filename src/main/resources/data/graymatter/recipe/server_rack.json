@@ -2,19 +2,19 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "pattern": [
-    " S ",
+    "SFS",
     "CFC",
-    " S "
+    "SFS"
   ],
   "key": {
     "S": {
       "tag": "c:ingots/steel"
     },
-    "C": {
-      "item": "minecraft:copper_ingot"
-    },
     "F": {
       "item": "graymatter:steel_frame"
+    },
+    "C": {
+      "tag": "c:ingots/copper"
     }
   },
   "result": {

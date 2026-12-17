@@ -2,22 +2,22 @@
   "type": "minecraft:crafting_shaped",
   "category": "misc",
   "pattern": [
-    "CBC",
-    " F ",
-    "S R"
+    " R ",
+    "CFC",
+    "SBS"
   ],
   "key": {
-    "S": {
-      "tag": "c:ingots/steel"
+    "R": {
+      "item": "minecraft:redstone"
     },
     "C": {
-      "item": "minecraft:copper_ingot"
+      "tag": "c:ingots/copper"
     },
     "F": {
       "item": "graymatter:steel_frame"
     },
-    "R": {
-      "item": "minecraft:redstone"
+    "S": {
+      "tag": "c:ingots/steel"
     },
     "B": {
       "item": "minecraft:furnace"
