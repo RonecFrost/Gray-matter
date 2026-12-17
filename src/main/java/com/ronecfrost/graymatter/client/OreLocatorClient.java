@@ -138,8 +138,8 @@ final class OreLocatorClient {
         if(!enabled||!allowed(mc)||mc.options.hideGui)return;
         int x=8,y=g.guiHeight()-67;
         int width=184;
-        g.fill(x,y,x+width,y+57,0xc018222a);g.fill(x,y,x+2,y+57,0xff66f2e4);
-        g.drawString(mc.font,"ORE LOCATOR | 64 blocks",x+8,y+5,0x9be5e9,false);
+        TechUi.panel(g,x,y,width,57);
+        g.drawString(mc.font,"ORE LOCATOR | 64 blocks",x+8,y+5,TechUi.ACCENT,false);
         g.drawString(mc.font,LABELS[filter]+(scanning?" (scanning)":""),
             x+8,y+17,0xc5d0d7,false);
         g.drawString(mc.font,"Tin: "+counts[1],x+8,y+29,COLORS[1],false);

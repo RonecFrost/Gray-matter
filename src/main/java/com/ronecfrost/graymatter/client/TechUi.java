@@ -67,7 +67,7 @@ final class TechUi {
     }
     static abstract class Slider extends AbstractSliderButton {
         Slider(int x,int y,int w,int h,Component label,double value){super(x,y,w,h,label,value);}
-        @Override protected void renderWidget(GuiGraphics g,int mx,int my,float partial){
+        @Override public void renderWidget(GuiGraphics g,int mx,int my,float partial){
             var font=Minecraft.getInstance().font;
             int x=getX(),y=getY(),w=getWidth(),h=getHeight();
             boolean focus=active&&isHoveredOrFocused();
@@ -81,7 +81,7 @@ final class TechUi {
     }
     private static final class CircuitButton extends Button{
         CircuitButton(int x,int y,int w,int h,Component label,OnPress action){super(x,y,w,h,label,action,supplier->supplier.get());}
-        @Override protected void renderWidget(GuiGraphics g,int mx,int my,float partial){
+        @Override public void renderWidget(GuiGraphics g,int mx,int my,float partial){
             var font=Minecraft.getInstance().font;
             int x=getX(),y=getY(),w=getWidth(),h=getHeight();
             boolean focus=active&&isHoveredOrFocused();
