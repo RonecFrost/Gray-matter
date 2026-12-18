@@ -147,6 +147,8 @@ public final class ItemTransport {
         Vec3 goal=joining?t.partner.item.position():p.position().add(0,.45,0),delta=goal.subtract(item.position());
         double dist=delta.length();
         if(t.partner==null&&dist<.8&&t.level.noCollision(item,item.getBoundingBox().move(delta))){
+            // One FE for a delivered stack, not for waiting or polling for items.
+            if(!ControllerItem.spendProgramAction(p,ResearchProject.GATHER))return false;
             release(t);item.setNoPickUpDelay();
             // Use vanilla pickup, including NeoForge pickup events and stack/ownership checks.
             item.playerTouch(p);

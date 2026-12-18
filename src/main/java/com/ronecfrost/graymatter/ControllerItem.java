@@ -55,12 +55,43 @@ public final class ControllerItem extends Item {
     }
     private static void setEnergy(ItemStack s,int n){var tag=data(s);tag.putInt("Charge",Math.clamp(n,0,CAPACITY));s.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.of(tag));}
     static int charge(ItemStack s,int n){if(!(s.getItem() instanceof ControllerItem c)||c.creative)return 0;int amount=Math.min(n,CAPACITY-energy(s));if(amount>0)setEnergy(s,energy(s)+amount);return amount;}
-    // A carried tablet uses one FE per second, or 20 FE/sec while held.
+    /** Charge is consumed only by successful server-authorized actions. */
+    static boolean spend(ItemStack s,int n){
+        if(!(s.getItem() instanceof ControllerItem c)||n<=0)return false;
+        if(c.creative)return true;
+        int available=energy(s);if(available<n)return false;
+        setEnergy(s,available-n);return true;
+    }
+    static boolean canAct(Player p,InteractionHand hand,int cost){
+        ItemStack s=p.getItemInHand(hand);
+        return ready(s)&&(p.isCreative()||((ControllerItem)s.getItem()).creative||energy(s)>=cost);
+    }
+    static boolean spendAction(Player p,InteractionHand hand){
+        ItemStack s=p.getItemInHand(hand);
+        if(!ready(s))return false;
+        if(p.isCreative())return true;
+        boolean ok=spend(s,1);if(ok)p.getInventory().setChanged();return ok;
+    }
+    static boolean spendProgramAction(Player p,ResearchProject program){
+        // Prefer the held device, otherwise use a carried device with this program.
+        for(InteractionHand hand:InteractionHand.values()){
+            ItemStack s=p.getItemInHand(hand);if(ready(s)&&allows(s,program))return spendAction(p,hand);
+        }
+        for(int i=0;i<p.getInventory().getContainerSize();i++){
+            ItemStack s=p.getInventory().getItem(i);if(!ready(s)||!allows(s,program))continue;
+            if(p.isCreative())return true;
+            boolean ok=spend(s,1);if(ok)p.getInventory().setChanged();return ok;
+        }
+        return false;
+    }
+    // Only occasional automatic network connection checks; no standby consumption.
     @Override public void inventoryTick(ItemStack s,Level level,net.minecraft.world.entity.Entity entity,int slot,boolean selected){
         if(level.isClientSide||!(entity instanceof Player p)||energy(s)==0)return;
         if(level.getGameTime()%20==0)autoLink(p,s);
-        if(creative||p.isCreative())return;
-        if(selected||p.getOffhandItem()==s||level.getGameTime()%20==0)setEnergy(s,energy(s)-1);
+    }
+    // Charge, stored programs and network changes must not replay the hand equip animation.
+    @Override public boolean shouldCauseReequipAnimation(ItemStack oldStack,ItemStack newStack,boolean slotChanged){
+        return slotChanged||!ItemStack.isSameItem(oldStack,newStack);
     }
     @Override public boolean isBarVisible(ItemStack s){return !creative;}
     @Override public int getBarWidth(ItemStack s){return (int)Math.round(13.0*energy(s)/CAPACITY);}
@@ -90,7 +121,7 @@ public final class ControllerItem extends Item {
     }
     @Override public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
         lines.add(Component.translatable("graymatter.controller.help"));
-        if(!creative)lines.add(Component.literal(energy(stack)+" / "+CAPACITY+" FE"));
+        if(!creative){lines.add(Component.literal(energy(stack)+" / "+CAPACITY+" FE"));lines.add(Component.literal("Power used only during active operations"));}
         if(creative)lines.add(Component.literal("Creative: all programs unlocked; no research required").withStyle(net.minecraft.ChatFormatting.AQUA));
         var tag=stack.getOrDefault(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.EMPTY).copyTag();
         lines.add(Component.literal(tag.contains("CorePosition")?"Core: "+tag.getString("CoreDimension")+" "+net.minecraft.core.BlockPos.of(tag.getLong("CorePosition")).toShortString():"Right-click a core to link"));

@@ -189,4 +189,26 @@ public final class IndustryGameTests {
         test.assertTrue(table.research.start(ResearchProject.FABRICATION),"Creative project researches instantly");
         test.succeed();
     }
+
+    @GameTest(template="furnace_test")
+    public static void tabletOnlySpendsDuringActions(GameTestHelper test){
+        var tablet=new ItemStack(GrayMatter.CONTROLLER.get());
+        var item=(ControllerItem)tablet.getItem();
+        ControllerItem.charge(tablet,12);
+        var player=new net.minecraft.server.level.ServerPlayer(test.getLevel().getServer(),test.getLevel(),
+            new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(),"TabletTest"),net.minecraft.server.level.ClientInformation.createDefault());
+        player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,tablet);
+        for(int i=0;i<100;i++)item.inventoryTick(tablet,test.getLevel(),player,0,true);
+        test.assertTrue(ControllerItem.energy(tablet)==12,"Holding a tablet must not drain its battery");
+        for(int i=0;i<100;i++)item.inventoryTick(tablet,test.getLevel(),player,1,false);
+        test.assertTrue(ControllerItem.energy(tablet)==12,"Carrying an idle tablet must not drain its battery");
+        ItemStack before=tablet.copy();
+        test.assertTrue(ControllerItem.spend(tablet,1)&&ControllerItem.energy(tablet)==11,"A successful action uses exactly one FE");
+        test.assertTrue(!item.shouldCauseReequipAnimation(before,tablet,false),"Charge changes must not re-equip a held tablet");
+        test.assertTrue(item.shouldCauseReequipAnimation(before,tablet,true),"Changing slots should retain the equip animation");
+        test.assertTrue(item.shouldCauseReequipAnimation(tablet,new ItemStack(Items.STONE),false),"Changing item types should retain the equip animation");
+        test.assertTrue(!ControllerItem.spend(tablet,12)&&ControllerItem.energy(tablet)==11,"Insufficient charge must not be consumed");
+        test.assertTrue(ControllerItem.spend(tablet,11)&&!ControllerItem.ready(tablet),"Tablet becomes unavailable when charge reaches zero");
+        test.succeed();
+    }
 }

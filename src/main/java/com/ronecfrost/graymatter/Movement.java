@@ -64,7 +64,7 @@ public final class Movement {
         final Foot[] feet=new Foot[LegPose.LIMBS];
         double speed;
         int extraWanted,quietTicks,lastStep=-100;
-        int scanCursor;
+        int scanCursor,movingTicks;
         Vec3 last,lastDirection,lastPlanarDirection,velocity=Vec3.ZERO;
         int mask=0,inputTick=-100;
         boolean initialized;
@@ -455,8 +455,13 @@ public final class Movement {
             if(p==null){ACTIVE.remove(id);continue;}
             Session s=ACTIVE.get(id);
             if(!ControllerItem.hasProgram(p,ResearchProject.MOVEMENT)||Supplies.total(p)<=0||!p.isAlive()||p.isSpectator()||p.serverLevel()!=s.level){stop(p);continue;}
-            Vec3 move=intent(p,s);gait(p,s,move);
-            if(p.tickCount%20==0&&move.lengthSqr()>.0001)Supplies.consume(p,1);
+            Vec3 move=intent(p,s);
+            // Paid in active movement intervals; standing still with support costs nothing.
+            if(move.lengthSqr()>.0001&&s.movingTicks++%20==0){
+                if(!ControllerItem.spendProgramAction(p,ResearchProject.MOVEMENT)){stop(p);continue;}
+                Supplies.consume(p,1);
+            }
+            gait(p,s,move);
             boolean supported=false;
             // Any real planted floor, wall, or ceiling corner can sustain the existing flight controls.
             for(Foot f:s.feet)if(valid(p,f.support())){supported=true;break;}

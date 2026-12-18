@@ -162,7 +162,7 @@ public final class AssemblyJobs {
     private static boolean clearForBuild(ServerPlayer p,Batch batch,BlockPos pos,boolean remote){
         ServerLevel l=p.serverLevel();BlockState state=l.getBlockState(pos);
         if(state.isAir())return true;
-        if(!batch.destructive||Supplies.total(p)<=0||!mayClear(p,pos,batch.hand,remote))return false;
+        if(!batch.destructive||!ControllerItem.canAct(p,batch.hand,1)||Supplies.total(p)<=0||!mayClear(p,pos,batch.hand,remote))return false;
         boolean ok;
         if(NaniteBlock.isMaterial(state))ok=reclaim(p,pos,batch.hand,batch.parallel>16,remote);
         else{
@@ -173,7 +173,7 @@ public final class AssemblyJobs {
                 p.setItemInHand(InteractionHand.MAIN_HAND,tool);
                 try{return p.gameMode.destroyBlock(pos);}finally{p.setItemInHand(InteractionHand.MAIN_HAND,previous);}
             });
-            if(ok){Supplies.consume(p,1);for(int n=0;n<16;n+=4)send(l,lattice(pos,n),handPosition(p,batch.hand),6);}
+            if(ok){ControllerItem.spendAction(p,batch.hand);Supplies.consume(p,1);for(int n=0;n<16;n+=4)send(l,lattice(pos,n),handPosition(p,batch.hand),6);}
         }
         if(ok&&l.getBlockState(pos).isAir()){batch.cleared++;return true;}
         return false;
@@ -256,7 +256,7 @@ public final class AssemblyJobs {
                         if(!canBuildAt(p,t.pos,b.hand,b.destructive,true,t.blueprintState)){b.skipped++;tasks.remove();globalActive--;continue;}
                         if(t.age<=Math.max(0,b.duration-5)&&t.age%Math.max(1,b.duration/5)==0)emitWave(b.level,t.pos,t.age,p,b.hand,b.parallel,b.duration);
                         if(++t.age>=b.duration){
-                            if(ResourceTankItem.has(p,t.blueprintState)&&Supplies.total(p)>(b.level.getBlockState(t.pos).isAir()?0:1)&&clearForBuild(p,b,t.pos,true)&&finishBlueprint(b.level,t.pos,p,b.hand,t.blueprintState))b.done++;else b.skipped++;
+                            if(ControllerItem.canAct(p,b.hand,b.level.getBlockState(t.pos).isAir()?1:2)&&ResourceTankItem.has(p,t.blueprintState)&&Supplies.total(p)>(b.level.getBlockState(t.pos).isAir()?0:1)&&clearForBuild(p,b,t.pos,true)&&finishBlueprint(b.level,t.pos,p,b.hand,t.blueprintState))b.done++;else b.skipped++;
                             tasks.remove();globalActive--;
                         }
                     }
@@ -300,7 +300,7 @@ public final class AssemblyJobs {
                     if(t.age<=Math.max(0,b.duration-5)&&t.age%Math.max(1,b.duration/5)==0)emitWave(b.level,t.pos,t.age,p,b.hand,b.parallel,b.duration);
                     if(++t.age>=b.duration){
                         if(b.inventoryItem!=null){if(finishInventory(p,b,t.pos))b.done++;else b.skipped++;}
-                        else{Placement placed=Supplies.total(p)>(b.level.getBlockState(t.pos).isAir()?0:1)&&clearForBuild(p,b,t.pos,false)?finish(b.level,t.pos,p,b.hand):null;if(placed!=null){b.done++;b.placed.add(placed);}else b.skipped++;}
+                        else{Placement placed=ControllerItem.canAct(p,b.hand,b.level.getBlockState(t.pos).isAir()?1:2)&&Supplies.total(p)>(b.level.getBlockState(t.pos).isAir()?0:1)&&clearForBuild(p,b,t.pos,false)?finish(b.level,t.pos,p,b.hand):null;if(placed!=null){b.done++;b.placed.add(placed);}else b.skipped++;}
                         tasks.remove();globalActive--;
                     }
                 }
@@ -330,7 +330,7 @@ public final class AssemblyJobs {
         message(p,"Placing "+eligible.size()+" positions | "+stock+" items available");
     }
     private static boolean finishInventory(ServerPlayer p,Batch b,BlockPos pos){
-        if(Supplies.total(p)<=0||!canPlace(p,pos,b.hand))return false;
+        if(!ControllerItem.canAct(p,b.hand,1)||Supplies.total(p)<=0||!canPlace(p,pos,b.hand))return false;
         ItemStack stack=InventoryPlacement.find(p,b.inventoryItem);
         if(stack.isEmpty()||!p.mayUseItemAt(pos,b.placementFace,stack))return false;
         // The actual inventory stack is passed to the normal item placement pipeline.
@@ -341,7 +341,7 @@ public final class AssemblyJobs {
         if(!ctx.getClickedPos().equals(pos)||!ctx.canPlace())return false;
         var result=stack.useOn(ctx);
         p.getInventory().setChanged();
-        boolean placed=result.consumesAction()&&!b.level.getBlockState(pos).isAir();if(placed)Supplies.consume(p,1);return placed;
+        boolean placed=result.consumesAction()&&!b.level.getBlockState(pos).isAir();if(placed){ControllerItem.spendAction(p,b.hand);Supplies.consume(p,1);}return placed;
     }
     public static void cancelInventoryPlacement(ServerPlayer p){
         Batch b=BATCHES.get(p.getUUID());if(b!=null&&b.inventoryItem!=null){BATCHES.remove(p.getUUID());message(p,"Placement cancelled; completed blocks retained");}
@@ -376,15 +376,15 @@ public final class AssemblyJobs {
         message(p,(mode==2?"Excavating footprint, then fabricating ":mode==1?"Replacing conflicts and fabricating ":"Fabricating ")+b.blueprint.total+" blocks; protected blocks stay");return true;
     }
     private static boolean finishBlueprint(ServerLevel l,BlockPos pos,ServerPlayer p,InteractionHand hand,BlockState state){
-        if(state==null||!ResourceTankItem.has(p,state)||Supplies.total(p)<=0||!canPlaceBlueprint(p,pos,hand)||!BlueprintData.printable(state))return false;
+        if(!ControllerItem.canAct(p,hand,1)||state==null||!ResourceTankItem.has(p,state)||Supplies.total(p)<=0||!canPlaceBlueprint(p,pos,hand)||!BlueprintData.printable(state))return false;
         BlockSnapshot snap=BlockSnapshot.create(l.dimension(),l,pos,Block.UPDATE_ALL);
         if(!l.setBlock(pos,state,Block.UPDATE_ALL))return false;
         if(EventHooks.onBlockPlace(p,snap,Direction.UP)){snap.restore();return false;}
-        ResourceTankItem.consume(p,state);Supplies.consume(p,1);return true;
+        ControllerItem.spendAction(p,hand);ResourceTankItem.consume(p,state);Supplies.consume(p,1);return true;
     }
     private static Placement finish(ServerLevel l,BlockPos pos,ServerPlayer p,InteractionHand hand){
         ItemStack supply=Supplies.find(p,false);
-        if(supply.isEmpty()||!canPlace(p,pos,hand))return null;
+        if(!ControllerItem.canAct(p,hand,1)||supply.isEmpty()||!canPlace(p,pos,hand))return null;
         boolean paid=ReservoirItem.amount(supply)!=Long.MAX_VALUE;
         BlockSnapshot snapshot=BlockSnapshot.create(l.dimension(),l,pos,Block.UPDATE_ALL);
         BlockState state=GrayMatter.MATERIAL.get().defaultBlockState().setValue(NaniteBlock.PAID,paid);
@@ -392,6 +392,7 @@ public final class AssemblyJobs {
         if(EventHooks.onBlockPlace(p,snapshot,Direction.UP)){
             l.setBlock(pos,Blocks.AIR.defaultBlockState(),Block.UPDATE_ALL);return null;
         }
+        ControllerItem.spendAction(p,hand);
         if(paid)ReservoirItem.set(supply,ReservoirItem.amount(supply)-1);
         p.getInventory().setChanged();
         Location loc=new Location(l,pos.immutable());long id=++nextId;LIVE.put(loc,id);return new Placement(loc,state,id);
@@ -416,13 +417,14 @@ public final class AssemblyJobs {
     }
     private static boolean reclaim(ServerPlayer p,BlockPos pos,InteractionHand hand,boolean fast){return reclaim(p,pos,hand,fast,false);}
     private static boolean reclaim(ServerPlayer p,BlockPos pos,InteractionHand hand,boolean fast,boolean remote){
-        if(!permitted(p,pos,hand,remote))return false;
+        if(!ControllerItem.canAct(p,hand,1)||!permitted(p,pos,hand,remote))return false;
         ServerLevel l=p.serverLevel();BlockState state=l.getBlockState(pos);
         if(!NaniteBlock.isMaterial(state))return false;
         boolean paid=state.getValue(NaniteBlock.PAID);
         ItemStack supply=paid?Supplies.find(p,true):Supplies.find(p,false);
         if(supply.isEmpty())return false;
         if(!p.gameMode.destroyBlock(pos))return false;
+        ControllerItem.spendAction(p,hand);
         if(paid&&ReservoirItem.amount(supply)!=Long.MAX_VALUE)ReservoirItem.set(supply,ReservoirItem.amount(supply)+1);
         p.getInventory().setChanged();Vec3 to=handPosition(p,hand);
         LIVE.remove(new Location(l,pos));
@@ -435,14 +437,14 @@ public final class AssemblyJobs {
         return !s.isAir()&&!NaniteBlock.isMaterial(s)&&!s.hasBlockEntity()&&s.getDestroySpeed(l,pos)>=0;
     }
     private static boolean mine(ServerPlayer p,BlockPos pos,InteractionHand hand,boolean autoGather){
-        if(!mineable(p,pos)||Supplies.total(p)<=0||!p.mayUseItemAt(pos,Direction.UP,p.getItemInHand(hand)))return false;
+        if(!ControllerItem.canAct(p,hand,1)||!mineable(p,pos)||Supplies.total(p)<=0||!p.mayUseItemAt(pos,Direction.UP,p.getItemInHand(hand)))return false;
         // Use the vanilla server break path and its permission/loot hooks with an ephemeral appropriate tool.
         ItemStack tool=bestTool(p.serverLevel().getBlockState(pos)),previous=p.getMainHandItem();
         boolean ok=ItemTransport.mine(p,pos,autoGather,()->{
             p.setItemInHand(InteractionHand.MAIN_HAND,tool);
             try{return p.gameMode.destroyBlock(pos);}finally{p.setItemInHand(InteractionHand.MAIN_HAND,previous);}
         });
-        if(ok)Supplies.consume(p,1);
+        if(ok){ControllerItem.spendAction(p,hand);Supplies.consume(p,1);}
         if(ok&&!autoGather){Vec3 to=handPosition(p,hand);for(int n=0;n<32;n+=4)send(p.serverLevel(),lattice(pos,n),to,4);}
         return ok;
     }
@@ -517,7 +519,7 @@ public final class AssemblyJobs {
         message(p,"Updating "+eligible.size()+" nanomaterial appearances");
     }
     private static boolean applyMimic(ServerPlayer p,BlockPos pos,InteractionHand hand,BlockState appearance,int action,String property){
-        if(!allowed(p,pos)||!p.mayUseItemAt(pos,Direction.UP,p.getItemInHand(hand)))return false;
+        if(!ControllerItem.canAct(p,hand,1)||!allowed(p,pos)||!p.mayUseItemAt(pos,Direction.UP,p.getItemInHand(hand)))return false;
         ServerLevel l=p.serverLevel();BlockState old=l.getBlockState(pos);
         if(!NaniteBlock.isMaterial(old))return false;
         var entity=l.getBlockEntity(pos);
@@ -527,7 +529,7 @@ public final class AssemblyJobs {
             if(rotated.equals(e.appearance())||!MimicBlock.supported(rotated))return false;
             BlockSnapshot snap=BlockSnapshot.create(l.dimension(),l,pos,Block.UPDATE_ALL);
             if(EventHooks.onBlockPlace(p,snap,Direction.UP))return false;
-            e.setAppearance(rotated,false);return true;
+            e.setAppearance(rotated,false);ControllerItem.spendAction(p,hand);return true;
         }
         if(action==1&&!old.is(GrayMatter.MIMIC.get()))return false;
         if(action==0&&entity instanceof MimicEntity e&&e.appearance().equals(appearance))return false;
@@ -537,7 +539,7 @@ public final class AssemblyJobs {
         if(!old.equals(next)&&!l.setBlock(pos,next,Block.UPDATE_ALL))return false;
         if(EventHooks.onBlockPlace(p,snap,Direction.UP)){if(!old.equals(next))snap.restore();return false;}
         if(action==0&&l.getBlockEntity(pos) instanceof MimicEntity e)e.setAppearance(appearance);
-        LIVE.remove(new Location(l,pos));return true;
+        ControllerItem.spendAction(p,hand);LIVE.remove(new Location(l,pos));return true;
     }
     private static <T extends Comparable<T>> String propertyValue(BlockState s,net.minecraft.world.level.block.state.properties.Property<T> p){return p.getName(s.getValue(p));}
     private static BlockState cycleProperty(BlockState state,String name,int delta){

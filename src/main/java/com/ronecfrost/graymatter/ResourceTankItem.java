@@ -39,6 +39,9 @@ public final class ResourceTankItem extends Item{
     public static void consume(Player p,BlockState state){
         ItemStack s=find(p,state);if(s.getItem() instanceof ResourceTankItem r&&!r.unlimited){set(s,material(s),amount(s)-1);p.getInventory().setChanged();}
     }
+    @Override public boolean shouldCauseReequipAnimation(ItemStack oldStack,ItemStack newStack,boolean slotChanged){
+        return slotChanged||!ItemStack.isSameItem(oldStack,newStack);
+    }
     @Override public boolean isBarVisible(ItemStack s){return !unlimited;}
     @Override public int getBarWidth(ItemStack s){return (int)Math.round(13.0*amount(s)/CAPACITY);}
     @Override public int getBarColor(ItemStack s){return 0x89aeff;}
