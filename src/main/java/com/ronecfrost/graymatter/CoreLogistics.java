@@ -35,7 +35,7 @@ final class CoreLogistics {
         if(owner==null)owner=player;
         lines.add(new Line(nextId++,a,b,filter,batch,target,reserve));return true;
     }
-    static boolean range(MachineEntity core,BlockPos p){return core.getBlockPos().distSqr(p)<=MachineEntity.SIGNAL_RANGE*MachineEntity.SIGNAL_RANGE;}
+    static boolean range(MachineEntity core,BlockPos p){return MachineEntity.inSignalRange(core.getBlockPos(),p);}
     static IItemHandler handler(MachineEntity core,Endpoint p){
         var l=core.machineLevel();
         if(l==null||!range(core,p.pos)||!l.hasChunkAt(p.pos))return null;
@@ -46,15 +46,15 @@ final class CoreLogistics {
         long n=0;for(int i=0;i<Math.min(h.getSlots(),4096);i++){ItemStack s=h.getStackInSlot(i);if(matches(s,filter))n+=s.getCount();}
         return (int)Math.min(Integer.MAX_VALUE,n);
     }
-    private static List<MachineEntity> ports(MachineEntity core){
+    private static List<MachineEntity> sources(MachineEntity core){
         if(!(core.machineLevel() instanceof ServerLevel level))return List.of();
         int cx=core.getBlockPos().getX()>>4,cz=core.getBlockPos().getZ()>>4,r=MachineEntity.SIGNAL_RANGE/16+1;
-        List<MachineEntity> ports=new ArrayList<>();
+        List<MachineEntity> sources=new ArrayList<>();
         for(int x=cx-r;x<=cx+r;x++)for(int z=cz-r;z<=cz+r;z++){
             var chunk=level.getChunkSource().getChunkNow(x,z);if(chunk==null)continue;
-            for(var be:chunk.getBlockEntities().values())if(be instanceof MachineEntity m&&m.kind()==Industry.Kind.PORT&&range(core,m.getBlockPos()))ports.add(m);
+            for(var be:chunk.getBlockEntities().values())if(be instanceof MachineEntity m&&m.naniteSource()&&range(core,m.getBlockPos()))sources.add(m);
         }
-        ports.sort(Comparator.comparingDouble(m->core.getBlockPos().distSqr(m.getBlockPos())));return ports;
+        sources.sort(Comparator.comparingDouble(m->core.getBlockPos().distSqr(m.getBlockPos())));return sources;
     }
     void tick(MachineEntity core){
         if(lines.isEmpty()||!(core.machineLevel() instanceof ServerLevel level))return;
@@ -69,7 +69,7 @@ final class CoreLogistics {
         if(amount<=0){line.status=line.target>0&&count(to,line.filter)>=line.target?"Target satisfied":"No available items";return;}
         if(!core.creativeCore())amount=Math.min(amount,core.getEnergyStored()/2);
         if(amount<=0){line.status="No power";return;}
-        List<MachineEntity> ports=core.creativeCore()?List.of():ports(core);
+        List<MachineEntity> sources=core.creativeCore()?List.of():sources(core);
         int moved=0;
         for(int i=0;i<Math.min(from.getSlots(),4096)&&moved<amount;i++){
             ItemStack preview=from.extractItem(i,amount-moved,true);
@@ -79,27 +79,27 @@ final class CoreLogistics {
             MachineEntity port=null;
             if(!core.creativeCore()){
                 int best=0;
-                for(var p:ports){int available=p.simulateNanites(fit);if(available>best){port=p;best=available;}if(best>=fit)break;}
+                for(var p:sources){int available=p.localNanites(fit,true);if(available>best){port=p;best=available;}if(best>=fit)break;}
                 fit=Math.min(fit,best);if(fit<=0)break;
-                if(port.withdrawNanites(fit)!=fit){line.status="Nanites unavailable";break;}
+                if(port.localNanites(fit,false)!=fit){line.status="Nanites unavailable";break;}
             }
             ItemStack extracted=from.extractItem(i,fit,false);
             if(!matches(extracted,line.filter)){
                 if(!extracted.isEmpty())returnItem(level,line.from.pos,from,extracted);
-                if(port!=null)port.insertNanites(fit);continue;
+                if(port!=null)port.refundLocalNanites(fit);continue;
             }
             int extractedCount=extracted.getCount();
             ItemStack rest=ItemHandlerHelper.insertItemStacked(to,extracted,false);
             int n=extractedCount-rest.getCount();
             if(!rest.isEmpty())returnItem(level,line.from.pos,from,rest);
-            if(port!=null&&fit>n)port.insertNanites(fit-n);
+            if(port!=null&&fit>n)port.refundLocalNanites(fit-n);
             if(n>0){core.takeCoreEnergy(2*n);moved+=n;}
         }
         if(moved>0){
             line.status="Moved "+moved+" item(s)";
             var route=new SwarmRoutes(List.of(new SwarmRoutes.Route(Vec3.atCenterOf(line.from.pos),Vec3.atCenterOf(line.to.pos),20)));
             for(var p:level.players())if(p.distanceToSqr(Vec3.atCenterOf(core.getBlockPos()))<=128*128)PacketDistributor.sendToPlayer(p,route);
-        }else line.status=!core.creativeCore()&&ports.stream().noneMatch(p->p.simulateNanites(1)>0)?"Need nanites at a port":"Destination blocked";
+        }else line.status=!core.creativeCore()&&sources.stream().noneMatch(p->p.localNanites(1,true)>0)?"Need nanites in network":"Destination blocked";
     }
     private static void returnItem(ServerLevel level,BlockPos pos,IItemHandler handler,ItemStack stack){
         ItemStack rest=ItemHandlerHelper.insertItemStacked(handler,stack,false);

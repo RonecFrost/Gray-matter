@@ -15,7 +15,7 @@ import net.minecraft.world.level.block.state.*;
 import net.minecraft.world.level.block.state.properties.BooleanProperty;
 import net.minecraft.world.phys.BlockHitResult;
 
-public final class MachineBlock extends Block implements EntityBlock {
+public class MachineBlock extends Block implements EntityBlock {
     static final EnumMap<Direction,BooleanProperty> SIDES=new EnumMap<>(Direction.class);
     static {for(Direction d:Direction.values())SIDES.put(d,BooleanProperty.create(d.getName()));}
     final Industry.Kind kind;
@@ -23,9 +23,9 @@ public final class MachineBlock extends Block implements EntityBlock {
         super(props);this.kind=kind;
         BlockState s=stateDefinition.any();for(var p:SIDES.values())s=s.setValue(p,false);registerDefaultState(s);
     }
-    boolean tank(){return kind==Industry.Kind.NANITE_TANK||kind==Industry.Kind.MATERIAL_TANK;}
+    boolean tank(){return Industry.isTank(kind);}
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> b){for(var p:SIDES.values())b.add(p);}
-    private boolean connects(BlockState s){return tank()&&s.getBlock() instanceof MachineBlock other&&other.tank();}
+    private boolean connects(BlockState s){return tank()&&s.getBlock() instanceof MachineBlock other&&other.tank()&&((kind==Industry.Kind.NANITE_TANK||kind==Industry.Kind.MATERIAL_TANK)&&(other.kind==Industry.Kind.NANITE_TANK||other.kind==Industry.Kind.MATERIAL_TANK));}
     @Override public BlockState getStateForPlacement(BlockPlaceContext c){
         BlockState s=defaultBlockState();for(Direction d:Direction.values())s=s.setValue(SIDES.get(d),connects(c.getLevel().getBlockState(c.getClickedPos().relative(d))));return s;
     }
@@ -39,6 +39,10 @@ public final class MachineBlock extends Block implements EntityBlock {
     }
     @Override protected ItemInteractionResult useItemOn(ItemStack stack,BlockState s,Level level,BlockPos pos,Player p,InteractionHand hand,BlockHitResult hit){
         if(!(level.getBlockEntity(pos) instanceof MachineEntity be))return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
+        if(kind==Industry.Kind.CREATIVE_MATERIAL_TANK&&ResourceTankItem.validMaterial(stack)){
+            if(!level.isClientSide){be.selectCreativeMaterial(stack);p.displayClientMessage(Component.literal(be.status()),true);}
+            return ItemInteractionResult.sidedSuccess(level.isClientSide);
+        }
         if(kind==Industry.Kind.PORT){
             if(!level.isClientSide)be.portUse(p,stack);return ItemInteractionResult.sidedSuccess(level.isClientSide);
         }

@@ -10,7 +10,8 @@ import net.neoforged.neoforge.registries.*;
 import net.neoforged.neoforge.capabilities.*;
 
 public final class Industry {
-    public enum Kind { BURNER, FABRICATOR, RACK, CORE, CREATIVE_CORE, CREATIVE_BURNER, CREATIVE_FABRICATOR, NANITE_TANK, MATERIAL_TANK, PORT, RESEARCH }
+    public enum Kind { BURNER, FABRICATOR, RACK, CORE, CREATIVE_CORE, CREATIVE_BURNER, CREATIVE_FABRICATOR, NANITE_TANK, MATERIAL_TANK, PORT, RESEARCH, CREATIVE_NANITE_TANK, CREATIVE_MATERIAL_TANK }
+    public static boolean isTank(Kind k){return k==Kind.NANITE_TANK||k==Kind.MATERIAL_TANK||k==Kind.CREATIVE_NANITE_TANK||k==Kind.CREATIVE_MATERIAL_TANK;}
     static final Map<String,DeferredItem<Item>> PARTS=new LinkedHashMap<>();
     static final Map<String,DeferredBlock<Block>> ORES=new LinkedHashMap<>();
     static final Map<Kind,DeferredBlock<MachineBlock>> MACHINES=new EnumMap<>(Kind.class);
@@ -36,7 +37,7 @@ public final class Industry {
         machine(Kind.RACK,"server_rack");machine(Kind.RESEARCH,"research_table");machine(Kind.CORE,"nanite_core");
         machine(Kind.CREATIVE_CORE,"creative_nanite_core");machine(Kind.CREATIVE_BURNER,"creative_power_supply");
         machine(Kind.CREATIVE_FABRICATOR,"creative_nanofabricator");
-        machine(Kind.NANITE_TANK,"nanite_tank");machine(Kind.MATERIAL_TANK,"material_tank");machine(Kind.PORT,"nano_port");
+        machine(Kind.NANITE_TANK,"nanite_tank");machine(Kind.MATERIAL_TANK,"material_tank");machine(Kind.PORT,"nano_port");machine(Kind.CREATIVE_NANITE_TANK,"creative_nanite_tank");machine(Kind.CREATIVE_MATERIAL_TANK,"creative_material_tank");
         PORTABLE_MATERIAL=GrayMatter.ITEMS.register("resource_tank",()->new ResourceTankItem(false));DISPLAY.add(PORTABLE_MATERIAL);
         ENTITY=GrayMatter.BLOCK_ENTITIES.register("industry",()->BlockEntityType.Builder.of(MachineEntity::new,MACHINES.values().stream().map(DeferredBlock::get).toArray(Block[]::new)).build(null));
     }
@@ -46,9 +47,11 @@ public final class Industry {
     }
     private static void part(String name){var p=GrayMatter.ITEMS.register(name,()->new Item(new Item.Properties()));PARTS.put(name,p);DISPLAY.add(p);}
     private static void machine(Kind kind,String name){
-        var b=GrayMatter.BLOCKS.register(name,()->new MachineBlock(kind,BlockBehaviour.Properties.of().strength(4f,6f).requiresCorrectToolForDrops().noOcclusion()));
+        var b=GrayMatter.BLOCKS.register(name,()->kind==Kind.PORT?new NanoPortBlock(BlockBehaviour.Properties.of().strength(4f,6f).requiresCorrectToolForDrops().noOcclusion()):new MachineBlock(kind,BlockBehaviour.Properties.of().strength(4f,6f).requiresCorrectToolForDrops().noOcclusion()));
         MACHINES.put(kind,b);DeferredItem<BlockItem> i=GrayMatter.ITEMS.register(name,()->new BlockItem(b.get(),new Item.Properties()){
             @Override public void appendHoverText(ItemStack stack,Item.TooltipContext ctx,List<net.minecraft.network.chat.Component> lines,TooltipFlag flag){
+                if(kind==Kind.CREATIVE_NANITE_TANK){lines.add(net.minecraft.network.chat.Component.literal("Unlimited nanites"));return;}
+                if(kind==Kind.CREATIVE_MATERIAL_TANK){lines.add(net.minecraft.network.chat.Component.literal("Unlimited selected material | use a sample item on the tank"));return;}
                 if(kind!=Kind.NANITE_TANK&&kind!=Kind.MATERIAL_TANK)return;
                 var data=stack.get(net.minecraft.core.component.DataComponents.BLOCK_ENTITY_DATA);
                 var tag=data==null?new net.minecraft.nbt.CompoundTag():data.copyTag();

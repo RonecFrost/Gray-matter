@@ -19,7 +19,7 @@ import net.neoforged.neoforge.items.wrapper.InvWrapper;
 public final class MachineEntity extends BlockEntity implements IEnergyStorage {
     static final int ENERGY_CAP=64000, FAB_COST=40, FAB_TICKS=100, BATCH=128, TIN_CAP=32768, NANITE_CAP=1000000, MAT_CAP=4096, BUFFER=8192;
     private int energy,burn,progress,tin,stock;
-    static final int FAB_MATERIAL_CAP=4096, FAB_TYPES=8, SIGNAL_RANGE=64;
+    static final int FAB_MATERIAL_CAP=4096, FAB_TYPES=8, SIGNAL_RANGE=32;
     private final Map<String,Integer> feedstock=new LinkedHashMap<>();
     private boolean active;
     final ResearchState research=new ResearchState();
@@ -153,7 +153,16 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
     Industry.Kind kind(){return ((MachineBlock)getBlockState().getBlock()).kind;}
     private boolean gen(){return kind()==Industry.Kind.BURNER||kind()==Industry.Kind.CREATIVE_BURNER;}
     private boolean fab(){return kind()==Industry.Kind.FABRICATOR||kind()==Industry.Kind.CREATIVE_FABRICATOR;}
-    private boolean tank(){return kind()==Industry.Kind.NANITE_TANK||kind()==Industry.Kind.MATERIAL_TANK;}
+    boolean tank(){return Industry.isTank(kind());}
+    boolean infiniteTank(){return kind()==Industry.Kind.CREATIVE_NANITE_TANK||kind()==Industry.Kind.CREATIVE_MATERIAL_TANK;}
+    public static boolean inSignalRange(BlockPos a,BlockPos b){return Math.abs(a.getX()-b.getX())<=SIGNAL_RANGE&&Math.abs(a.getY()-b.getY())<=SIGNAL_RANGE&&Math.abs(a.getZ()-b.getZ())<=SIGNAL_RANGE;}
+    boolean naniteSource(){return tank()&&resource().equals(NANITE_RESOURCE);}
+    int localNanites(int limit,boolean simulate){
+        if(!naniteSource()||limit<=0)return 0;if(infiniteTank())return limit;
+        int n=Math.min(stock,limit);if(!simulate&&n>0){stock-=n;if(stock==0)material="";setChanged();}return n;
+    }
+    void refundLocalNanites(int n){if(n>0&&!infiniteTank()&&tank()&&(resource().isEmpty()||resource().equals(NANITE_RESOURCE))){stock=Math.min(NANITE_CAP,stock+n);material=NANITE_RESOURCE;setChanged();}}
+    void selectCreativeMaterial(ItemStack sample){if(kind()==Industry.Kind.CREATIVE_MATERIAL_TANK&&ResourceTankItem.validMaterial(sample)){material=ResourceTankItem.key(sample);stock=MAT_CAP;setChanged();}}
     private boolean creative(){return kind()==Industry.Kind.CREATIVE_BURNER||kind()==Industry.Kind.CREATIVE_CORE||kind()==Industry.Kind.CREATIVE_FABRICATOR;}
     IEnergyStorage energyCapability(){return gen()||fab()||kind()==Industry.Kind.RACK||kind()==Industry.Kind.CORE?this:null;}
     IItemHandler itemCapability(){return kind()==Industry.Kind.PORT?portItems:kind()==Industry.Kind.BURNER||kind()==Industry.Kind.FABRICATOR||kind()==Industry.Kind.RACK?inventoryHandler:null;}
@@ -245,7 +254,7 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
             for(Direction d:Direction.values()){
                 BlockPos pos=cell.worldPosition.relative(d);
                 if(!seen.add(pos)||!cell.level.hasChunkAt(pos))continue;
-                if(cell.level.getBlockEntity(pos) instanceof MachineEntity next&&next.tank())pending.add(next);
+                if(cell.level.getBlockEntity(pos) instanceof MachineEntity next&&next.tank()&&(cell.infiniteTank()==next.infiniteTank())&&(!cell.infiniteTank()||cell.kind()==next.kind()&&cell.resource().equals(next.resource())))pending.add(next);
             }
         }
         return new TankNetwork(result,!pending.isEmpty());
@@ -267,10 +276,10 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
         return result;
     }
     boolean hasStock(){return stock>0;}
-    private String resource(){return stock>0?(material.isEmpty()?NANITE_RESOURCE:material):"";}
+    private String resource(){if(kind()==Industry.Kind.CREATIVE_NANITE_TANK)return NANITE_RESOURCE;return stock>0?(material.isEmpty()?NANITE_RESOURCE:material):"";}
     private static String type(List<MachineEntity> cells){
         String id="";
-        for(var c:cells)if(c.stock>0){
+        for(var c:cells)if(!c.resource().isEmpty()){
             String r=c.resource();
             if(!id.isEmpty()&&!id.equals(r))return MIXED_RESOURCE;
             id=r;
@@ -278,13 +287,14 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
         return id;
     }
     private static int units(List<MachineEntity> cells,String id){
+        if(cells.stream().anyMatch(c->c.infiniteTank()&&c.resource().equals(id)&&!id.isEmpty()))return Integer.MAX_VALUE;
         return cells.stream().filter(c->c.resource().equals(id)).mapToInt(c->c.stock).sum();
     }
     private static int capacity(String id){return NANITE_RESOURCE.equals(id)?NANITE_CAP:MAT_CAP;}
     private TankNetwork selectInsert(String id){
         TankNetwork empty=null;
         for(var n:networks()){
-            if(n.truncated())continue; // fail closed rather than mix unseen contents of oversized networks
+            if(n.truncated()||n.cells().stream().anyMatch(MachineEntity::infiniteTank))continue; // fail closed rather than mix unseen contents of oversized networks
             String type=type(n.cells());
             if(type.equals(id)&&units(n.cells(),id)<(long)n.cells().size()*capacity(id))return n;
             if(type.isEmpty()&&empty==null)empty=n;
@@ -312,6 +322,7 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
         int remaining=amount;
         for(var c:n.cells()){
             if(!c.resource().equals(id))continue;
+            if(c.infiniteTank())return amount;
             int take=Math.min(remaining,c.stock);
             if(take>0&&!simulate){c.stock-=take;if(c.stock==0)c.material="";c.setChanged();}
             remaining-=take;if(remaining==0)break;
@@ -365,6 +376,7 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
     }
     private static String describeNetwork(TankNetwork n){
         var cells=n.cells();String id=type(cells);
+        if(cells.stream().anyMatch(MachineEntity::infiniteTank))return id.isEmpty()?"Creative material tank | select a sample item":"Unlimited "+(id.equals(NANITE_RESOURCE)?"nanites":id);
         if(id.equals(MIXED_RESOURCE))return "Mixed contents; withdraw or separate tanks";
         if(id.isEmpty())return "Empty | "+cells.size()+" tank(s) | 1,000,000 N or 4,096 items per cell"+(n.truncated()?" | network too large":"");
         return (id.equals(NANITE_RESOURCE)?"Nanites":id)+": "+units(cells,id)+" / "+(long)cells.size()*capacity(id)+" | "+cells.size()+" tank(s)"+(n.truncated()?" | network too large":"");
@@ -423,12 +435,12 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
         for(var network:networks()){
             var cells=network.cells();stats[5]+=cells.size();
             String type=type(cells);
-            if(type.isEmpty()){stats[1]=(int)Math.min(Integer.MAX_VALUE,(long)stats[1]+cells.size()*NANITE_CAP);stats[3]+=cells.size()*MAT_CAP;continue;}
+            if(type.isEmpty()){stats[1]=(int)Math.min(Integer.MAX_VALUE,(long)stats[1]+cells.size()*NANITE_CAP);stats[3]=(int)Math.min(Integer.MAX_VALUE,(long)stats[3]+cells.size()*MAT_CAP);continue;}
             if(type.equals(NANITE_RESOURCE))stats[1]=(int)Math.min(Integer.MAX_VALUE,(long)stats[1]+cells.size()*NANITE_CAP);
-            else if(!type.equals(MIXED_RESOURCE))stats[3]+=cells.size()*MAT_CAP;
+            else if(!type.equals(MIXED_RESOURCE))stats[3]=(int)Math.min(Integer.MAX_VALUE,(long)stats[3]+cells.size()*MAT_CAP);
             for(var cell:cells){String r=cell.resource();
-                if(r.equals(NANITE_RESOURCE))stats[0]=(int)Math.min(Integer.MAX_VALUE,(long)stats[0]+cell.stock);
-                else if(!r.isEmpty()){stats[2]+=cell.stock;if(!id.isEmpty()&&!id.equals(r))mixed=true;id=r;}
+                if(r.equals(NANITE_RESOURCE)){if(cell.infiniteTank()){stats[0]=Integer.MAX_VALUE;stats[1]=Integer.MAX_VALUE;}else stats[0]=(int)Math.min(Integer.MAX_VALUE,(long)stats[0]+cell.stock);}
+                else if(!r.isEmpty()){if(cell.infiniteTank()){stats[2]=Integer.MAX_VALUE;stats[3]=Integer.MAX_VALUE;}else stats[2]=(int)Math.min(Integer.MAX_VALUE,(long)stats[2]+cell.stock);if(!id.isEmpty()&&!id.equals(r))mixed=true;id=r;}
             }
         }
         stats[4]=mixed?-1:id.isEmpty()?0:BuiltInRegistries.ITEM.getId(BuiltInRegistries.ITEM.get(ResourceLocation.parse(id)));
@@ -466,7 +478,7 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
             case CREATIVE_CORE -> coreName+" | all programs available";
             case RESEARCH -> "Research table";
             case RACK -> "Rack | "+componentCount("tier1_processor")+" CPU | "+componentCount("tier1_memory")+" RAM | "+(active?"Powered":"Idle");
-            case NANITE_TANK, MATERIAL_TANK -> "Universal Tank | "+describeNetwork(connected(this));
+            case NANITE_TANK, MATERIAL_TANK, CREATIVE_NANITE_TANK, CREATIVE_MATERIAL_TANK -> "Universal Tank | "+describeNetwork(connected(this));
             case PORT -> {var ns=networks();yield ns.isEmpty()?"Port | No adjacent tank":"Port | "+String.join(" ; ",ns.stream().map(MachineEntity::describeNetwork).toList());}
         };
     }

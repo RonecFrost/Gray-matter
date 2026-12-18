@@ -62,7 +62,7 @@ public final class ClientEvents {
         hudText(g,mc,"Nanites: "+Supplies.display(mc.player),x+8,y+32,inner,TechUi.TEXT);
         if(LogisticsScreen.selecting()||!ControllerClient.toolUnlocked()){
             hudText(g,mc,LogisticsScreen.selecting()?"LOGISTICS / SELECT ENDPOINT":"No active fabrication program",x+8,y+50,inner,TechUi.ACCENT);
-            hudText(g,mc,LogisticsScreen.selecting()?"Right-click inventory | Left-click cancel":menuKey+": open tablet",x+8,y+68,inner,TechUi.TEXT);
+            hudText(g,mc,LogisticsScreen.selecting()?"Shift+right-click inventory | R: draft":menuKey+": open tablet",x+8,y+68,inner,TechUi.TEXT);
             return;
         }
         BuildShape shape=ControllerClient.tool;
@@ -115,6 +115,12 @@ public final class ClientEvents {
         boolean holding=!ControllerClient.held(mc).isEmpty();
         if(BlueprintLibrary.staged!=null&&Supplies.hasController(mc.player)&&!(holding&&ControllerClient.tool==BuildShape.BLUEPRINT_PLACE&&BlueprintLibrary.repositioning)){
             var staged=BlueprintLibrary.staged;BlueprintRenderer.render(event,staged.origin(),staged.plan(),true);
+        }
+        if(holding&&ControllerItem.hasNetwork(mc.player,ControllerClient.held(mc))){
+            var draft=LogisticsScreen.heldDraft(mc);var outlines=new ArrayList<SelectionXray.Outline>();
+            if(draft.source()!=null)outlines.add(new SelectionXray.Outline(new AABB(draft.source()).inflate(.012),.15f,1f,.35f,.95f,false));
+            if(draft.output()!=null)outlines.add(new SelectionXray.Outline(new AABB(draft.output()).inflate(.012),.15f,.65f,1f,.95f,false));
+            SelectionXray.render(event.getPoseStack().last().pose(),event.getCamera().getPosition(),outlines);
         }
         if(!holding||!ControllerClient.toolUnlocked()||LogisticsScreen.selecting())return;
         var buffer=mc.renderBuffers().bufferSource();

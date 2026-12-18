@@ -19,7 +19,7 @@ public final class MachineMenu extends AbstractContainerMenu {
     public static final DeferredHolder<MenuType<?>,MenuType<MachineMenu>> RECOVERY=TYPES.register("machine_recovery",()->new MenuType<>((id,p)->new MachineMenu(id,p,null,null,true),FeatureFlags.DEFAULT_FLAGS));
     static {
         for(var kind:Industry.Kind.values()){
-            if(kind==Industry.Kind.MATERIAL_TANK||kind==Industry.Kind.NANITE_TANK)continue;
+            if(Industry.isTank(kind))continue;
             MENUS.put(kind,TYPES.register("machine_"+kind.name().toLowerCase(java.util.Locale.ROOT),()->new MenuType<>((id,p)->new MachineMenu(id,p,kind,null,false),FeatureFlags.DEFAULT_FLAGS)));
         }
     }

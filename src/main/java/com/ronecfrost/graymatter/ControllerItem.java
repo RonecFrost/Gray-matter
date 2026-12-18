@@ -41,7 +41,20 @@ public final class ControllerItem extends Item {
     }
     static MachineEntity linkedCore(Player p,ItemStack s){
         var pos=linkedPosition(s,p.level());
-        return pos!=null&&p.blockPosition().distSqr(pos)<=MachineEntity.SIGNAL_RANGE*MachineEntity.SIGNAL_RANGE&&p.level().hasChunkAt(pos)&&p.level().getBlockEntity(pos) instanceof MachineEntity m&&m.isCore()?m:null;
+        return pos!=null&&MachineEntity.inSignalRange(p.blockPosition(),pos)&&p.level().hasChunkAt(pos)&&p.level().getBlockEntity(pos) instanceof MachineEntity m&&m.isCore()?m:null;
+    }
+    public static boolean hasNetwork(Player p,ItemStack s){return p!=null&&ready(s)&&linkedCore(p,s)!=null;}
+    private static String draftKey(ItemStack s,Level level){var pos=linkedPosition(s,level);return pos==null?"":level.dimension().location()+":"+pos.asLong();}
+    public static RouteDraft draft(ItemStack s,Level level){
+        String key=draftKey(s,level);if(key.isEmpty())return RouteDraft.EMPTY;
+        return RouteDraft.load(data(s).getCompound("LogisticsDrafts").getCompound(key));
+    }
+    static void storeDraft(ItemStack s,Level level,RouteDraft draft){
+        String key=draftKey(s,level);if(key.isEmpty())return;
+        var tag=data(s);var drafts=tag.getCompound("LogisticsDrafts");
+        if(draft.equals(RouteDraft.EMPTY))drafts.remove(key);
+        else {if(!drafts.contains(key)&&drafts.getAllKeys().size()>=16)drafts.remove(drafts.getAllKeys().iterator().next());drafts.put(key,draft.save());}
+        tag.put("LogisticsDrafts",drafts);s.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.of(tag));
     }
     public static String home(ItemStack s){var t=data(s);return t.contains("HomePosition")?t.getString("HomeDimension")+" "+net.minecraft.core.BlockPos.of(t.getLong("HomePosition")).toShortString():"No home core";}
     public static boolean autoConnect(ItemStack s){return data(s).getBoolean("AutoConnect");}
@@ -51,7 +64,7 @@ public final class ControllerItem extends Item {
         if(!autoConnect(s)||linkedCore(p,s)!=null)return;
         var t=data(s);if(!t.contains("HomePosition")||!t.getString("HomeDimension").equals(p.level().dimension().location().toString()))return;
         var pos=net.minecraft.core.BlockPos.of(t.getLong("HomePosition"));
-        if(p.blockPosition().distSqr(pos)<=MachineEntity.SIGNAL_RANGE*MachineEntity.SIGNAL_RANGE&&p.level().hasChunkAt(pos)&&p.level().getBlockEntity(pos) instanceof MachineEntity m&&m.isCore())bind(s,p.level(),pos);
+        if(MachineEntity.inSignalRange(p.blockPosition(),pos)&&p.level().hasChunkAt(pos)&&p.level().getBlockEntity(pos) instanceof MachineEntity m&&m.isCore())bind(s,p.level(),pos);
     }
     private static void setEnergy(ItemStack s,int n){var tag=data(s);tag.putInt("Charge",Math.clamp(n,0,CAPACITY));s.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.of(tag));}
     static int charge(ItemStack s,int n){if(!(s.getItem() instanceof ControllerItem c)||c.creative)return 0;int amount=Math.min(n,CAPACITY-energy(s));if(amount>0)setEnergy(s,energy(s)+amount);return amount;}

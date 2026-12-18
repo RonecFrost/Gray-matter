@@ -262,13 +262,13 @@ public final class ControllerClient {
         if(miningHeld&&tool==BuildShape.MINE_SINGLE&&mc.screen==null&&holding){
             if(GLFW.glfwGetMouseButton(mc.getWindow().getWindow(),GLFW.GLFW_MOUSE_BUTTON_RIGHT)==GLFW.GLFW_PRESS)mineHeld(mc);else miningHeld=false;
         }
-        if(!holding){sampling=false;LogisticsScreen.cancelSelection();}
+        if(!holding)sampling=false;
         if(!unlocked(ResearchProject.GATHER))autoGather=false;
         LegRenderer.tick();SwarmRenderer.tick();MimicVisuals.tick();OreLocatorClient.tick();
         while(BLUEPRINT_ROTATE.consumeClick())if(holding&&toolUnlocked()&&mc.screen==null&&tool==BuildShape.BLUEPRINT_PLACE)BlueprintLibrary.rotateAim(Screen.hasShiftDown()?-1:1);
         while(MOVEMENT.consumeClick())if(carrying&&mc.screen==null)toggleMovement();
         while(SELECT_TOOL.consumeClick())if(holding&&unlocked(ResearchProject.MAPPING)&&mc.screen==null){selectTool(BuildShape.SELECT);notifyPlayer("Select tool | Ctrl+left: multi-select");}
-        while(MENU.consumeClick())if(holding&&mc.screen==null){LogisticsScreen.cancelSelection();ToolWheel.home();mc.setScreen(new PhoneScreen());}
+        while(MENU.consumeClick())if(holding&&mc.screen==null){boolean drafting=LogisticsScreen.selecting();LogisticsScreen.cancelSelection();ToolWheel.home();mc.setScreen(drafting?new LogisticsScreen(true):new PhoneScreen());}
         while(DELETE.consumeClick())if(holding&&mc.screen==null)delete();
         while(CLEAR.consumeClick())if(holding&&mc.screen==null){anchor=null;sampling=false;freeAim=false;AreaStore.clear();notifyPlayer("Selection cleared (areas retained)");}
     }
@@ -284,7 +284,7 @@ public final class ControllerClient {
         if(OreLocatorClient.mouse(event))return;
         Minecraft mc=Minecraft.getInstance();
         if(mc.screen==null&&!held(mc).isEmpty()&&LogisticsScreen.selecting()){
-            if(event.getButton()==GLFW.GLFW_MOUSE_BUTTON_RIGHT||event.getButton()==GLFW.GLFW_MOUSE_BUTTON_LEFT){event.setCanceled(true);if(event.getAction()==GLFW.GLFW_PRESS){if(event.getButton()==GLFW.GLFW_MOUSE_BUTTON_RIGHT)LogisticsScreen.capture(mc);else{LogisticsScreen.cancelSelection();mc.setScreen(new LogisticsScreen());}}}return;
+            if(event.getButton()==GLFW.GLFW_MOUSE_BUTTON_RIGHT&&Screen.hasShiftDown()){event.setCanceled(true);if(event.getAction()==GLFW.GLFW_PRESS)LogisticsScreen.capture(mc);}return;
         }
         if(!toolUnlocked())return;
         if(mc.screen==null&&!held(mc).isEmpty()&&tool==BuildShape.BLUEPRINT_PLACE&&event.getButton()==GLFW.GLFW_MOUSE_BUTTON_LEFT){

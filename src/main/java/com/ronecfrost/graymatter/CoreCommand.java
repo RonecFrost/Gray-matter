@@ -19,7 +19,7 @@ public record CoreCommand(int action,BlockPos pos,String name) implements Custom
     };
     public Type<CoreCommand> type(){return TYPE;}
     private static ItemStack held(ServerPlayer p){return p.getMainHandItem().getItem() instanceof ControllerItem?p.getMainHandItem():p.getOffhandItem();}
-    private static boolean inRange(ServerPlayer p,BlockPos pos){return p.blockPosition().distSqr(pos)<=MachineEntity.SIGNAL_RANGE*MachineEntity.SIGNAL_RANGE;}
+    private static boolean inRange(ServerPlayer p,BlockPos pos){return MachineEntity.inSignalRange(p.blockPosition(),pos);}
     public static void handle(CoreCommand m,IPayloadContext context){context.enqueueWork(()->{
         if(!(context.player() instanceof ServerPlayer p)||p.isSpectator()||!p.isAlive())return;
         if(m.action==0){

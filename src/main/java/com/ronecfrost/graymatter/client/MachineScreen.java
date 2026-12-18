@@ -13,7 +13,9 @@ import java.util.*;
 /** Vanilla-sized inventories, a consistent instrumentation layer, and exact server telemetry. */
 public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
     private EditBox coreName;
-    private boolean nameLoaded;
+    private boolean nameLoaded,programs; private int programPage,programClock;private LogisticsSnapshot programData;
+    void receivePrograms(LogisticsSnapshot data){if(programs)programData=data;}
+    private void queryPrograms(){PacketDistributor.sendToServer(LogisticsCommand.simple(8,0));}
     public MachineScreen(MachineMenu menu,Inventory inventory,Component title){
         super(menu,inventory,title);
         imageWidth=176;imageHeight=menu.rowsTop+82;inventoryLabelY=menu.rowsTop-11;
@@ -21,13 +23,19 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
     @Override protected void init(){
         super.init();coreName=null;
         if(!menu.recovery&&is(Industry.Kind.CORE,Industry.Kind.CREATIVE_CORE)){
+            if(programs){
+                addRenderableWidget(TechUi.button(Component.literal("Core"),b->{programs=false;rebuildWidgets();}).bounds(leftPos+8,topPos+65,51,16).build());
+                addRenderableWidget(TechUi.button(Component.literal("<"),b->programPage=Math.max(0,programPage-1)).bounds(leftPos+113,topPos+65,23,16).build());
+                addRenderableWidget(TechUi.button(Component.literal(">"),b->{if(programData!=null)programPage=Math.min(Math.max(0,(programData.entries().size()-1)),programPage+1);}).bounds(leftPos+140,topPos+65,23,16).build());queryPrograms();return;
+            }
+            addRenderableWidget(TechUi.button(Component.literal("Programs"),b->{programs=true;programPage=0;rebuildWidgets();}).bounds(leftPos+8,topPos+75,68,16).build());
             coreName=addRenderableWidget(new EditBox(font,leftPos+8,topPos+29,112,18,Component.literal("Network name")));
             coreName.setMaxLength(24);coreName.setFilter(s->s.chars().allMatch(c->c>=32&&c<127));coreName.setTextColor(TechUi.TEXT);nameLoaded=false;
             addRenderableWidget(TechUi.button(Component.literal("Save"),b->PacketDistributor.sendToServer(new CoreCommand(0,net.minecraft.core.BlockPos.ZERO,coreName.getValue()))).bounds(leftPos+124,topPos+29,44,18).build());
         }
     }
     @Override protected void containerTick(){
-        super.containerTick();
+        super.containerTick();if(programs&&++programClock%20==0)queryPrograms();
         if(coreName!=null&&!nameLoaded&&!menu.coreName().isEmpty()){coreName.setValue(menu.coreName());nameLoaded=true;}
     }
     private void rect(GuiGraphics g,int x,int y,int w,int h,int color){g.fill(leftPos+x,topPos+y,leftPos+x+w,topPos+y+h,color);}
@@ -99,13 +107,23 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
         }else if(is(Industry.Kind.PORT)){
             int connected=v(MachineMenu.CONNECTED);
             text(g,connected>0?connected+" tank(s) connected":"NO ADJACENT TANK",9,22,connected>0?TechUi.GREEN:TechUi.AMBER);
-            label(g,"Nanites",9,36);trim(g,fmt(v(MachineMenu.PORT_N))+" / "+fmt(v(MachineMenu.PORT_N_CAP)),9,46,137,TechUi.TEXT);
-            trim(g,tankLabel(),9,59,134,TechUi.GREEN);trim(g,fmt(v(MachineMenu.PORT_M))+" / "+fmt(v(MachineMenu.PORT_M_CAP)),9,69,134,TechUi.TEXT);
+            label(g,"Nanites",9,36);trim(g,v(MachineMenu.PORT_N)==Integer.MAX_VALUE?"Unlimited":fmt(v(MachineMenu.PORT_N))+" / "+fmt(v(MachineMenu.PORT_N_CAP)),9,46,137,TechUi.TEXT);
+            trim(g,tankLabel(),9,59,134,TechUi.GREEN);trim(g,v(MachineMenu.PORT_M)==Integer.MAX_VALUE?"Unlimited":fmt(v(MachineMenu.PORT_M))+" / "+fmt(v(MachineMenu.PORT_M_CAP)),9,69,134,TechUi.TEXT);
             bar(g,150,34,15,27,v(MachineMenu.PORT_N),v(MachineMenu.PORT_N_CAP),TechUi.ACCENT,true);
             bar(g,150,65,15,35,v(MachineMenu.PORT_M),v(MachineMenu.PORT_M_CAP),TechUi.GREEN,true);
             label(g,"Deposit",8,98);label(g,"Withdraw",73,98);
         }else{
-            label(g,"NETWORK NAME",8,20);label(g,"Signal radius: 64 blocks",8,54);
+            if(programs){
+                label(g,"CORE PROGRAMS",8,20);
+                if(programData==null)label(g,"Loading...",8,34);
+                else if(programData.entries().isEmpty())label(g,"No programs configured",8,34);
+                else{programPage=Math.clamp(programPage,0,programData.entries().size()-1);var e=programData.entries().get(programPage);
+                    trim(g,"Logistics "+(programPage+1)+"/"+programData.entries().size()+" | "+(e.enabled()?"Active":"Paused"),8,32,160,TechUi.ACCENT);
+                    trim(g,e.filter()+" | "+e.batch()+"/trip",8,43,160,TechUi.TEXT);
+                    trim(g,e.from().toShortString()+" > "+e.to().toShortString(),8,54,160,TechUi.MUTED);}
+                return;
+            }
+            label(g,"NETWORK NAME",8,20);label(g,"Range: 65 x 65 x 65",8,54);
             label(g,is(Industry.Kind.CREATIVE_CORE)?"Creative | unlimited":fmt(v(MachineMenu.ENERGY))+" / 64,000 FE",8,67);
             bar(g,150,51,15,28,v(MachineMenu.ENERGY),64000,TechUi.BLUE,true);
         }
@@ -119,7 +137,7 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
         super.render(g,mx,my,partial);
         renderTooltip(g,mx,my);
         int x=mx-leftPos,y=my-topPos;List<Component> lines=new ArrayList<>();
-        if(menu.recovery)return;
+        if(menu.recovery||programs)return;
         if(is(Industry.Kind.FABRICATOR,Industry.Kind.CREATIVE_FABRICATOR)&&x>=8&&x<=168&&y>=53&&y<=75){
             lines.add(Component.literal("Internal materials: "+fmt(v(MachineMenu.MATERIAL))+" / 4,096"));
             for(int i=0;i<8;i++){

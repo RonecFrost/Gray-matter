@@ -1,7 +1,30 @@
 {
   "variants": {
-    "": {
+    "facing=up": {
       "model": "graymatter:block/nano_port"
+    },
+    "facing=down": {
+      "model": "graymatter:block/nano_port",
+      "x": 180
+    },
+    "facing=north": {
+      "model": "graymatter:block/nano_port",
+      "x": 90
+    },
+    "facing=east": {
+      "model": "graymatter:block/nano_port",
+      "x": 90,
+      "y": 90
+    },
+    "facing=south": {
+      "model": "graymatter:block/nano_port",
+      "x": 90,
+      "y": 180
+    },
+    "facing=west": {
+      "model": "graymatter:block/nano_port",
+      "x": 90,
+      "y": 270
     }
   }
 }

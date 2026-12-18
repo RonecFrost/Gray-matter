@@ -51,5 +51,7 @@
   "block.graymatter.steel_frame": "Steel Frame",
   "block.graymatter.research_table": "Research Table",
   "item.graymatter.creative_processor": "Creative Processor",
-  "item.graymatter.creative_memory": "Creative Memory"
+  "item.graymatter.creative_memory": "Creative Memory",
+  "block.graymatter.creative_nanite_tank": "Creative Nanite Tank",
+  "block.graymatter.creative_material_tank": "Creative Material Tank"
 }
