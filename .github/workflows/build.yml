@@ -75,8 +75,8 @@ jobs:
           jar="build/libs/gray-matter-neoforge-1.21.1-$VERSION.jar"
           test -f "$jar"
           gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | NeoForge 1.21.1" --notes "Minecraft 1.21.1 / NeoForge / Java 21. v0.6.7 revises Tier 1 recipes, adds universal tanks with legacy storage compatibility, matches tin ingot textures and restricts steel-frame passage to the vertical opening." --latest
-      - name: Publish machine UI test release
-        if: github.ref == 'refs/heads/machine-ui-foundation' && steps.version.outputs.version == '0.6.8-beta.2'
+      - name: Publish research preview
+        if: github.ref == 'refs/heads/machine-ui-foundation' && steps.version.outputs.version == '0.7.0-beta.1'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
@@ -89,4 +89,4 @@ jobs:
           fi
           jar="build/libs/gray-matter-neoforge-1.21.1-$VERSION.jar"
           test -f "$jar"
-          gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | Interface Overhaul" --notes "Minecraft 1.21.1 / NeoForge 21.1.268 / Java 21. Test build: unified sci-fi machine and tablet interfaces, R quick app radial, Shift-R full tablet, Shift-scroll shape cycling for build, placement and mining, improved network discovery and readable telemetry. Existing machine behavior is retained. Core automation, research, and multiplayer permissions are not yet implemented. Use a backup test world; remove the previous Gray Matter JAR before installing." --prerelease --latest=false
+          gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | Tablet & Research Preview" --notes "Minecraft 1.21.1 / NeoForge 21.1.268 / Java 21. Preview: phone-style tablet, research tree, powered rack research, creative processor and memory, tablet software transfer, and filtered core logistics routes. Planned technologies are shown but not yet implemented. Back up your worlds and remove older Gray Matter JARs before installing." --prerelease --latest=false

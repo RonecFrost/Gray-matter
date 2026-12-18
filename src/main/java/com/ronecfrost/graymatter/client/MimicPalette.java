@@ -45,7 +45,7 @@ public final class MimicPalette extends Screen {
         }
         String prior=search==null?"":search.getValue();
         back=addRenderableWidget(TechUi.button(Component.literal("< Back"),btn->minecraft.setScreen(new ToolWheel(brush()?ToolWheel.Page.BUILD:ToolWheel.Page.ACTIONS))).bounds(x+9,y+8,42,18).build());
-        home=addRenderableWidget(TechUi.button(Component.literal("Home"),btn->{ToolWheel.home();minecraft.setScreen(new ToolWheel());}).bounds(x+55,y+8,38,18).build());
+        home=addRenderableWidget(TechUi.button(Component.literal("Home"),btn->{ToolWheel.home();minecraft.setScreen(new PhoneScreen());}).bounds(x+55,y+8,38,18).build());
         movement=addRenderableWidget(TechUi.button(Component.literal(moveLabel()),btn->{ControllerClient.toggleMovement();btn.setMessage(Component.literal(moveLabel()));}).bounds(x+w-73,y+8,64,18).build());
         unmimic=addRenderableWidget(TechUi.button(Component.literal("Unmimic - restore silver"),btn->{
             if(brush())ControllerClient.chooseBrush(MimicCommand.NONE,0,"Unmimic");
@@ -86,6 +86,7 @@ public final class MimicPalette extends Screen {
     @Override public boolean mouseScrolled(double mx,double my,double dx,double dy){
         if(dy!=0){page=Math.clamp(page+(dy<0?1:-1),0,maxPage());buttons();return true;}return super.mouseScrolled(mx,my,dx,dy);
     }
+    @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial){}
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
         TechUi.window(g,width,height,x,y,w,h);
         g.drawCenteredString(font,"MIMIC",x+w/2+9,y+13,TechUi.ACCENT);
@@ -107,4 +108,5 @@ public final class MimicPalette extends Screen {
         Entry hovered=at(mx,my);if(hovered!=null)g.renderTooltip(font,hovered.stack,mx,my);
     }
 }
+
 

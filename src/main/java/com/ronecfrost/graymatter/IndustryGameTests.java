@@ -155,5 +155,38 @@ public final class IndustryGameTests {
             test.succeed();
         });
     }
-}
 
+    @GameTest(template="furnace_test")
+    public static void researchCapacityAndProgress(GameTestHelper test){
+        ResearchState r=new ResearchState();
+        test.assertTrue(!r.start(ResearchProject.MAPPING),"Research needs memory");
+        r.capacity=1024;r.cpu=1000;
+        test.assertTrue(!r.start(ResearchProject.BUILD),"Prerequisites must be respected");
+        test.assertTrue(r.start(ResearchProject.MAPPING)&&r.start(ResearchProject.POWER),"Parallel projects can start");
+        r.advance();
+        test.assertTrue(r.progress[ResearchProject.MAPPING.ordinal()]==500&&r.progress[ResearchProject.POWER.ordinal()]==500,"RU/s must be shared");
+        r.pause(ResearchProject.MAPPING);
+        test.assertTrue(r.used()==128,"Paused progress must retain memory");
+        r.advance();
+        test.assertTrue(r.progress[ResearchProject.MAPPING.ordinal()]==500,"Paused project must not advance");
+        r.instant=true;r.unlimited=true;
+        test.assertTrue(r.start(ResearchProject.MAPPING),"Creative research resumes");
+        test.assertTrue((r.completed&ResearchProject.MAPPING.bit())!=0,"Creative processor completes instantly");
+        ResearchState loaded=new ResearchState();loaded.load(r.save());
+        test.assertTrue(loaded.completed==r.completed&&loaded.active==r.active,"Library survives save/load");
+        test.succeed();
+    }
+    @GameTest(template="furnace_test")
+    public static void creativeResearchRack(GameTestHelper test){
+        BlockPos pos=new BlockPos(1,1,1),rackPos=new BlockPos(2,1,1);
+        test.setBlock(pos,Industry.researchBlock());test.setBlock(rackPos,Industry.MACHINES.get(Industry.Kind.RACK).get());
+        MachineEntity table=(MachineEntity)test.getLevel().getBlockEntity(test.absolutePos(pos));
+        MachineEntity rack=(MachineEntity)test.getLevel().getBlockEntity(test.absolutePos(rackPos));
+        test.assertTrue(rack.itemCapability().insertItem(0,new ItemStack(Industry.PARTS.get("creative_processor").get()),false).isEmpty(),"Rack accepts creative CPU");
+        test.assertTrue(rack.itemCapability().insertItem(1,new ItemStack(Industry.PARTS.get("creative_memory").get()),false).isEmpty(),"Rack accepts creative memory");
+        table.refreshResearch();
+        test.assertTrue(table.research.instant&&table.research.unlimited,"Adjacent rack provides creative modules");
+        test.assertTrue(table.research.start(ResearchProject.FABRICATION),"Creative project researches instantly");
+        test.succeed();
+    }
+}

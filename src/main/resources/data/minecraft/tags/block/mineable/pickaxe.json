@@ -17,6 +17,7 @@
     "graymatter:nano_port",
     "graymatter:raw_tin_block",
     "graymatter:tin_block",
-    "graymatter:steel_frame"
+    "graymatter:steel_frame",
+    "graymatter:research_table"
   ]
 }

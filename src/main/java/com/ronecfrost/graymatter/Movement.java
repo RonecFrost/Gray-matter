@@ -75,14 +75,14 @@ public final class Movement {
     }
     private static final Map<UUID,Session> ACTIVE=new HashMap<>();
     public static void start(ServerPlayer p){
-        if(ACTIVE.containsKey(p.getUUID())||!Supplies.hasController(p)||Supplies.total(p)<=0||!p.isAlive()||p.isSpectator())return;
+        if(ACTIVE.containsKey(p.getUUID())||!ControllerItem.hasProgram(p,ResearchProject.MOVEMENT)||Supplies.total(p)<=0||!p.isAlive()||p.isSpectator())return;
         ACTIVE.put(p.getUUID(),new Session(p));
         if(!p.getAbilities().mayfly)p.getPersistentData().putBoolean(MARKER,true);
         p.displayClientMessage(Component.literal("Nanotube movement enabled: terrain anchors"),true);
     }
     public static void input(ServerPlayer p,int mask){
         Session s=ACTIVE.get(p.getUUID());
-        if(s==null||!Supplies.hasController(p)||!p.isAlive()||p.isSpectator())return;
+        if(s==null||!ControllerItem.hasProgram(p,ResearchProject.MOVEMENT)||!p.isAlive()||p.isSpectator())return;
         s.mask=mask&63;s.inputTick=p.tickCount;
     }
     public static void stop(ServerPlayer p){
@@ -454,7 +454,7 @@ public final class Movement {
             ServerPlayer p=e.getServer().getPlayerList().getPlayer(id);
             if(p==null){ACTIVE.remove(id);continue;}
             Session s=ACTIVE.get(id);
-            if(!Supplies.hasController(p)||Supplies.total(p)<=0||!p.isAlive()||p.isSpectator()||p.serverLevel()!=s.level){stop(p);continue;}
+            if(!ControllerItem.hasProgram(p,ResearchProject.MOVEMENT)||Supplies.total(p)<=0||!p.isAlive()||p.isSpectator()||p.serverLevel()!=s.level){stop(p);continue;}
             Vec3 move=intent(p,s);gait(p,s,move);
             if(p.tickCount%20==0&&move.lengthSqr()>.0001)Supplies.consume(p,1);
             boolean supported=false;
@@ -486,3 +486,4 @@ public final class Movement {
     }
     public static void shutdown(ServerStoppingEvent e){for(ServerPlayer p:e.getServer().getPlayerList().getPlayers())stop(p);ACTIVE.clear();}
 }
+

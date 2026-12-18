@@ -1,0 +1,111 @@
+package com.ronecfrost.graymatter.client;
+
+import com.ronecfrost.graymatter.*;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.components.*;
+import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
+import net.minecraft.network.chat.Component;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.network.PacketDistributor;
+import java.util.*;
+
+public final class ResearchScreen extends AbstractContainerScreen<MachineMenu>{
+    private ResearchSnapshot state;
+    private boolean hardware;
+    private int x,y,w,h,scroll,clock,viewW,viewH=94;
+    private ResearchProject selected=ResearchProject.MAPPING;
+    private EditBox search;
+    private Button run,download,upload;
+    private String message="",query="";
+    public ResearchScreen(MachineMenu menu,Inventory inventory,Component title){super(menu,inventory,title);imageWidth=320;imageHeight=228;}
+    private void send(int action,int project){PacketDistributor.sendToServer(new ResearchCommand(action,project));}
+    public static void receive(ResearchSnapshot m){
+        if(Minecraft.getInstance().screen instanceof ResearchScreen s&&s.menu.containerId==m.menu()){
+            s.state=m;if(!m.status().isEmpty())s.message=m.status();
+        }
+    }
+    @Override protected void init(){
+        imageWidth=Math.min(380,width-8);imageHeight=Math.min(230,height-8);
+        super.init();x=leftPos;y=topPos;w=imageWidth;h=imageHeight;viewW=w-16;viewH=Math.max(65,h-137);
+        button("Hardware",x+8,y+28,66,18,()->{hardware=true;scroll=0;selected=ResearchProject.POWER;});
+        button("Software",x+77,y+28,66,18,()->{hardware=false;scroll=0;selected=ResearchProject.MAPPING;});
+        search=addRenderableWidget(new EditBox(font,x+149,y+28,w-157,18,Component.literal("Search technology")));
+        search.setTextColor(TechUi.TEXT);search.setHint(Component.literal("Search..."));search.setMaxLength(40);search.setValue(query);
+        search.setResponder(s->{query=s;scroll=0;for(var p:ResearchProject.values())if(!s.isBlank()&&p.label.toLowerCase(Locale.ROOT).contains(s.toLowerCase(Locale.ROOT))){selected=p;hardware=p.hardware;scroll=Math.max(0,p.column*100-viewW/2);break;}});
+        button("<",x+8,y+50+viewH,22,17,()->scroll=Math.max(0,scroll-100));
+        button(">",x+w-30,y+50+viewH,22,17,()->scroll=Math.min(Math.max(0,500-viewW),scroll+100));
+        run=button("Start",x+w-89,y+h-53,81,20,()->{if(state!=null&&(state.active()&selected.bit())!=0)send(2,selected.ordinal());else send(1,selected.ordinal());});
+        int bw=(w-28)/2;
+        download=button("Install to tablet",x+8,y+h-25,bw,19,()->send(3,0));
+        upload=button("Import from tablet",x+12+bw,y+h-25,bw,19,()->send(4,0));
+        send(0,0);
+    }
+    private Button button(String t,int bx,int by,int bw,int bh,Runnable f){return addRenderableWidget(TechUi.button(Component.literal(t),b->f.run()).bounds(bx,by,bw,bh).build());}
+    @Override protected void containerTick(){super.containerTick();if(++clock%20==0)send(0,0);}
+    private boolean completed(ResearchProject p){return state!=null&&(state.completed()&p.bit())!=0;}
+    private boolean active(ResearchProject p){return state!=null&&(state.active()&p.bit())!=0;}
+    private int progress(ResearchProject p){return state==null?0:state.progress()[p.ordinal()];}
+    private boolean matches(ResearchProject p){return query.isBlank()||p.label.toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT));}
+    private int nx(ResearchProject p){return x+13+p.column*100-scroll;}
+    private int ny(ResearchProject p){return y+51+p.row*(viewH/3);}
+    private int nh(){return Math.max(20,viewH/3-4);}
+    @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial){g.fill(0,0,width,height,0x84070c13);renderBg(g,partial,mx,my);}
+    @Override protected void renderBg(GuiGraphics g,float partial,int mx,int my){
+        TechUi.panel(g,x,y,w,h);
+        g.drawString(font,"RESEARCH TABLE",x+8,y+6,TechUi.ACCENT,false);
+        String cpu=state==null?"--":state.instant()?"Instant":String.format(Locale.ROOT,"%,d RU/s",state.cpu());
+        String ram=state==null?"--":state.used()+" / "+(state.unlimited()?"unlimited":Integer.toString(state.capacity()));
+        g.drawString(font,font.plainSubstrByWidth(cpu+"   |   Memory: "+ram,w-16),x+8,y+17,TechUi.TEXT,false);
+        g.fill(x+8,y+49,x+w-8,y+49+viewH,TechUi.SLOT);
+        g.enableScissor(x+8,y+49,x+w-8,y+49+viewH);
+        for(var p:ResearchProject.values())if(p.hardware==hardware){
+            for(var req:p.requires)if(req.hardware==hardware){
+                int ex=nx(req)+91,ey=ny(req)+nh()/2,sx=nx(p),sy=ny(p)+nh()/2,mid=(ex+sx)/2;
+                int color=completed(req)?TechUi.ACCENT:TechUi.EDGE;
+                g.fill(Math.min(ex,mid),ey,Math.max(ex,mid)+1,ey+1,color);
+                g.fill(mid,Math.min(ey,sy),mid+1,Math.max(ey,sy)+1,color);
+                g.fill(Math.min(mid,sx),sy,Math.max(mid,sx)+1,sy+1,color);
+            }
+        }
+        for(var p:ResearchProject.values())if(p.hardware==hardware){
+            int bx=nx(p),by=ny(p),bh=nh();boolean hilite=p==selected;
+            TechUi.strip(g,bx,by,91,bh,hilite);
+            int c=p.planned?TechUi.MUTED:completed(p)?TechUi.GREEN:active(p)?TechUi.AMBER:state!=null&&p.prerequisites(state.completed())?TechUi.ACCENT:TechUi.MUTED;
+            g.fill(bx,by,bx+2,by+bh,c);g.renderItem(new ItemStack(p.iconItem()),bx+4,by+Math.max(0,(bh-16)/2));
+            g.drawString(font,font.plainSubstrByWidth(p.label,66),bx+22,by+3,matches(p)?TechUi.TEXT:0xff677b86,false);
+            if(bh>=25)g.drawString(font,p.planned?"Planned":completed(p)?"Complete":active(p)?"Running":p.cost+" RU",bx+22,by+14,c,false);
+            if(active(p))TechUi.meter(g,bx+3,by+bh-5,85,5,progress(p),p.cost,c,false);
+        }
+        g.disableScissor();
+        g.drawCenteredString(font,hardware?"HARDWARE  |  Scroll horizontally":"SOFTWARE  |  Scroll horizontally",x+w/2,y+53+viewH,TechUi.MUTED);
+        int dy=y+h-70;
+        g.drawString(font,font.plainSubstrByWidth(selected.label,w-100),x+8,dy,TechUi.ACCENT,false);
+        String info=selected.planned?"Future upgrade":completed(selected)?"Completed":String.format(Locale.ROOT,"%,d / %,d RU   |   %d memory",progress(selected),selected.cost,selected.memory);
+        g.drawString(font,font.plainSubstrByWidth(info,w-100),x+8,dy+11,TechUi.TEXT,false);
+        String req=selected.requires.length==0?"No prerequisites":"Requires: "+String.join(", ",Arrays.stream(selected.requires).map(p->p.label).toList());
+        g.drawString(font,font.plainSubstrByWidth(message.isEmpty()?req:message,w-100),x+8,dy+23,message.isEmpty()?TechUi.MUTED:TechUi.AMBER,false);
+    }
+    @Override protected void renderLabels(GuiGraphics g,int mx,int my){}
+    @Override public void render(GuiGraphics g,int mx,int my,float partial){
+        if(run!=null){run.setMessage(Component.literal(active(selected)?"Pause":completed(selected)?"Complete":selected.planned?"Planned":"Research"));
+            run.active=state!=null&&!selected.planned&&!completed(selected)&&(active(selected)||selected.prerequisites(state.completed()));download.active=state!=null&&state.hasTablet();upload.active=download.active;}
+        super.render(g,mx,my,partial);
+        if(mx>=x+8&&mx<x+w-8&&my>=y+49&&my<y+49+viewH){
+            for(var p:ResearchProject.values())if(p.hardware==hardware&&mx>=nx(p)&&mx<nx(p)+91&&my>=ny(p)&&my<ny(p)+nh()){
+                List<Component> lines=new ArrayList<>();lines.add(Component.literal(p.label));lines.add(Component.literal(p.planned?"Not yet implemented":p.cost+" RU | "+p.memory+" memory"));for(var req:p.requires)lines.add(Component.literal((completed(req)?"Complete: ":"Requires: ")+req.label));g.renderComponentTooltip(font,lines,mx,my);break;
+            }
+        }
+    }
+    @Override public boolean mouseClicked(double mx,double my,int button){
+        if(button==0&&mx>=x+8&&mx<x+w-8&&my>=y+49&&my<y+49+viewH){
+            for(var p:ResearchProject.values())if(p.hardware==hardware&&mx>=nx(p)&&mx<nx(p)+91&&my>=ny(p)&&my<ny(p)+nh()){selected=p;message="";return true;}
+        }
+        return super.mouseClicked(mx,my,button);
+    }
+    @Override public boolean mouseScrolled(double mx,double my,double dx,double dy){
+        if(mx>=x&&mx<x+w&&my>=y+49&&my<y+49+viewH+20&&(dy!=0||dx!=0)){scroll=Math.clamp(scroll+(dy>0||dx<0?-70:70),0,Math.max(0,500-viewW));return true;}
+        return super.mouseScrolled(mx,my,dx,dy);
+    }
+}

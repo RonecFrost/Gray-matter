@@ -10,7 +10,7 @@
   "key.graymatter.menu": "Open Nanite Tablet",
   "key.graymatter.delete": "Delete selected area marker",
   "key.graymatter.clear": "Deselect",
-  "graymatter.controller.help": "Open the tablet apps (R by default)",
+  "graymatter.controller.help": "R: open tablet and installed apps",
   "key.graymatter.movement": "Toggle nanotube movement",
   "key.graymatter.select_tool": "Select tool shortcut",
   "item.graymatter.creative_resource_tank": "Creative Resource Tank",
@@ -48,5 +48,8 @@
   "item.graymatter.creative_ore_locator": "Creative Ore Locator",
   "block.graymatter.raw_tin_block": "Block of Raw Tin",
   "block.graymatter.tin_block": "Block of Tin",
-  "block.graymatter.steel_frame": "Steel Frame"
+  "block.graymatter.steel_frame": "Steel Frame",
+  "block.graymatter.research_table": "Research Table",
+  "item.graymatter.creative_processor": "Creative Processor",
+  "item.graymatter.creative_memory": "Creative Memory"
 }

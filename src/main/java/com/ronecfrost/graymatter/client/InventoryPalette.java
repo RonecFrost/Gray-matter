@@ -43,7 +43,7 @@ final class InventoryPalette extends Screen {
         buttons.clear();w=Math.min(350,width-12);h=Math.min(244,height-12);x=(width-w)/2;y=(height-h)/2;
         columns=Math.max(1,(w-24)/25);rows=Math.max(1,(h-116)/25);
         button("<",x+9,y+8,20,18,()->minecraft.setScreen(new ToolWheel(ToolWheel.Page.PLACEMENT)));
-        button("Home",x+33,y+8,38,18,()->{ToolWheel.home();minecraft.setScreen(new ToolWheel());});
+        button("Home",x+33,y+8,38,18,()->{ToolWheel.home();minecraft.setScreen(new PhoneScreen());});
         button("Legs: "+(ControllerClient.movementEnabled?"ON":"OFF"),x+w-73,y+8,64,18,()->{ControllerClient.toggleMovement();rebuildWidgets();});
         search=addRenderableWidget(new EditBox(font,x+12,y+36,w-24,20,Component.literal("Search inventory")));
         search.setTextColor(TechUi.TEXT);
@@ -71,6 +71,7 @@ final class InventoryPalette extends Screen {
     @Override public boolean mouseScrolled(double mx,double my,double dx,double dy){
         if(dy!=0){page=Math.clamp(page+(dy<0?1:-1),0,maxPage());return true;}return super.mouseScrolled(mx,my,dx,dy);
     }
+    @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial){}
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
         TechUi.window(g,width,height,x,y,w,h);
         g.drawCenteredString(font,"INVENTORY BLOCKS",x+w/2,y+13,TechUi.ACCENT);
@@ -91,4 +92,5 @@ final class InventoryPalette extends Screen {
         if(hover>=0){Entry e=entries.get(hover);g.renderTooltip(font,Component.literal(e.icon.getHoverName().getString()+" ("+e.count+")"),mx,my);}
     }
 }
+
 

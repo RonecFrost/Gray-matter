@@ -22,7 +22,7 @@ final class PlacementWheel extends Screen {
         w=Math.min(356,width-12);h=Math.min(244,height-12);x=(width-w)/2;y=(height-h)/2;
         cx=x+w/2;cy=y+32+(h-65)/2;r=Math.max(12,Math.min(85,Math.min(w/2-12,(h-69)/2)));
         back=addRenderableWidget(TechUi.button(Component.literal("<"),b->minecraft.setScreen(new ToolWheel(inventory?ToolWheel.Page.PLACEMENT:ToolWheel.Page.BUILD))).bounds(x+9,y+8,20,18).build());
-        home=addRenderableWidget(TechUi.button(Component.literal("Home"),b->{ToolWheel.home();minecraft.setScreen(new ToolWheel());}).bounds(x+33,y+8,38,18).build());
+        home=addRenderableWidget(TechUi.button(Component.literal("Home"),b->{ToolWheel.home();minecraft.setScreen(new PhoneScreen());}).bounds(x+33,y+8,38,18).build());
         movement=addRenderableWidget(TechUi.button(Component.literal(movementLabel()),b->{ControllerClient.toggleMovement();b.setMessage(Component.literal(movementLabel()));}).bounds(x+w-73,y+8,64,18).build());
         int buttonWidth=Math.min(144,(w-28)/2);
         hollow=addRenderableWidget(TechUi.button(Component.literal(hollowLabel()),b->{ControllerClient.hollow=!ControllerClient.hollow;b.setMessage(Component.literal(hollowLabel()));}).bounds(inventory?cx-57:cx-buttonWidth-3,y+h-26,inventory?114:buttonWidth,19).build());
@@ -35,6 +35,7 @@ final class PlacementWheel extends Screen {
     private int hover(double xx,double yy){
         double d=Math.hypot(xx-cx,yy-cy);return d>=r*.33&&d<=r?sector(xx,yy):-1;
     }
+    @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial){}
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
         TechUi.window(g,width,height,x,y,w,h);
         g.drawCenteredString(font,"PLACEMENT",x+w/2,y+13,TechUi.ACCENT);
@@ -66,4 +67,5 @@ final class PlacementWheel extends Screen {
         return false;
     }
 }
+
 

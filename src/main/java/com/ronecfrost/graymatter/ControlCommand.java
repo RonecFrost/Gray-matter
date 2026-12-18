@@ -20,16 +20,17 @@ public record ControlCommand(int action) implements CustomPacketPayload {
             if(m.action==0){Movement.stop(p);return;}
             if(m.action==1){Movement.start(p);return;}
             if(m.action>=16&&m.action<80){Movement.input(p,m.action-16);return;}
-            if(m.action==4){ItemTransport.gather(p);return;}
+            if(m.action==4){if(ControllerItem.hasProgram(p,ResearchProject.GATHER))ItemTransport.gather(p);return;}
             if(m.action==5){ItemTransport.cancel(p);return;}
             InteractionHand h=p.getMainHandItem().getItem() instanceof ControllerItem?InteractionHand.MAIN_HAND:
                 p.getOffhandItem().getItem() instanceof ControllerItem?InteractionHand.OFF_HAND:null;
             if(h==null||p.isSpectator())return;
-            if(m.action==2&&ControllerItem.ready(p.getItemInHand(h)))AssemblyJobs.undo(p,h);
+            if(m.action==2&&ControllerItem.ready(p.getItemInHand(h))&&ControllerItem.allows(p.getItemInHand(h),ResearchProject.BUILD))AssemblyJobs.undo(p,h);
             if(m.action==3)AssemblyJobs.cancelMining(p);
             if(m.action==6)AssemblyJobs.cancelInventoryPlacement(p);
             if(m.action==7){BlueprintCommand.cancel(p);AssemblyJobs.cancelBlueprint(p);}
         });
     }
 }
+
 

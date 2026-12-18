@@ -13,7 +13,7 @@ import java.util.EnumMap;
 public final class MachineMenu extends AbstractContainerMenu {
     public static final int ENERGY=0,BURN=1,PROGRESS=2,TIN=3,NANITES=4,MATERIAL=5,CPU=6,MEMORY=7,ACTIVE=8,
         PORT_N=9,PORT_N_CAP=10,PORT_M=11,PORT_M_CAP=12,PORT_TYPE=13,CONNECTED=14,
-        MATERIALS=15,NAME=31,VALUES=55;
+        MATERIALS=15,NAME=31,CREATIVE_CPU=55,CREATIVE_MEMORY=56,VALUES=57;
     public static final DeferredRegister<MenuType<?>> TYPES=DeferredRegister.create(net.minecraft.core.registries.Registries.MENU,GrayMatter.ID);
     public static final EnumMap<Industry.Kind,DeferredHolder<MenuType<?>,MenuType<MachineMenu>>> MENUS=new EnumMap<>(Industry.Kind.class);
     public static final DeferredHolder<MenuType<?>,MenuType<MachineMenu>> RECOVERY=TYPES.register("machine_recovery",()->new MenuType<>((id,p)->new MachineMenu(id,p,null,null,true),FeatureFlags.DEFAULT_FLAGS));
@@ -49,6 +49,7 @@ public final class MachineMenu extends AbstractContainerMenu {
         }
         count=slots.size();
         rowsTop=recovery?56:switch(kind){case FABRICATOR,CREATIVE_FABRICATOR->151;case RACK,PORT->120;case CORE,CREATIVE_CORE->96;default->93;};
+        if(kind==Industry.Kind.RESEARCH&&!recovery)return;
         for(int row=0;row<3;row++)for(int col=0;col<9;col++)addSlot(new Slot(player,col+row*9+9,8+18*col,rowsTop+18*row));
         for(int col=0;col<9;col++)addSlot(new Slot(player,col,8+18*col,rowsTop+58));
         if(!recovery)addDataSlots(data);
@@ -73,4 +74,5 @@ public final class MachineMenu extends AbstractContainerMenu {
         slot.onTake(p,stack);return original;
     }
 }
+
 

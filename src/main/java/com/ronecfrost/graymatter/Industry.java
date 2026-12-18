@@ -10,7 +10,7 @@ import net.neoforged.neoforge.registries.*;
 import net.neoforged.neoforge.capabilities.*;
 
 public final class Industry {
-    public enum Kind { BURNER, FABRICATOR, RACK, CORE, CREATIVE_CORE, CREATIVE_BURNER, CREATIVE_FABRICATOR, NANITE_TANK, MATERIAL_TANK, PORT }
+    public enum Kind { BURNER, FABRICATOR, RACK, CORE, CREATIVE_CORE, CREATIVE_BURNER, CREATIVE_FABRICATOR, NANITE_TANK, MATERIAL_TANK, PORT, RESEARCH }
     static final Map<String,DeferredItem<Item>> PARTS=new LinkedHashMap<>();
     static final Map<String,DeferredBlock<Block>> ORES=new LinkedHashMap<>();
     static final Map<Kind,DeferredBlock<MachineBlock>> MACHINES=new EnumMap<>(Kind.class);
@@ -31,9 +31,9 @@ public final class Industry {
         storageBlock("raw_tin_block",5f);storageBlock("tin_block",4f);
         STEEL_FRAME=GrayMatter.BLOCKS.register("steel_frame",()->new SteelFrameBlock(BlockBehaviour.Properties.of().strength(4f,6f).requiresCorrectToolForDrops().noOcclusion().sound(net.minecraft.world.level.block.SoundType.METAL)));
         DISPLAY.add(GrayMatter.ITEMS.register("steel_frame",()->new BlockItem(STEEL_FRAME.get(),new Item.Properties())));
-        for(String p:List.of("steel_ingot","carbon_charged_iron","silicon","euv_mirror","tier1_processor","tier1_memory"))part(p);
+        for(String p:List.of("steel_ingot","carbon_charged_iron","silicon","euv_mirror","tier1_processor","tier1_memory","creative_processor","creative_memory"))part(p);
         machine(Kind.BURNER,"coal_burner");machine(Kind.FABRICATOR,"nanofabricator");
-        machine(Kind.RACK,"server_rack");machine(Kind.CORE,"nanite_core");
+        machine(Kind.RACK,"server_rack");machine(Kind.RESEARCH,"research_table");machine(Kind.CORE,"nanite_core");
         machine(Kind.CREATIVE_CORE,"creative_nanite_core");machine(Kind.CREATIVE_BURNER,"creative_power_supply");
         machine(Kind.CREATIVE_FABRICATOR,"creative_nanofabricator");
         machine(Kind.NANITE_TANK,"nanite_tank");machine(Kind.MATERIAL_TANK,"material_tank");machine(Kind.PORT,"nano_port");
@@ -78,7 +78,9 @@ public final class Industry {
         return 0;
     }
     public static Item steelIngot(){return PARTS.get("steel_ingot").get();}
+    public static Block researchBlock(){return MACHINES.get(Kind.RESEARCH).get();}
     public static Block coreBlock(boolean creative){return MACHINES.get(creative?Kind.CREATIVE_CORE:Kind.CORE).get();}
     static boolean inTag(ItemStack stack,String tag){return stack.is(net.minecraft.tags.TagKey.create(Registries.ITEM,net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("c",tag)));}
 }
+
 

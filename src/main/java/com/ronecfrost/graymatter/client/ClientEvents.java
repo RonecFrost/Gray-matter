@@ -60,6 +60,11 @@ public final class ClientEvents {
         g.drawString(mc.font,power,x+w-8-mc.font.width(power),y+5,creative?TechUi.ACCENT:charge>0?TechUi.TEXT:TechUi.RED,false);
         TechUi.meter(g,x+8,y+17,inner,8,charge,ControllerItem.CAPACITY,charge>0?TechUi.BLUE:TechUi.RED,false);
         hudText(g,mc,"Nanites: "+Supplies.display(mc.player),x+8,y+32,inner,TechUi.TEXT);
+        if(LogisticsScreen.selecting()||!ControllerClient.toolUnlocked()){
+            hudText(g,mc,LogisticsScreen.selecting()?"LOGISTICS / SELECT ENDPOINT":"No active fabrication program",x+8,y+50,inner,TechUi.ACCENT);
+            hudText(g,mc,LogisticsScreen.selecting()?"Right-click inventory | Left-click cancel":menuKey+": open tablet",x+8,y+68,inner,TechUi.TEXT);
+            return;
+        }
         BuildShape shape=ControllerClient.tool;
         String mode=ControllerClient.inventoryPlacement()?"PLACE  /  ":shape.placement()?"BUILD  /  ":shape.mining()?"MINE  /  ":"";
         String active=mode+(shape.hollowable()&&ControllerClient.hollow?"Hollow ":"")+shape.label;
@@ -95,7 +100,7 @@ public final class ClientEvents {
     }
     private static String fmt(int n){return String.format(java.util.Locale.ROOT,"%,d",n);}
     @SubscribeEvent public static void cancelHighlight(RenderHighlightEvent.Block event){
-        if(!ControllerClient.held(Minecraft.getInstance()).isEmpty())event.setCanceled(true);
+        if(!ControllerClient.held(Minecraft.getInstance()).isEmpty()&&ControllerClient.toolUnlocked()&&!LogisticsScreen.selecting())event.setCanceled(true);
     }
     private static AABB bounds(BlockPos a,BlockPos b){
         return new AABB(Math.min(a.getX(),b.getX()),Math.min(a.getY(),b.getY()),Math.min(a.getZ(),b.getZ()),
@@ -111,7 +116,7 @@ public final class ClientEvents {
         if(BlueprintLibrary.staged!=null&&Supplies.hasController(mc.player)&&!(holding&&ControllerClient.tool==BuildShape.BLUEPRINT_PLACE&&BlueprintLibrary.repositioning)){
             var staged=BlueprintLibrary.staged;BlueprintRenderer.render(event,staged.origin(),staged.plan(),true);
         }
-        if(!holding)return;
+        if(!holding||!ControllerClient.toolUnlocked()||LogisticsScreen.selecting())return;
         var buffer=mc.renderBuffers().bufferSource();
         var pose=event.getPoseStack();Vec3 cam=event.getCamera().getPosition();
         List<SelectionXray.Outline> xray=new ArrayList<>();
@@ -165,7 +170,7 @@ public final class ClientEvents {
     }
     @EventBusSubscriber(modid=GrayMatter.ID,value=Dist.CLIENT,bus=EventBusSubscriber.Bus.MOD)
     public static final class ModEvents {
-        @SubscribeEvent public static void menus(RegisterMenuScreensEvent event){MachineMenu.MENUS.values().forEach(type->event.register(type.get(),MachineScreen::new));event.register(MachineMenu.RECOVERY.get(),MachineScreen::new);}
+        @SubscribeEvent public static void menus(RegisterMenuScreensEvent event){MachineMenu.MENUS.forEach((kind,type)->{if(kind==Industry.Kind.RESEARCH)event.register(type.get(),ResearchScreen::new);else event.register(type.get(),MachineScreen::new);});event.register(MachineMenu.RECOVERY.get(),MachineScreen::new);}
         @SubscribeEvent public static void renderers(EntityRenderersEvent.RegisterRenderers event){event.registerBlockEntityRenderer(GrayMatter.MIMIC_ENTITY.get(),MimicRenderer::new);}
         @SubscribeEvent public static void models(ModelEvent.ModifyBakingResult event){
             var id=net.minecraft.resources.ResourceLocation.fromNamespaceAndPath(GrayMatter.ID,"mimic_nanomaterial");
@@ -182,5 +187,6 @@ public final class ClientEvents {
         @SubscribeEvent public static void particles(RegisterParticleProvidersEvent event){event.registerSpriteSet(GrayMatter.SWARM.get(),NaniteParticle.Provider::new);event.registerSpriteSet(GrayMatter.FAST_SWARM.get(),NaniteParticle.Provider::new);event.registerSpriteSet(GrayMatter.TENDRIL.get(),NaniteParticle.Provider::new);}
     }
 }
+
 
 

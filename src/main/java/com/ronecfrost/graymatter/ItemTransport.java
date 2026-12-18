@@ -38,7 +38,7 @@ public final class ItemTransport {
         Task(ServerPlayer p,ItemEntity item){owner=p.getUUID();this.item=item;level=p.serverLevel();}
     }
     private static void msg(ServerPlayer p,String s){p.displayClientMessage(Component.literal(s),true);}
-    private static boolean ready(ServerPlayer p){return p!=null&&p.isAlive()&&!p.isSpectator()&&Supplies.hasController(p)&&Supplies.total(p)>0;}
+    private static boolean ready(ServerPlayer p){return p!=null&&p.isAlive()&&!p.isSpectator()&&ControllerItem.hasProgram(p,ResearchProject.GATHER)&&Supplies.total(p)>0;}
     private static boolean exists(Task t){return !t.item.isRemoved()&&t.item.level()==t.level&&t.level.getEntity(t.item.getUUID())==t.item&&!t.item.getItem().isEmpty();}
     private static boolean owned(ItemEntity item,ServerPlayer p){
         // Respect vanilla pickup ownership (not the thrower UUID).
@@ -270,3 +270,4 @@ public final class ItemTransport {
     }
     private ItemTransport(){}
 }
+

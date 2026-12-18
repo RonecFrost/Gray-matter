@@ -48,6 +48,7 @@ final class BlueprintAdjustScreen extends Screen{
         boolean busy=BlueprintLibrary.busy();
         cancel.active=!busy;fabricate.active=!busy;mode.active=!busy;
     }
+    @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial){}
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
         TechUi.window(g,width,height,x,y,w,h);
         g.drawCenteredString(font,"BLUEPRINT",x+w/2,y+13,TechUi.ACCENT);
@@ -63,4 +64,5 @@ final class BlueprintAdjustScreen extends Screen{
         for(Button b:widgets)b.render(g,mx,my,partial);
     }
 }
+
 

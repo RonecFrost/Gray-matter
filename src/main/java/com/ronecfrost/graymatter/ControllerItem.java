@@ -16,11 +16,50 @@ public final class ControllerItem extends Item {
     private static net.minecraft.nbt.CompoundTag data(ItemStack s){return s.getOrDefault(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.EMPTY).copyTag();}
     public static int energy(ItemStack s){return s.getItem() instanceof ControllerItem c&&c.creative?CAPACITY:Math.clamp(data(s).getInt("Charge"),0,CAPACITY);}
     public static boolean ready(ItemStack s){return s.getItem() instanceof ControllerItem&&energy(s)>0;}
+    public static long programs(ItemStack s){
+        if(!(s.getItem() instanceof ControllerItem c))return 0;
+        return c.creative?ResearchProject.all():data(s).getLong("Programs")&ResearchProject.all();
+    }
+    public static boolean allows(ItemStack s,ResearchProject project){return s.getItem() instanceof ControllerItem&&(programs(s)&project.bit())!=0;}
+    public static boolean hasProgram(Player p,ResearchProject project){
+        if(p==null)return false;
+        for(int i=0;i<p.getInventory().getContainerSize();i++){ItemStack s=p.getInventory().getItem(i);if(ready(s)&&allows(s,project))return true;}
+        return false;
+    }
+    static void install(ItemStack s,long programs){
+        if(!(s.getItem() instanceof ControllerItem c)||c.creative)return;
+        var tag=data(s);tag.putLong("Programs",(programs(s)|programs)&ResearchProject.all());s.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.of(tag));
+    }
+    static ItemStack findTablet(Player p){
+        if(p.getMainHandItem().getItem() instanceof ControllerItem)return p.getMainHandItem();
+        if(p.getOffhandItem().getItem() instanceof ControllerItem)return p.getOffhandItem();
+        for(int i=0;i<p.getInventory().getContainerSize();i++){ItemStack stack=p.getInventory().getItem(i);if(stack.getItem() instanceof ControllerItem c&&!c.creative)return stack;}
+        return ItemStack.EMPTY;
+    }
+    public static net.minecraft.core.BlockPos linkedPosition(ItemStack s,Level level){
+        var tag=data(s);return tag.contains("CorePosition")&&tag.getString("CoreDimension").equals(level.dimension().location().toString())?net.minecraft.core.BlockPos.of(tag.getLong("CorePosition")):null;
+    }
+    static MachineEntity linkedCore(Player p,ItemStack s){
+        var pos=linkedPosition(s,p.level());
+        return pos!=null&&p.blockPosition().distSqr(pos)<=MachineEntity.SIGNAL_RANGE*MachineEntity.SIGNAL_RANGE&&p.level().hasChunkAt(pos)&&p.level().getBlockEntity(pos) instanceof MachineEntity m&&m.isCore()?m:null;
+    }
+    public static String home(ItemStack s){var t=data(s);return t.contains("HomePosition")?t.getString("HomeDimension")+" "+net.minecraft.core.BlockPos.of(t.getLong("HomePosition")).toShortString():"No home core";}
+    public static boolean autoConnect(ItemStack s){return data(s).getBoolean("AutoConnect");}
+    static void setHome(ItemStack s,Level level,net.minecraft.core.BlockPos pos){var t=data(s);t.putString("HomeDimension",level.dimension().location().toString());t.putLong("HomePosition",pos.asLong());t.putBoolean("AutoConnect",true);s.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.of(t));}
+    static void toggleAuto(ItemStack s){var t=data(s);t.putBoolean("AutoConnect",!t.getBoolean("AutoConnect"));s.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.of(t));}
+    private static void autoLink(Player p,ItemStack s){
+        if(!autoConnect(s)||linkedCore(p,s)!=null)return;
+        var t=data(s);if(!t.contains("HomePosition")||!t.getString("HomeDimension").equals(p.level().dimension().location().toString()))return;
+        var pos=net.minecraft.core.BlockPos.of(t.getLong("HomePosition"));
+        if(p.blockPosition().distSqr(pos)<=MachineEntity.SIGNAL_RANGE*MachineEntity.SIGNAL_RANGE&&p.level().hasChunkAt(pos)&&p.level().getBlockEntity(pos) instanceof MachineEntity m&&m.isCore())bind(s,p.level(),pos);
+    }
     private static void setEnergy(ItemStack s,int n){var tag=data(s);tag.putInt("Charge",Math.clamp(n,0,CAPACITY));s.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.of(tag));}
     static int charge(ItemStack s,int n){if(!(s.getItem() instanceof ControllerItem c)||c.creative)return 0;int amount=Math.min(n,CAPACITY-energy(s));if(amount>0)setEnergy(s,energy(s)+amount);return amount;}
     // A carried tablet uses one FE per second, or 20 FE/sec while held.
     @Override public void inventoryTick(ItemStack s,Level level,net.minecraft.world.entity.Entity entity,int slot,boolean selected){
-        if(creative||level.isClientSide||!(entity instanceof Player p)||p.isCreative()||energy(s)==0)return;
+        if(level.isClientSide||!(entity instanceof Player p)||energy(s)==0)return;
+        if(level.getGameTime()%20==0)autoLink(p,s);
+        if(creative||p.isCreative())return;
         if(selected||p.getOffhandItem()==s||level.getGameTime()%20==0)setEnergy(s,energy(s)-1);
     }
     @Override public boolean isBarVisible(ItemStack s){return !creative;}
@@ -55,7 +94,8 @@ public final class ControllerItem extends Item {
         if(creative)lines.add(Component.literal("Creative: all programs unlocked; no research required").withStyle(net.minecraft.ChatFormatting.AQUA));
         var tag=stack.getOrDefault(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.EMPTY).copyTag();
         lines.add(Component.literal(tag.contains("CorePosition")?"Core: "+tag.getString("CoreDimension")+" "+net.minecraft.core.BlockPos.of(tag.getLong("CorePosition")).toShortString():"Right-click a core to link"));
-        lines.add(Component.literal("Right-click to use app tool; Areas draws, Select inspects"));
+        lines.add(Component.literal("R: tablet | "+Long.bitCount(programs(stack))+" researched programs"));
     }
 }
+
 

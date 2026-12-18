@@ -30,7 +30,8 @@ public record RegionCommand(List<Region> regions,int action,ResourceLocation mat
         if(!(ctx.player() instanceof ServerPlayer p)||m.action<0||m.action>8||m.rotation<0||m.rotation>3)return;
         InteractionHand hand=p.getMainHandItem().getItem() instanceof ControllerItem?InteractionHand.MAIN_HAND:
             p.getOffhandItem().getItem() instanceof ControllerItem?InteractionHand.OFF_HAND:null;
-        if(hand!=null&&ControllerItem.ready(p.getItemInHand(hand)))AssemblyJobs.regions(p,m,hand);
+        if(hand!=null&&ControllerItem.ready(p.getItemInHand(hand))&&ControllerItem.allows(p.getItemInHand(hand),m.action==6?ResearchProject.BUILD:m.action==7?ResearchProject.MINING:m.action>=2?ResearchProject.STATE:ResearchProject.APPEARANCE))AssemblyJobs.regions(p,m,hand);
     });}
 }
+
 

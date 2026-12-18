@@ -75,7 +75,7 @@ final class PropertyPad extends Screen {
         w=Math.min(350,width-12);h=Math.min(246,height-12);x=(width-w)/2;y=(height-h)/2;
         left=x+12;colW=(w-30)/2;right=left+colW+6;gridY=y+67;rows=Math.max(1,(h-135)/16);
         button("<",x+9,y+8,20,18,()->minecraft.setScreen(new ToolWheel(parent)));
-        button("Home",x+33,y+8,38,18,()->{ToolWheel.home();minecraft.setScreen(new ToolWheel());});
+        button("Home",x+33,y+8,38,18,()->{ToolWheel.home();minecraft.setScreen(new PhoneScreen());});
         movement=button(movementLabel(),x+w-73,y+8,64,18,()->{ControllerClient.toggleMovement();movement.setMessage(Component.literal(movementLabel()));});
         String prior=search==null?"":search.getValue();
         search=addRenderableWidget(new EditBox(font,x+12,y+32,w-24,18,Component.literal("Search state properties")));
@@ -122,6 +122,7 @@ final class PropertyPad extends Screen {
             if(!s.isEmpty())g.drawString(font,font.plainSubstrByWidth(pretty(s),colW-8),bx+4,yy+4,TechUi.TEXT,false);
         }
     }
+    @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial){}
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
         TechUi.window(g,width,height,x,y,w,h);
         g.drawCenteredString(font,"STATE BRUSH",x+w/2,y+13,TechUi.ACCENT);
@@ -133,4 +134,5 @@ final class PropertyPad extends Screen {
         search.render(g,mx,my,partial);for(Button b:widgets)b.render(g,mx,my,partial);
     }
 }
+
 

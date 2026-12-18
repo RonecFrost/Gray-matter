@@ -22,6 +22,8 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
     static final int FAB_MATERIAL_CAP=4096, FAB_TYPES=8, SIGNAL_RANGE=64;
     private final Map<String,Integer> feedstock=new LinkedHashMap<>();
     private boolean active;
+    final ResearchState research=new ResearchState();
+    final CoreLogistics logistics=new CoreLogistics();
     private String coreName="Nanite Core";
     private boolean needsMigration;
     private int[] portData=new int[6];
@@ -62,7 +64,7 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
         boolean reservoir=s.getItem() instanceof ReservoirItem r&&!r.unlimited;
         return switch(k){
             case BURNER,CREATIVE_BURNER->i==0?s.is(Items.COAL)||s.is(Items.CHARCOAL):s.getItem() instanceof ControllerItem c&&!c.unlocksAllPrograms();
-            case RACK->s.is(Industry.PARTS.get("tier1_processor").get())||s.is(Industry.PARTS.get("tier1_memory").get());
+            case RACK->s.is(Industry.PARTS.get("tier1_processor").get())||s.is(Industry.PARTS.get("tier1_memory").get())||s.is(Industry.PARTS.get("creative_processor").get())||s.is(Industry.PARTS.get("creative_memory").get());
             case FABRICATOR,CREATIVE_FABRICATOR->switch(i){
                 case 0->s.is(Items.COAL)||s.is(Items.CHARCOAL)||s.is(Industry.PARTS.get("silicon").get());
                 case 1->Industry.inTag(s,"ingots/tin");case 2,3->portable;case 4->reservoir;default->false;
@@ -121,14 +123,14 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
             int n=unfeed(id,Math.min(64,ResourceTankItem.CAPACITY-old));if(n>0){ResourceTankItem.set(output,id,old+n);inventory.setChanged();}
         }
     }
-    private int componentCount(String part){int n=0;for(int i=0;i<4;i++)if(inventory.getItem(i).is(Industry.PARTS.get(part).get()))n++;return n;}
+    int componentCount(String part){int n=0;for(int i=0;i<4;i++)if(inventory.getItem(i).is(Industry.PARTS.get(part).get()))n++;return n;}
     private void visual(Direction[] directions,boolean[] flags){
         BlockState state=getBlockState(),next=state;
         for(int i=0;i<directions.length;i++)next=next.setValue(MachineBlock.SIDES.get(directions[i]),flags[i]);
         if(next!=state)level.setBlock(worldPosition,next,3);
     }
     int menuValue(int i){
-        if(i>=MachineMenu.NAME&&i<MachineMenu.VALUES){int c=i-MachineMenu.NAME;return c<coreName.length()?coreName.charAt(c):0;}
+        if(i>=MachineMenu.NAME&&i<MachineMenu.NAME+24){int c=i-MachineMenu.NAME;return c<coreName.length()?coreName.charAt(c):0;}
         if(i>=MachineMenu.MATERIALS&&i<MachineMenu.NAME){
             int index=(i-MachineMenu.MATERIALS)/2;
             var entry=feedstock.entrySet().stream().skip(index).findFirst().orElse(null);
@@ -139,6 +141,8 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
             case MachineMenu.ENERGY->getEnergyStored();case MachineMenu.BURN->burn;case MachineMenu.PROGRESS->progress;
             case MachineMenu.TIN->tin;case MachineMenu.NANITES->stock;case MachineMenu.MATERIAL->materialTotal();
             case MachineMenu.CPU->kind()==Industry.Kind.RACK?componentCount("tier1_processor"):0;
+            case MachineMenu.CREATIVE_CPU->kind()==Industry.Kind.RACK?componentCount("creative_processor"):0;
+            case MachineMenu.CREATIVE_MEMORY->kind()==Industry.Kind.RACK?componentCount("creative_memory"):0;
             case MachineMenu.MEMORY->kind()==Industry.Kind.RACK?componentCount("tier1_memory"):0;
             case MachineMenu.ACTIVE->active?1:0;
             case MachineMenu.PORT_N,MachineMenu.PORT_N_CAP,MachineMenu.PORT_M,MachineMenu.PORT_M_CAP,MachineMenu.PORT_TYPE,MachineMenu.CONNECTED->{if(kind()==Industry.Kind.PORT)refreshPortData();yield portData[i-MachineMenu.PORT_N];}
@@ -164,10 +168,13 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
     void tick(){
         migrateInventory();
         if(kind()==Industry.Kind.PORT){processPort();return;}
+        if(kind()==Industry.Kind.RESEARCH){if(level.getGameTime()%20==0){refreshResearch();if(research.advance())setChanged();}return;}
+        if(isCore()){if(level.getGameTime()%20==0)logistics.tick(this);return;}
         if(kind()==Industry.Kind.RACK){
             int load=2*(componentCount("tier1_processor")+componentCount("tier1_memory"));
             active=load>0&&energy>=load;
             if(active){energy-=load;setChanged();}
+            if(componentCount("creative_processor")>0&&load==0)active=true;
             Direction[] slots={Direction.NORTH,Direction.EAST,Direction.SOUTH,Direction.WEST};
             boolean[] occupied=new boolean[4];for(int i=0;i<4;i++)occupied[i]=!inventory.getItem(i).isEmpty();
             visual(slots,occupied);return;
@@ -313,6 +320,37 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
     }
     int insertNanites(int amount){return insertStock(NANITE_RESOURCE,amount,false);}
     int withdrawNanites(int amount){return withdrawStock(NANITE_RESOURCE,amount,false);}
+    int simulateNanites(int amount){return withdrawStock(NANITE_RESOURCE,amount,true);}
+    boolean takeCoreEnergy(int amount){if(creative())return true;if(energy<amount)return false;energy-=amount;setChanged();return true;}
+    boolean corePowered(int amount){return creative()||energy>=amount;}
+    boolean creativeCore(){return kind()==Industry.Kind.CREATIVE_CORE;}
+    net.minecraft.world.level.Level machineLevel(){return level;}
+
+    /** Connect face-adjacent racks, including rack chains. A rack cluster belongs to the lowest-position table if shared. */
+    void refreshResearch(){
+        if(level==null||kind()!=Industry.Kind.RESEARCH)return;
+        List<MachineEntity> racks=new ArrayList<>();Set<BlockPos> seen=new HashSet<>();ArrayDeque<BlockPos> queue=new ArrayDeque<>();
+        seen.add(worldPosition);for(Direction d:Direction.values())queue.add(worldPosition.relative(d));
+        BlockPos owner=worldPosition;
+        boolean overflow=false;
+        while(!queue.isEmpty()){
+            BlockPos pos=queue.removeFirst();if(!seen.add(pos)||!level.hasChunkAt(pos))continue;
+            if(!(level.getBlockEntity(pos) instanceof MachineEntity m))continue;
+            if(m.kind()==Industry.Kind.RESEARCH){if(pos.compareTo(owner)<0)owner=pos;continue;}
+            if(m.kind()!=Industry.Kind.RACK)continue;
+            if(racks.size()>=512){overflow=true;break;}
+            racks.add(m);for(Direction d:Direction.values())queue.add(pos.relative(d));
+        }
+        research.cpu=0;research.capacity=0;research.instant=false;research.unlimited=false;research.racks=0;
+        if(overflow||!owner.equals(worldPosition))return;
+        research.racks=racks.size();
+        for(var rack:racks){
+            research.capacity+=rack.componentCount("tier1_memory")*1024;
+            research.unlimited|=rack.componentCount("creative_memory")>0;
+            research.instant|=rack.componentCount("creative_processor")>0;
+            if(rack.active)research.cpu+=rack.componentCount("tier1_processor")*1000;
+        }
+    }
     private int insertMaterial(String id,int amount,boolean simulate){
         return id.isEmpty()||id.startsWith("!")?0:insertStock(id,amount,simulate);
     }
@@ -426,19 +464,20 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
             case CREATIVE_FABRICATOR -> "Creative fabricator | unlimited nanites";
             case CORE -> coreName+" | "+energy+" FE | "+worldPosition.toShortString();
             case CREATIVE_CORE -> coreName+" | all programs available";
+            case RESEARCH -> "Research table";
             case RACK -> "Rack | "+componentCount("tier1_processor")+" CPU | "+componentCount("tier1_memory")+" RAM | "+(active?"Powered":"Idle");
             case NANITE_TANK, MATERIAL_TANK -> "Universal Tank | "+describeNetwork(connected(this));
             case PORT -> {var ns=networks();yield ns.isEmpty()?"Port | No adjacent tank":"Port | "+String.join(" ; ",ns.stream().map(MachineEntity::describeNetwork).toList());}
         };
     }
     @Override protected void saveAdditional(CompoundTag t,HolderLookup.Provider reg){
-        super.saveAdditional(t,reg);t.putBoolean("MachineSlotsV2",!needsMigration);t.putString("CoreName",coreName);
+        super.saveAdditional(t,reg);if(kind()==Industry.Kind.RESEARCH)t.put("Research",research.save());if(isCore())t.put("Logistics",logistics.save());t.putBoolean("MachineSlotsV2",!needsMigration);t.putString("CoreName",coreName);
         CompoundTag feed=new CompoundTag();feedstock.forEach(feed::putInt);t.put("Feedstock",feed);
         for(int i=0;i<9;i++)t.put("Recovery"+i,recovery.getItem(i).saveOptional(reg));t.putInt("Energy",energy);t.putInt("Burn",burn);t.putInt("Progress",progress);t.putInt("Tin",tin);t.putInt("Stock",stock);t.putString("Material",material);
         for(int i=0;i<9;i++)t.put("Slot"+i,inventory.getItem(i).saveOptional(reg));
     }
     @Override protected void loadAdditional(CompoundTag t,HolderLookup.Provider reg){
-        super.loadAdditional(t,reg);
+        super.loadAdditional(t,reg);if(kind()==Industry.Kind.RESEARCH)research.load(t.getCompound("Research"));if(isCore())logistics.load(t.getCompound("Logistics"));
         needsMigration=!t.getBoolean("MachineSlotsV2")&&slotCount(kind())>0;
         String saved=t.getString("CoreName");if(!saved.isBlank())coreName=saved.substring(0,Math.min(24,saved.length()));
         feedstock.clear();CompoundTag feed=t.getCompound("Feedstock");for(String id:feed.getAllKeys())feed(id,Math.max(0,feed.getInt(id)));
@@ -453,4 +492,5 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
         for(int i=0;i<9;i++)inventory.setItem(i,ItemStack.parseOptional(reg,t.getCompound("Slot"+i)));
     }
 }
+
 

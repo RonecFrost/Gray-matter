@@ -1,0 +1,33 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "P G",
+    "CFC",
+    "SRS"
+  ],
+  "key": {
+    "P": {
+      "item": "graymatter:tier1_processor"
+    },
+    "G": {
+      "item": "graymatter:tier1_memory"
+    },
+    "C": {
+      "tag": "c:ingots/copper"
+    },
+    "F": {
+      "item": "graymatter:steel_frame"
+    },
+    "S": {
+      "tag": "c:ingots/steel"
+    },
+    "R": {
+      "item": "minecraft:redstone"
+    }
+  },
+  "result": {
+    "id": "graymatter:research_table",
+    "count": 1
+  }
+}

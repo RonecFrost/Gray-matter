@@ -30,8 +30,10 @@ public record CoreCommand(int action,BlockPos pos,String name) implements Custom
         var level=p.serverLevel();
         if(m.action==2&&inRange(p,m.pos)&&level.hasChunkAt(m.pos)&&level.getBlockEntity(m.pos) instanceof MachineEntity core&&core.isCore()){
             ControllerItem.bind(tablet,level,m.pos);p.getInventory().setChanged();
-        }else if(m.action==3){ControllerItem.unbind(tablet);p.getInventory().setChanged();}
-        if(m.action<1||m.action>3)return;
+        }else if(m.action==3){ControllerItem.unbind(tablet);if(ControllerItem.autoConnect(tablet))ControllerItem.toggleAuto(tablet);p.getInventory().setChanged();}
+        else if(m.action==4&&inRange(p,m.pos)&&level.hasChunkAt(m.pos)&&level.getBlockEntity(m.pos) instanceof MachineEntity core&&core.isCore()){ControllerItem.setHome(tablet,level,m.pos);p.getInventory().setChanged();}
+        else if(m.action==5){ControllerItem.toggleAuto(tablet);p.getInventory().setChanged();}
+        if(m.action<1||m.action>5)return;
         // Loaded chunks only; no scanning individual blocks or forcing chunks to load.
         int x=p.getBlockX()>>4,z=p.getBlockZ()>>4,r=MachineEntity.SIGNAL_RANGE/16+1;
         List<CoreList.Entry> entries=new ArrayList<>();
@@ -45,3 +47,4 @@ public record CoreCommand(int action,BlockPos pos,String name) implements Custom
         PacketDistributor.sendToPlayer(p,new CoreList(entries.stream().limit(128).toList(),ControllerItem.linked(tablet)));
     });}
 }
+

@@ -57,7 +57,7 @@ final class AppWheel extends Screen {
         if(s.blueprint())return App.PLANS;
         return App.BUILD;
     }
-    private void openAll(){ToolWheel.home();minecraft.setScreen(new ToolWheel(ToolWheel.Page.HOME));}
+    private void openAll(){ToolWheel.home();minecraft.setScreen(new PhoneScreen());}
     private void choose(App app){
         switch(app){
             case BUILD->{ControllerClient.selectTool(ControllerClient.placement);onClose();}
@@ -80,6 +80,7 @@ final class AppWheel extends Screen {
             case MOVE->minecraft.setScreen(new ToolWheel(ToolWheel.Page.MOVEMENT));
         }
     }
+    @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial){}
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
         TechUi.window(g,width,height,x,y,w,h);
         g.drawCenteredString(font,"GRAY MATTER",cx,y+13,TechUi.ACCENT);
@@ -142,3 +143,4 @@ final class AppWheel extends Screen {
         return super.keyPressed(key,scan,modifiers);
     }
 }
+

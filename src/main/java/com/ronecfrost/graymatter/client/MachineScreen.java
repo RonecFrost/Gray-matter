@@ -50,6 +50,7 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
         int type=v(MachineMenu.PORT_TYPE);
         return type<0?"Multiple materials":type==0?"Materials":BuiltInRegistries.ITEM.byId(type).getDescription().getString();
     }
+    @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial){g.fill(0,0,width,height,0x84070c13);renderBg(g,partial,mx,my);}
     @Override protected void renderBg(GuiGraphics g,float partial,int mx,int my){
         // Keep the original 9-column inventory size and slot ordering.
         TechUi.panel(g,leftPos,topPos,imageWidth,imageHeight);
@@ -77,8 +78,8 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
             for(int i=0;i<4;i++)text(g,Integer.toString(i+1),4,29+i*19,TechUi.MUTED);
             text(g,v(MachineMenu.ACTIVE)>0?"ONLINE":"OFFLINE",37,23,v(MachineMenu.ACTIVE)>0?TechUi.GREEN:TechUi.MUTED);
             label(g,"CPU  "+v(MachineMenu.CPU)+"   RAM  "+v(MachineMenu.MEMORY),37,37);
-            label(g,"Compute / s",37,49);value(g,fmt(v(MachineMenu.ACTIVE)>0?v(MachineMenu.CPU)*1000:0),37,59);
-            label(g,"Memory capacity",37,71);value(g,fmt(v(MachineMenu.MEMORY)*1024),37,81);
+            label(g,"Compute / s",37,49);value(g,v(MachineMenu.CREATIVE_CPU)>0?"Instant":fmt(v(MachineMenu.ACTIVE)>0?v(MachineMenu.CPU)*1000:0),37,59);
+            label(g,"Memory capacity",37,71);value(g,v(MachineMenu.CREATIVE_MEMORY)>0?"Unlimited":fmt(v(MachineMenu.MEMORY)*1024),37,81);
             label(g,"Data: 0 B/s",37,93);
             bar(g,149,26,16,70,v(MachineMenu.ENERGY),64000,TechUi.BLUE,true);
             value(g,fmt(v(MachineMenu.ENERGY))+" FE",96,99);
@@ -139,3 +140,4 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
         if(!lines.isEmpty())g.renderComponentTooltip(font,lines,mx,my);
     }
 }
+

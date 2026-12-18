@@ -42,6 +42,7 @@ public final class NetworkScreen extends Screen{
         if(!received){received=true;linked=ControllerItem.linked(ControllerClient.held(minecraft));if(ready())request(1,BlockPos.ZERO);}
     }
     @Override public boolean isPauseScreen(){return false;}
+    @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial){}
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
         TechUi.window(g,width,height,x,y,w,h);
         g.drawCenteredString(font,"LOCAL NETWORKS",x+w/2-23,y+14,TechUi.ACCENT);
@@ -62,3 +63,4 @@ public final class NetworkScreen extends Screen{
         super.render(g,mx,my,partial);
     }
 }
+

@@ -20,5 +20,6 @@ public record CoreList(List<Entry> entries,String linked) implements CustomPacke
         }
     };
     public Type<CoreList> type(){return TYPE;}
-    public static void handle(CoreList m,IPayloadContext ctx){ctx.enqueueWork(()->com.ronecfrost.graymatter.client.NetworkScreen.receive(m));}
+    public static void handle(CoreList m,IPayloadContext ctx){ctx.enqueueWork(()->{com.ronecfrost.graymatter.client.PhoneScreen.receive(m);com.ronecfrost.graymatter.client.NetworkScreen.receive(m);});}
 }
+
