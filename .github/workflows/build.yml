@@ -76,7 +76,7 @@ jobs:
           test -f "$jar"
           gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | NeoForge 1.21.1" --notes "Minecraft 1.21.1 / NeoForge / Java 21. v0.6.7 revises Tier 1 recipes, adds universal tanks with legacy storage compatibility, matches tin ingot textures and restricts steel-frame passage to the vertical opening." --latest
       - name: Publish research preview
-        if: github.ref == 'refs/heads/machine-ui-foundation' && steps.version.outputs.version == '0.7.0-beta.5'
+        if: github.ref == 'refs/heads/machine-ui-foundation' && steps.version.outputs.version == '0.7.0-beta.6'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
@@ -89,4 +89,4 @@ jobs:
           fi
           jar="build/libs/gray-matter-neoforge-1.21.1-$VERSION.jar"
           test -f "$jar"
-          gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | Persistent Nanite Swarms" --notes "Minecraft 1.21.1 / NeoForge 21.1.268 / Java 21. Persistent swarm jobs: nanites deploy from ports, shuttle repeatedly, request traveling reinforcements, and return surviving workers. Denser, chaotic cloud animations and slightly faster courier movement. Backup worlds and replace older JARs." --prerelease --latest=false
+          gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | Reusable Nanite Capacity" --notes "Minecraft 1.21.1 / NeoForge 21.1.268 / Java 21. Couriers deploy up to 200 nanites, require 50 living nanites per item (no delivery cost), decay by 5 every 40 ticks, request up to 100 reinforcements at 100 remaining, and return all survivors. Tubes retain their existing behavior. Backup worlds and replace older JARs." --prerelease --latest=false

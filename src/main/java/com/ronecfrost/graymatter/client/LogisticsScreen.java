@@ -101,8 +101,8 @@ public final class LogisticsScreen extends Screen {
             g.drawString(font,font.plainSubstrByWidth("Input: "+(current.source()==null?"Not selected":current.source().toShortString()),w-100),x+8,y+36,TechUi.GREEN,false);
             g.drawString(font,font.plainSubstrByWidth("Output: "+(current.output()==null?"Not selected":current.output().toShortString()),w-100),x+8,y+59,TechUi.BLUE,false);
             g.drawString(font,"Item filter (e.g. minecraft:coal or *)",x+8,y+77,TechUi.MUTED,false);
-            int bw=(w-24)/3;g.drawString(font,"Batch (1-64)",x+8,y+115,TechUi.MUTED,false);g.drawString(font,"Keep at dest.",x+12+bw,y+115,TechUi.MUTED,false);g.drawString(font,"Source reserve",x+16+2*bw,y+115,TechUi.MUTED,false);
-            g.drawString(font,tube?"Self-routing tube | no nanite storage needed":"Courier travels from a connected nano port",x+8,y+174,TechUi.MUTED,false);
+            int bw=(w-24)/3;g.drawString(font,"Max batch (1-64)",x+8,y+115,TechUi.MUTED,false);g.drawString(font,"Keep at dest.",x+12+bw,y+115,TechUi.MUTED,false);g.drawString(font,"Source reserve",x+16+2*bw,y+115,TechUi.MUTED,false);
+            g.drawString(font,tube?"Self-routing tube | no nanite storage needed":"Courier: 50 nanites/item | loses 5 every 2s",x+8,y+174,TechUi.MUTED,false);
             g.drawString(font,font.plainSubstrByWidth(message,w-16),x+8,y+h-43,TechUi.AMBER,false);
         }else{
             String top=state==null?"Contacting core...":state.core().isEmpty()?state.status():state.core()+" | "+state.energy()+" FE";
@@ -110,7 +110,7 @@ public final class LogisticsScreen extends Screen {
             if(current.source()!=null||current.output()!=null)g.drawString(font,"Unfinished draft saved on tablet",x+8,y+47,TechUi.AMBER,false);
             if(state!=null&&state.entries().isEmpty())g.drawString(font,state.core().isEmpty()?"Connect to a network":"No active routes. Create a draft.",x+8,y+72,TechUi.MUTED,false);
             if(state!=null)for(int i=0;i<rows()&&i+page*rows()<state.entries().size();i++){var e=state.entries().get(i+page*rows());int yy=y+61+i*57;TechUi.strip(g,x+8,yy,w-16,54,e.enabled());
-                g.drawString(font,font.plainSubstrByWidth((e.tube()?"Tube":"Courier")+" | "+e.filter()+" | "+e.batch()+"/trip",w-84),x+13,yy+3,TechUi.TEXT,false);
+                g.drawString(font,font.plainSubstrByWidth((e.tube()?"Tube":"Courier")+" | "+e.filter()+" | "+e.batch()+" max/trip",w-84),x+13,yy+3,TechUi.TEXT,false);
                 g.drawString(font,font.plainSubstrByWidth(e.from().toShortString()+" > "+e.to().toShortString(),w-84),x+13,yy+14,TechUi.MUTED,false);
                 g.drawString(font,font.plainSubstrByWidth((e.enabled()?e.status():"Paused | "+e.status())+" | Target "+e.target()+" / Reserve "+e.reserve(),w-84),x+13,yy+26,e.enabled()?TechUi.ACCENT:TechUi.MUTED,false);}
             g.drawCenteredString(font,font.plainSubstrByWidth(message.isEmpty()?"Routes: "+(state==null?0:state.entries().size()):message,w-84),x+w/2,y+h-20,TechUi.MUTED);

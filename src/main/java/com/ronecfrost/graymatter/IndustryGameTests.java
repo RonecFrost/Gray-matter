@@ -255,45 +255,80 @@ public final class IndustryGameTests {
         test.setBlock(cp,Industry.MACHINES.get(Industry.Kind.CORE).get());test.setBlock(src,Blocks.BARREL);test.setBlock(dst,Blocks.BARREL);
         test.setBlock(np,Industry.MACHINES.get(Industry.Kind.NANITE_TANK).get());test.setBlock(pp,Industry.MACHINES.get(Industry.Kind.PORT).get());
         var core=(MachineEntity)level.getBlockEntity(test.absolutePos(cp));var source=(net.minecraft.world.Container)level.getBlockEntity(test.absolutePos(src));var output=(net.minecraft.world.Container)level.getBlockEntity(test.absolutePos(dst));
-        var tank=(MachineEntity)level.getBlockEntity(test.absolutePos(np));tank.refundLocalNanites(64);
-        source.setItem(0,new ItemStack(Items.STONE,32));core.receiveEnergy(100,false);
+        var tank=(MachineEntity)level.getBlockEntity(test.absolutePos(np));tank.refundLocalNanites(500);
+        source.setItem(0,new ItemStack(Items.STONE,8));core.receiveEnergy(100,false);
         var a=new CoreLogistics.Endpoint(test.absolutePos(src),net.minecraft.core.Direction.UP);var b=new CoreLogistics.Endpoint(test.absolutePos(dst),net.minecraft.core.Direction.UP);
         test.assertTrue(core.logistics.add(java.util.UUID.randomUUID(),a,b,"minecraft:stone",8,0,0,false,40),"Courier route setup failed");
         core.logistics.tick(core);var line=core.logistics.lines.getFirst();
-        test.assertTrue(line.phase==CoreLogistics.OUTBOUND&&source.getItem(0).getCount()==32&&output.getItem(0).isEmpty(),"Courier must reach input before pickup");
-        test.assertTrue(line.workers==28&&tank.localNanites(100,true)==36,"Dispatch a reusable population, not per-item respawns");
-        boolean shuttled=false,recruited=false,docked=false;
-        for(int t=0;t<240;t++){
+        test.assertTrue(line.phase==CoreLogistics.OUTBOUND&&source.getItem(0).getCount()==8&&output.getItem(0).isEmpty(),"Courier must reach input before pickup");
+        test.assertTrue(line.workers==200&&tank.localNanites(1000,true)==300&&line.carryingCapacity()==4,"Deploy 200 nanites, four item carrying capacity");
+        boolean shuttled=false,docked=false;
+        for(int t=0;t<80;t++){
             core.logistics.tick(core);
-            line=core.logistics.lines.getFirst();
-            if(line.phase==CoreLogistics.SHUTTLE&&output.getItem(0).getCount()==8){
-                shuttled=true;test.assertTrue(line.workers==20,"First payload consumes 8, preserves 20 workers");
-            }
-            if(line.phase==CoreLogistics.REINFORCING&&!recruited){
-                recruited=true;test.assertTrue(line.workers==4&&line.recruits==24,"Reinforcements travel to the surviving swarm");
-                var position=line.position;var recruiter=line.recruitPosition;
-                var saved=core.logistics.save(level.registryAccess());core.logistics.load(saved,level.registryAccess());
-                line=core.logistics.lines.getFirst();
-                test.assertTrue(line.workers==4&&line.recruits==24&&position.equals(line.position)&&recruiter.equals(line.recruitPosition),"Active and incoming swarms persist after reload");
+            if(line.phase==CoreLogistics.SHUTTLE&&output.getItem(0).getCount()==4){
+                shuttled=true;test.assertTrue(line.workers==200,"Delivery does not consume nanites");
             }
             if(line.phase==CoreLogistics.HOME)docked=true;
         }
-        test.assertTrue(shuttled&&recruited&&docked,"Reuse, replenish and return stages must all occur");
-        test.assertTrue(source.getItem(0).isEmpty()&&output.getItem(0).getCount()==32&&line.cargo.isEmpty(),"Courier delivers all 32 items");
-        test.assertTrue(line.phase==CoreLogistics.IDLE&&line.workers==0&&tank.localNanites(100,true)==32,"Only 32 consumed; all surviving workers returned");
-        test.assertTrue(core.getEnergyStored()==36,"Charge only for payload");
+        test.assertTrue(shuttled&&docked,"Reuse and return stages must occur");
+        test.assertTrue(source.getItem(0).isEmpty()&&output.getItem(0).getCount()==8&&line.cargo.isEmpty(),"Courier delivers all eight items over two trips");
+        test.assertTrue(line.phase==CoreLogistics.IDLE&&line.workers==0&&tank.localNanites(1000,true)==500,"All workers returned, no degradation before 40 ticks");
+        test.assertTrue(core.getEnergyStored()==84,"Charge power only for payload");
         source.setItem(0,new ItemStack(Items.STONE,8));
         for(int i=0;i<15&&line.phase==CoreLogistics.IDLE;i++)core.logistics.tick(core);
         test.assertTrue(line.phase==CoreLogistics.OUTBOUND,"New work wakes docked courier");
         line.enabled=false;
         for(int i=0;i<50;i++)core.logistics.tick(core);
-        test.assertTrue(line.phase==CoreLogistics.IDLE&&tank.localNanites(100,true)==32&&source.getItem(0).getCount()==8,"Pausing recalls the swarm with no material cost");
+        test.assertTrue(line.phase==CoreLogistics.IDLE&&tank.localNanites(1000,true)==500&&source.getItem(0).getCount()==8,"Pausing recalls the swarm with no material cost");
         var from=test.absolutePos(src).above();var to=test.absolutePos(dst).above();
         var straight=TransportPath.find(core,from,to);test.assertTrue(!straight.isEmpty(),"Clear path is available");
-        // A blocked endpoint must invalidate the connection until the obstacle disappears.
         test.setBlock(dst.above(),Blocks.STONE);
         test.assertTrue(!TransportPath.valid(core,straight)&&TransportPath.find(core,from,to).isEmpty(),"Path must not cross an obstruction");
         test.setBlock(dst.above(),Blocks.AIR);test.assertTrue(!TransportPath.find(core,from,to).isEmpty(),"Path reconnects after removal");
+        test.succeed();
+    }
+
+    @GameTest(template="furnace_test")
+    public static void courierDecayAndReinforcement(GameTestHelper test){
+        var level=test.getLevel();BlockPos cp=new BlockPos(1,1,1),src=new BlockPos(2,1,1),dst=new BlockPos(2,1,2),np=new BlockPos(1,1,2),pp=new BlockPos(1,2,2);
+        test.setBlock(cp,Industry.MACHINES.get(Industry.Kind.CORE).get());test.setBlock(src,Blocks.BARREL);test.setBlock(dst,Blocks.BARREL);
+        test.setBlock(np,Industry.MACHINES.get(Industry.Kind.NANITE_TANK).get());test.setBlock(pp,Industry.MACHINES.get(Industry.Kind.PORT).get());
+        var core=(MachineEntity)level.getBlockEntity(test.absolutePos(cp));var source=(net.minecraft.world.Container)level.getBlockEntity(test.absolutePos(src));var output=(net.minecraft.world.Container)level.getBlockEntity(test.absolutePos(dst));
+        var tank=(MachineEntity)level.getBlockEntity(test.absolutePos(np));tank.refundLocalNanites(500);
+        for(int i=0;i<8;i++)source.setItem(i,new ItemStack(Items.STONE,64));core.receiveEnergy(2000,false);
+        var a=new CoreLogistics.Endpoint(test.absolutePos(src),net.minecraft.core.Direction.UP);var b=new CoreLogistics.Endpoint(test.absolutePos(dst),net.minecraft.core.Direction.UP);
+        test.assertTrue(core.logistics.add(java.util.UUID.randomUUID(),a,b,"minecraft:stone",64,0,0,false,40),"Courier route setup failed");
+        core.logistics.tick(core);var line=core.logistics.lines.getFirst();
+        test.assertTrue(line.workers==200&&line.workerAge==0,"New swarm starts at full capacity and zero deployed age");
+        for(int i=0;i<39;i++)core.logistics.tick(core);
+        test.assertTrue(line.workers==200&&line.workerAge==39,"No premature degradation during deliveries");
+        core.logistics.tick(core);
+        test.assertTrue(line.workers==195&&line.workerAge==0&&line.carryingCapacity()==3,"Exactly 5 nanites lost each 40 ticks");
+        boolean reducedLoad=false;
+        for(int i=0;i<900&&line.phase!=CoreLogistics.REINFORCING;i++){
+            int before=line.phase;
+            core.logistics.tick(core);
+            if(before!=CoreLogistics.CARRYING&&line.phase==CoreLogistics.CARRYING){
+                test.assertTrue(line.cargo.getCount()<=line.carryingCapacity(),"Each pickup is bounded by reusable capacity");
+                if(line.cargo.getCount()==3)reducedLoad=true;
+            }
+        }
+        test.assertTrue(reducedLoad,"Degradation reduces capacity for future trips");
+        test.assertTrue(line.phase==CoreLogistics.REINFORCING&&line.workers==100&&line.recruits==100&&tank.localNanites(1000,true)==200,"Reinforcement launches 100 units at 100 remaining");
+        // Block the rendezvous to keep the two deployed groups separate across another decay interval.
+        test.setBlock(src.above(),Blocks.STONE);
+        for(int i=0;i<20;i++)core.logistics.tick(core);
+        var workAge=line.workerAge;var recruitAge=line.recruitAge;
+        var position=line.position;var recruiter=line.recruitPosition;
+        var saved=core.logistics.save(level.registryAccess());core.logistics.load(saved,level.registryAccess());line=core.logistics.lines.getFirst();
+        test.assertTrue(workAge==line.workerAge&&recruitAge==line.recruitAge&&position.equals(line.position)&&recruiter.equals(line.recruitPosition),"Degradation clocks and swarm positions survive reload");
+        for(int i=0;i<20;i++)core.logistics.tick(core);
+        test.assertTrue(line.workers==95&&line.recruits==95,"Both deployed groups degrade independently, even while blocked");
+        test.setBlock(src.above(),Blocks.AIR);line.enabled=false;
+        for(int i=0;i<100&&line.phase!=CoreLogistics.IDLE;i++)core.logistics.tick(core);
+        test.assertTrue(line.phase==CoreLogistics.IDLE&&line.workers==0&&line.recruits==0,"Surviving group docks after reinforcement and pause");
+        test.assertTrue(tank.localNanites(1000,true)==390,"Only timed degradation is lost; every surviving nanite returned");
+        test.assertTrue(!output.getItem(0).isEmpty(),"Many successful deliveries occurred without material charges");
         test.succeed();
     }
 }
