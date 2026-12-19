@@ -3,13 +3,13 @@ import net.minecraft.core.*;
 import net.minecraft.nbt.CompoundTag;
 
 /** Saved on the physical tablet, independently for each linked core. */
-public record RouteDraft(BlockPos source,Direction sourceFace,BlockPos output,Direction outputFace,String filter,int batch,int target,int reserve){
-    public static final RouteDraft EMPTY=new RouteDraft(null,Direction.UP,null,Direction.UP,"*",16,0,0);
+public record RouteDraft(BlockPos source,Direction sourceFace,BlockPos output,Direction outputFace,String filter,int batch,int target,int reserve,boolean tube,int speed){
+    public static final RouteDraft EMPTY=new RouteDraft(null,Direction.UP,null,Direction.UP,"*",16,0,0,false,40);
     public RouteDraft toggle(boolean input,BlockPos pos,Direction face){
-        if(input)return new RouteDraft(pos.equals(source)?null:pos,face,output,outputFace,filter,batch,target,reserve);
-        return new RouteDraft(source,sourceFace,pos.equals(output)?null:pos,face,filter,batch,target,reserve);
+        if(input)return new RouteDraft(pos.equals(source)?null:pos,face,output,outputFace,filter,batch,target,reserve,tube,speed);
+        return new RouteDraft(source,sourceFace,pos.equals(output)?null:pos,face,filter,batch,target,reserve,tube,speed);
     }
-    public RouteDraft settings(String filter,int batch,int target,int reserve){return new RouteDraft(source,sourceFace,output,outputFace,filter,batch,target,reserve);}
-    CompoundTag save(){var t=new CompoundTag();if(source!=null){t.putLong("Source",source.asLong());t.putInt("SourceFace",sourceFace.get3DDataValue());}if(output!=null){t.putLong("Output",output.asLong());t.putInt("OutputFace",outputFace.get3DDataValue());}t.putString("Filter",filter);t.putInt("Batch",batch);t.putInt("Target",target);t.putInt("Reserve",reserve);return t;}
-    static RouteDraft load(CompoundTag t){return new RouteDraft(t.contains("Source")?BlockPos.of(t.getLong("Source")):null,t.contains("SourceFace")?Direction.from3DDataValue(t.getInt("SourceFace")):Direction.UP,t.contains("Output")?BlockPos.of(t.getLong("Output")):null,t.contains("OutputFace")?Direction.from3DDataValue(t.getInt("OutputFace")):Direction.UP,t.contains("Filter")?t.getString("Filter"):"*",t.contains("Batch")?Math.clamp(t.getInt("Batch"),1,64):16,Math.clamp(t.getInt("Target"),0,1000000),Math.clamp(t.getInt("Reserve"),0,1000000));}
+    public RouteDraft settings(String filter,int batch,int target,int reserve,boolean tube,int speed){return new RouteDraft(source,sourceFace,output,outputFace,filter,batch,target,reserve,tube,speed);}
+    CompoundTag save(){var t=new CompoundTag();if(source!=null){t.putLong("Source",source.asLong());t.putInt("SourceFace",sourceFace.get3DDataValue());}if(output!=null){t.putLong("Output",output.asLong());t.putInt("OutputFace",outputFace.get3DDataValue());}t.putString("Filter",filter);t.putInt("Batch",batch);t.putInt("Target",target);t.putInt("Reserve",reserve);t.putBoolean("Tube",tube);t.putInt("Speed",speed);return t;}
+    static RouteDraft load(CompoundTag t){return new RouteDraft(t.contains("Source")?BlockPos.of(t.getLong("Source")):null,t.contains("SourceFace")?Direction.from3DDataValue(t.getInt("SourceFace")):Direction.UP,t.contains("Output")?BlockPos.of(t.getLong("Output")):null,t.contains("OutputFace")?Direction.from3DDataValue(t.getInt("OutputFace")):Direction.UP,t.contains("Filter")?t.getString("Filter"):"*",t.contains("Batch")?Math.clamp(t.getInt("Batch"),1,64):16,Math.clamp(t.getInt("Target"),0,1000000),Math.clamp(t.getInt("Reserve"),0,1000000),t.getBoolean("Tube"),t.contains("Speed")?Math.clamp(t.getInt("Speed"),0,100):40);}
 }

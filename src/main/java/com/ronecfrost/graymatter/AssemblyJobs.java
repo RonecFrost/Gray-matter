@@ -51,7 +51,7 @@ public final class AssemblyJobs {
         BlockState appearance;
         Batch(ServerPlayer p,InteractionHand hand,boolean remove,List<BlockPos> blocks,int speed){
             level=p.serverLevel();this.hand=hand;this.remove=remove;pending=new ArrayDeque<>(blocks);
-            parallel=8+(56*speed/100);duration=20-(14*speed/100);
+            parallel=8+(48*speed/100);duration=32-(17*speed/100);
         }
     }
     /** Sparse world-space work queues per chunk. Unloaded chunks wait instead of discarding their blocks. */

@@ -89,6 +89,7 @@ public class MachineBlock extends Block implements EntityBlock {
     }
     @Override protected void onRemove(BlockState s,Level level,BlockPos pos,BlockState next,boolean moving){
         if(!s.is(next.getBlock())&&!level.isClientSide&&level.getBlockEntity(pos) instanceof MachineEntity be){
+            if(be.isCore())be.logistics.dropCargo(be);
             Containers.dropContents(level,pos,be.inventory);
             Containers.dropContents(level,pos,be.recovery);
         }

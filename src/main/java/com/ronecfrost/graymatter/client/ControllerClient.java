@@ -264,7 +264,7 @@ public final class ControllerClient {
         }
         if(!holding)sampling=false;
         if(!unlocked(ResearchProject.GATHER))autoGather=false;
-        LegRenderer.tick();SwarmRenderer.tick();MimicVisuals.tick();OreLocatorClient.tick();
+        LegRenderer.tick();SwarmRenderer.tick();TransportRenderer.tick();MimicVisuals.tick();OreLocatorClient.tick();
         while(BLUEPRINT_ROTATE.consumeClick())if(holding&&toolUnlocked()&&mc.screen==null&&tool==BuildShape.BLUEPRINT_PLACE)BlueprintLibrary.rotateAim(Screen.hasShiftDown()?-1:1);
         while(MOVEMENT.consumeClick())if(carrying&&mc.screen==null)toggleMovement();
         while(SELECT_TOOL.consumeClick())if(holding&&unlocked(ResearchProject.MAPPING)&&mc.screen==null){selectTool(BuildShape.SELECT);notifyPlayer("Select tool | Ctrl+left: multi-select");}

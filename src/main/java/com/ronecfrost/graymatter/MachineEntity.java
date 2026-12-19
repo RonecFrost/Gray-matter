@@ -178,7 +178,7 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
         migrateInventory();
         if(kind()==Industry.Kind.PORT){processPort();return;}
         if(kind()==Industry.Kind.RESEARCH){if(level.getGameTime()%20==0){refreshResearch();if(research.advance())setChanged();}return;}
-        if(isCore()){if(level.getGameTime()%20==0)logistics.tick(this);return;}
+        if(isCore()){logistics.tick(this);return;}
         if(kind()==Industry.Kind.RACK){
             int load=2*(componentCount("tier1_processor")+componentCount("tier1_memory"));
             active=load>0&&energy>=load;
@@ -483,13 +483,13 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
         };
     }
     @Override protected void saveAdditional(CompoundTag t,HolderLookup.Provider reg){
-        super.saveAdditional(t,reg);if(kind()==Industry.Kind.RESEARCH)t.put("Research",research.save());if(isCore())t.put("Logistics",logistics.save());t.putBoolean("MachineSlotsV2",!needsMigration);t.putString("CoreName",coreName);
+        super.saveAdditional(t,reg);if(kind()==Industry.Kind.RESEARCH)t.put("Research",research.save());if(isCore())t.put("Logistics",logistics.save(reg));t.putBoolean("MachineSlotsV2",!needsMigration);t.putString("CoreName",coreName);
         CompoundTag feed=new CompoundTag();feedstock.forEach(feed::putInt);t.put("Feedstock",feed);
         for(int i=0;i<9;i++)t.put("Recovery"+i,recovery.getItem(i).saveOptional(reg));t.putInt("Energy",energy);t.putInt("Burn",burn);t.putInt("Progress",progress);t.putInt("Tin",tin);t.putInt("Stock",stock);t.putString("Material",material);
         for(int i=0;i<9;i++)t.put("Slot"+i,inventory.getItem(i).saveOptional(reg));
     }
     @Override protected void loadAdditional(CompoundTag t,HolderLookup.Provider reg){
-        super.loadAdditional(t,reg);if(kind()==Industry.Kind.RESEARCH)research.load(t.getCompound("Research"));if(isCore())logistics.load(t.getCompound("Logistics"));
+        super.loadAdditional(t,reg);if(kind()==Industry.Kind.RESEARCH)research.load(t.getCompound("Research"));if(isCore())logistics.load(t.getCompound("Logistics"),reg);
         needsMigration=!t.getBoolean("MachineSlotsV2")&&slotCount(kind())>0;
         String saved=t.getString("CoreName");if(!saved.isBlank())coreName=saved.substring(0,Math.min(24,saved.length()));
         feedstock.clear();CompoundTag feed=t.getCompound("Feedstock");for(String id:feed.getAllKeys())feed(id,Math.max(0,feed.getInt(id)));

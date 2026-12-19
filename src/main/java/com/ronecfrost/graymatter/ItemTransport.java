@@ -160,7 +160,7 @@ public final class ItemTransport {
         }
         if(t.partner==null){if(dist<t.bestDistance-.15){t.bestDistance=dist;t.stalled=0;}else t.stalled++;}
         if(t.stalled>90)return false;
-        double speed=t.partner==null?.27:joining?.34:.09;
+        double speed=t.partner==null?.17:joining?.23:.07;
         Vec3 direct=delta.normalize().scale(Math.min(speed,dist)),chosen=Vec3.ZERO;
         // Prefer a direct route, then short vertical/lateral detours. Never pass through a solid block.
         Vec3 horizontal=new Vec3(delta.x,0,delta.z).normalize();

@@ -118,7 +118,7 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
                 if(programData==null)label(g,"Loading...",8,34);
                 else if(programData.entries().isEmpty())label(g,"No programs configured",8,34);
                 else{programPage=Math.clamp(programPage,0,programData.entries().size()-1);var e=programData.entries().get(programPage);
-                    trim(g,"Logistics "+(programPage+1)+"/"+programData.entries().size()+" | "+(e.enabled()?"Active":"Paused"),8,32,160,TechUi.ACCENT);
+                    trim(g,(e.tube()?"Tube ":"Courier ")+(programPage+1)+"/"+programData.entries().size()+" | "+(e.enabled()?"Active":"Paused"),8,32,160,TechUi.ACCENT);
                     trim(g,e.filter()+" | "+e.batch()+"/trip",8,43,160,TechUi.TEXT);
                     trim(g,e.from().toShortString()+" > "+e.to().toShortString(),8,54,160,TechUi.MUTED);}
                 return;

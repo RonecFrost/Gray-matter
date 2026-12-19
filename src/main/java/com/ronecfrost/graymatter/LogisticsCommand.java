@@ -9,17 +9,18 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import java.util.*;
 
-public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFace,BlockPos to,Direction toFace,String filter,int batch,int target,int reserve) implements CustomPacketPayload {
+public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFace,BlockPos to,Direction toFace,String filter,int batch,int target,int reserve,boolean tube,int speed) implements CustomPacketPayload {
+    public LogisticsCommand(int action,int id,BlockPos from,Direction fromFace,BlockPos to,Direction toFace,String filter,int batch,int target,int reserve){this(action,id,from,fromFace,to,toFace,filter,batch,target,reserve,false,40);}
     public static final Type<LogisticsCommand> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(GrayMatter.ID,"logistics_command"));
     public static final StreamCodec<RegistryFriendlyByteBuf,LogisticsCommand> CODEC=new StreamCodec<>(){
-        public LogisticsCommand decode(RegistryFriendlyByteBuf b){return new LogisticsCommand(b.readVarInt(),b.readVarInt(),b.readBlockPos(),Direction.from3DDataValue(b.readUnsignedByte()),b.readBlockPos(),Direction.from3DDataValue(b.readUnsignedByte()),b.readUtf(128),b.readVarInt(),b.readVarInt(),b.readVarInt());}
-        public void encode(RegistryFriendlyByteBuf b,LogisticsCommand p){b.writeVarInt(p.action);b.writeVarInt(p.id);b.writeBlockPos(p.from);b.writeByte(p.fromFace.get3DDataValue());b.writeBlockPos(p.to);b.writeByte(p.toFace.get3DDataValue());b.writeUtf(p.filter,128);b.writeVarInt(p.batch);b.writeVarInt(p.target);b.writeVarInt(p.reserve);}
+        public LogisticsCommand decode(RegistryFriendlyByteBuf b){return new LogisticsCommand(b.readVarInt(),b.readVarInt(),b.readBlockPos(),Direction.from3DDataValue(b.readUnsignedByte()),b.readBlockPos(),Direction.from3DDataValue(b.readUnsignedByte()),b.readUtf(128),b.readVarInt(),b.readVarInt(),b.readVarInt(),b.readBoolean(),b.readVarInt());}
+        public void encode(RegistryFriendlyByteBuf b,LogisticsCommand p){b.writeVarInt(p.action);b.writeVarInt(p.id);b.writeBlockPos(p.from);b.writeByte(p.fromFace.get3DDataValue());b.writeBlockPos(p.to);b.writeByte(p.toFace.get3DDataValue());b.writeUtf(p.filter,128);b.writeVarInt(p.batch);b.writeVarInt(p.target);b.writeVarInt(p.reserve);b.writeBoolean(p.tube);b.writeVarInt(p.speed);}
     };
     public Type<LogisticsCommand> type(){return TYPE;}
     public static LogisticsCommand simple(int action,int id){return new LogisticsCommand(action,id,BlockPos.ZERO,Direction.UP,BlockPos.ZERO,Direction.UP,"*",1,0,0);}
     private static void send(ServerPlayer p,MachineEntity core,boolean edit,String status,RouteDraft draft){
         List<LogisticsSnapshot.Entry> entries=new ArrayList<>();
-        if(core!=null)for(var line:core.logistics.lines)entries.add(new LogisticsSnapshot.Entry(line.id,line.from.pos(),line.to.pos(),line.filter,line.batch,line.target,line.reserve,line.enabled,line.status));
+        if(core!=null)for(var line:core.logistics.lines)entries.add(new LogisticsSnapshot.Entry(line.id,line.from.pos(),line.to.pos(),line.filter,line.batch,line.target,line.reserve,line.enabled,line.status,line.tube,line.speed));
         PacketDistributor.sendToPlayer(p,new LogisticsSnapshot(core==null?"":core.coreName(),core==null?0:core.getEnergyStored(),edit,entries,status,draft));
     }
     private static boolean settingsValid(LogisticsCommand m){return !m.filter.isBlank()&&m.batch>=1&&m.batch<=64&&m.target>=0&&m.target<=1000000&&m.reserve>=0&&m.reserve<=1000000;}
@@ -51,20 +52,20 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
             if(!edit)status="Only the core owner can configure routes";
             else if(!settingsValid(msg))status="Invalid filter or quantities";
             else{
-                draft=draft.settings(msg.filter.trim(),msg.batch,msg.target,msg.reserve);
+                draft=draft.settings(msg.filter.trim(),msg.batch,msg.target,msg.reserve,msg.tube,Math.clamp(msg.speed,0,100));
                 if(msg.action==7)status="Draft saved";
                 else if(draft.source()==null||draft.output()==null)status="Select input and output first";
                 else{
                     var a=new CoreLogistics.Endpoint(draft.source(),draft.sourceFace());var b=new CoreLogistics.Endpoint(draft.output(),draft.outputFace());
                     if(!endpoint(p,core,a,tablet,false)||!endpoint(p,core,b,tablet,false))status="Both inventories must be loaded and in range";
-                    else if(l.add(p.getUUID(),a,b,draft.filter(),draft.batch(),draft.target(),draft.reserve())){core.setChanged();draft=RouteDraft.EMPTY;status="Route created";}
+                    else if(l.add(p.getUUID(),a,b,draft.filter(),draft.batch(),draft.target(),draft.reserve(),draft.tube(),draft.speed())){core.setChanged();draft=RouteDraft.EMPTY;status="Route created";}
                     else status="Invalid filter, amounts or route limit";
                 }
                 ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();
             }
-        }else if(msg.action==2||msg.action==3){
+        }else if(msg.action==2||msg.action==3||msg.action==9||msg.action==10){
             if(!edit)status="Only the core owner can edit routes";
-            else{for(var line:List.copyOf(l.lines))if(line.id==msg.id){if(msg.action==2)line.enabled=!line.enabled;else l.lines.remove(line);core.setChanged();break;}}
+            else{for(var line:List.copyOf(l.lines))if(line.id==msg.id){if(msg.action==2)line.enabled=!line.enabled;else if(msg.action==3)l.remove(core,line);else if(msg.action==9)l.switchMode(core,line);else line.speed=Math.clamp(msg.speed,0,100);core.setChanged();break;}}
         }else if(msg.action!=0)return;
         send(p,core,edit,status,draft);
     });}

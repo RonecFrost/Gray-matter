@@ -221,11 +221,13 @@ public final class IndustryGameTests {
         var source=(net.minecraft.world.Container)level.getBlockEntity(test.absolutePos(src));var output=(net.minecraft.world.Container)level.getBlockEntity(test.absolutePos(dst));
         source.setItem(0,new ItemStack(Items.STONE,12));core.receiveEnergy(100,false);
         var a=new CoreLogistics.Endpoint(test.absolutePos(src),net.minecraft.core.Direction.UP);var b=new CoreLogistics.Endpoint(test.absolutePos(dst),net.minecraft.core.Direction.UP);
-        test.assertTrue(core.logistics.add(java.util.UUID.randomUUID(),a,b,"minecraft:stone",8,0,2),"Route setup failed");
+        test.assertTrue(core.logistics.add(java.util.UUID.randomUUID(),a,b,"minecraft:stone",8,0,2,true,40),"Route setup failed");
         core.logistics.tick(core);
-        test.assertTrue(source.getItem(0).getCount()==4&&output.getItem(0).getCount()==8,"Wireless logistics should transfer eight items");
+        test.assertTrue(source.getItem(0).getCount()==4&&output.getItem(0).isEmpty(),"Tube escrows cargo before delivery");
+        for(int i=0;i<4;i++)core.logistics.tick(core);
+        test.assertTrue(source.getItem(0).getCount()==4&&output.getItem(0).getCount()==8,"Tube logistics should deliver eight items after travel");
         test.assertTrue(core.getEnergyStored()==84,"Only successful transfers consume power");
-        core.logistics.tick(core);test.assertTrue(source.getItem(0).getCount()==2&&output.getItem(0).getCount()==10,"Reserve must be respected");
+        for(int i=0;i<50;i++)core.logistics.tick(core);test.assertTrue(source.getItem(0).getCount()==2&&output.getItem(0).getCount()==10,"Reserve must be respected");
         test.assertTrue(tank.localNanites(900000,false)==900000&&tank.localNanites(900000,false)==900000,"Creative nanites must never deplete");
         test.assertTrue(MachineEntity.inSignalRange(core.getBlockPos(),core.getBlockPos().offset(32,32,32))&&!MachineEntity.inSignalRange(core.getBlockPos(),core.getBlockPos().offset(33,0,0)),"Core covers an exact 65-cube");
         var tablet=new ItemStack(GrayMatter.CONTROLLER.get());ControllerItem.bind(tablet,level,core.getBlockPos());
@@ -244,6 +246,29 @@ public final class IndustryGameTests {
         var handler=port.itemCapability();for(int i=0;i<100;i++)test.assertTrue(handler.extractItem(0,64,false).getCount()==64,"Creative material cannot run out");
         test.assertTrue(handler.getStackInSlot(0).is(Items.STONE),"Creative tank retains selected material");
         tank.selectCreativeMaterial(new ItemStack(Items.COAL));test.assertTrue(handler.extractItem(0,64,false).is(Items.COAL),"Creative tank can change material");
+        test.succeed();
+    }
+
+    @GameTest(template="furnace_test")
+    public static void courierDispatchAndReroute(GameTestHelper test){
+        var level=test.getLevel();BlockPos cp=new BlockPos(1,1,1),src=new BlockPos(2,1,1),dst=new BlockPos(2,1,2),np=new BlockPos(1,1,2),pp=new BlockPos(1,2,2);
+        test.setBlock(cp,Industry.MACHINES.get(Industry.Kind.CORE).get());test.setBlock(src,Blocks.BARREL);test.setBlock(dst,Blocks.BARREL);
+        test.setBlock(np,Industry.MACHINES.get(Industry.Kind.CREATIVE_NANITE_TANK).get());test.setBlock(pp,Industry.MACHINES.get(Industry.Kind.PORT).get());
+        var core=(MachineEntity)level.getBlockEntity(test.absolutePos(cp));var source=(net.minecraft.world.Container)level.getBlockEntity(test.absolutePos(src));var output=(net.minecraft.world.Container)level.getBlockEntity(test.absolutePos(dst));
+        source.setItem(0,new ItemStack(Items.STONE,8));core.receiveEnergy(100,false);
+        var a=new CoreLogistics.Endpoint(test.absolutePos(src),net.minecraft.core.Direction.UP);var b=new CoreLogistics.Endpoint(test.absolutePos(dst),net.minecraft.core.Direction.UP);
+        test.assertTrue(core.logistics.add(java.util.UUID.randomUUID(),a,b,"minecraft:stone",8,0,0,false,40),"Courier route setup failed");
+        core.logistics.tick(core);var line=core.logistics.lines.getFirst();
+        test.assertTrue(line.phase==1&&source.getItem(0).getCount()==8&&output.getItem(0).isEmpty(),"Courier must reach input before pickup");
+        for(int t=0;t<100;t++)core.logistics.tick(core);
+        test.assertTrue(source.getItem(0).isEmpty()&&output.getItem(0).getCount()==8&&line.cargo.isEmpty(),"Courier must deliver the actual escrowed stack");
+        test.assertTrue(core.getEnergyStored()==84,"Charge only for payload");
+        var from=test.absolutePos(src).above();var to=test.absolutePos(dst).above();
+        var straight=TransportPath.find(core,from,to);test.assertTrue(!straight.isEmpty(),"Clear path is available");
+        // A blocked endpoint must invalidate the connection until the obstacle disappears.
+        test.setBlock(dst.above(),Blocks.STONE);
+        test.assertTrue(!TransportPath.valid(core,straight)&&TransportPath.find(core,from,to).isEmpty(),"Path must not cross an obstruction");
+        test.setBlock(dst.above(),Blocks.AIR);test.assertTrue(!TransportPath.find(core,from,to).isEmpty(),"Path reconnects after removal");
         test.succeed();
     }
 }

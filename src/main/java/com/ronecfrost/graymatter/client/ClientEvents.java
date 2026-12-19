@@ -108,7 +108,7 @@ public final class ClientEvents {
     }
     @SubscribeEvent public static void preview(RenderLevelStageEvent event){
         if(event.getStage()!=RenderLevelStageEvent.Stage.AFTER_TRANSLUCENT_BLOCKS)return;
-        LegRenderer.render(event);SwarmRenderer.render(event);
+        LegRenderer.render(event);SwarmRenderer.render(event);TransportRenderer.render(event);
         Minecraft mc=Minecraft.getInstance();
         if(mc.level==null||mc.options.hideGui)return;
         OreLocatorClient.render(event);
