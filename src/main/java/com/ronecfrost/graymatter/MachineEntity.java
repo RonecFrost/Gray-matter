@@ -330,6 +330,12 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
         return amount-remaining;
     }
     int insertNanites(int amount){return insertStock(NANITE_RESOURCE,amount,false);}
+    // Returning a live swarm can dock in either a finite tank with capacity or an infinite nanite tank.
+    int returnNanites(int amount,boolean simulate){
+        if(amount<=0)return 0;
+        for(var n:networks())if(n.cells().stream().anyMatch(c->c.kind()==Industry.Kind.CREATIVE_NANITE_TANK))return amount;
+        return insertStock(NANITE_RESOURCE,amount,simulate);
+    }
     int withdrawNanites(int amount){return withdrawStock(NANITE_RESOURCE,amount,false);}
     int simulateNanites(int amount){return withdrawStock(NANITE_RESOURCE,amount,true);}
     boolean takeCoreEnergy(int amount){if(creative())return true;if(energy<amount)return false;energy-=amount;setChanged();return true;}

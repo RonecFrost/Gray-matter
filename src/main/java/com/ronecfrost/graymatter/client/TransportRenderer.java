@@ -78,21 +78,32 @@ public final class TransportRenderer {
         List<Cargo> cargo=new ArrayList<>();
         for(var seen:CORES.values())for(var e:seen.packet.entries()){
             if(e.phase()==0||e.journey().isEmpty())continue;
-            double total=TransportPath.length(e.journey()),distance=Math.min(total,e.distance()+Math.clamp(now-seen.tick,0,6)*e.speed());
+            double total=TransportPath.length(e.journey()),distance=Math.min(total,e.distance()+Math.clamp(now-seen.tick,0,3.5f)*e.speed());
             Vec3 center=TransportPath.point(e.journey(),distance);if(center.distanceToSqr(cam)>SwarmConfig.RANGE.get()*SwarmConfig.RANGE.get())continue;
-            boolean carrying=e.phase()==2&&!e.cargo().isEmpty();
+            boolean carrying=!e.cargo().isEmpty();
             if(carrying)cargo.add(new Cargo(center.add(0,e.tube()?.19:.28,0),e.cargo(),e.id()));
-            int count=Math.min(budget,e.tube()?12:Math.max(32,SwarmConfig.DENSITY.get()*16));budget-=count;
+            // Population affects cloud fullness, but thousands of grains are still batched in one draw.
+            int density=SwarmConfig.DENSITY.get();
+            int count=Math.min(budget,e.tube()?18:Math.max(96,density*(26+(int)Math.min(45,Math.sqrt(Math.max(1,e.population()))*4.5))));budget-=count;
+            double fullness=Math.clamp(.65+Math.sqrt(Math.max(1,e.population()))*.045,.7,1.25);
             for(int i=0;i<count;i++){
                 int seed=seen.packet.core().hashCode()*31+e.id()*97+i*0x9e3779b9;
-                double a=rand(seed)*6.283+now*.075,r=rand(seed+1),z=rand(seed+2);
-                // Free swarms leave a softly curved, short trail behind the invisible leader.
-                double lag=carrying?r*.36:r*1.15;
-                Vec3 head=TransportPath.point(e.journey(),Math.max(0,distance-lag));
-                double radius=e.tube()?.15:carrying?.24+r*.17:.12+r*.20;
-                double y=carrying?-.10+(z-.5)*.13:(z-.5)*.35+Math.sin(now*.2+a)*.06;
-                Vec3 p=head.add(Math.cos(a)*radius,y,Math.sin(a)*radius).subtract(cam);
-                grain(out,mat,p,right,up,normal,.015+rand(seed+3)*.022,205+(seed&39));
+                // Six independent, drifting clusters plus freely weaving grains, like a flock of insects.
+                int cluster=(i%7)*16381+e.id()*97;
+                double a=rand(seed)*Math.PI*2,r=rand(seed+1),z=rand(seed+2);
+                double rate=.10+rand(seed+3)*.28,twist=now*rate+a;
+                double wobble=Math.sin(now*(.14+rand(seed+4)*.26)+a*2);
+                double lag=carrying?r*.23:r*r*.95+Math.sin(now*.12+a)*.12;
+                Vec3 head=TransportPath.point(e.journey(),Math.clamp(distance-lag,0,total));
+                double clX=Math.sin(now*.13+rand(cluster)*6.283)*.095,clZ=Math.cos(now*.19+rand(cluster+1)*6.283)*.095;
+                double radius=(e.tube()?.11:carrying?.10+r*.24:.065+Math.sqrt(r)*.29)*fullness;
+                double x=Math.cos(twist)*radius+Math.sin(now*.45+a*5)*.065+clX;
+                double y=carrying?-.105+(z-.5)*.17+Math.sin(twist*1.7)*.035:(z-.5)*.43*fullness+wobble*.09+Math.sin(now*.35+a*4)*.055;
+                double zz=Math.sin(twist)*radius+Math.cos(now*.36+a*3)*.065+clZ;
+                if(e.tube()){x*=.38;y*=.38;zz*=.38;}
+                Vec3 p=head.add(x,y,zz).subtract(cam);
+                double flicker=.82+.18*Math.sin(now*.46+a*7);
+                grain(out,mat,p,right,up,normal,(.013+rand(seed+5)*.023)*flicker,180+(seed&63));
             }
         }
         buffers.endBatch(grainType);

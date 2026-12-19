@@ -112,7 +112,7 @@ public final class LogisticsScreen extends Screen {
             if(state!=null)for(int i=0;i<rows()&&i+page*rows()<state.entries().size();i++){var e=state.entries().get(i+page*rows());int yy=y+61+i*57;TechUi.strip(g,x+8,yy,w-16,54,e.enabled());
                 g.drawString(font,font.plainSubstrByWidth((e.tube()?"Tube":"Courier")+" | "+e.filter()+" | "+e.batch()+"/trip",w-84),x+13,yy+3,TechUi.TEXT,false);
                 g.drawString(font,font.plainSubstrByWidth(e.from().toShortString()+" > "+e.to().toShortString(),w-84),x+13,yy+14,TechUi.MUTED,false);
-                g.drawString(font,font.plainSubstrByWidth((e.enabled()?e.status():"Paused")+" | Target "+e.target()+" / Reserve "+e.reserve(),w-84),x+13,yy+26,e.enabled()?TechUi.ACCENT:TechUi.MUTED,false);}
+                g.drawString(font,font.plainSubstrByWidth((e.enabled()?e.status():"Paused | "+e.status())+" | Target "+e.target()+" / Reserve "+e.reserve(),w-84),x+13,yy+26,e.enabled()?TechUi.ACCENT:TechUi.MUTED,false);}
             g.drawCenteredString(font,font.plainSubstrByWidth(message.isEmpty()?"Routes: "+(state==null?0:state.entries().size()):message,w-84),x+w/2,y+h-20,TechUi.MUTED);
         }
         super.render(g,mx,my,partial);

@@ -253,16 +253,41 @@ public final class IndustryGameTests {
     public static void courierDispatchAndReroute(GameTestHelper test){
         var level=test.getLevel();BlockPos cp=new BlockPos(1,1,1),src=new BlockPos(2,1,1),dst=new BlockPos(2,1,2),np=new BlockPos(1,1,2),pp=new BlockPos(1,2,2);
         test.setBlock(cp,Industry.MACHINES.get(Industry.Kind.CORE).get());test.setBlock(src,Blocks.BARREL);test.setBlock(dst,Blocks.BARREL);
-        test.setBlock(np,Industry.MACHINES.get(Industry.Kind.CREATIVE_NANITE_TANK).get());test.setBlock(pp,Industry.MACHINES.get(Industry.Kind.PORT).get());
+        test.setBlock(np,Industry.MACHINES.get(Industry.Kind.NANITE_TANK).get());test.setBlock(pp,Industry.MACHINES.get(Industry.Kind.PORT).get());
         var core=(MachineEntity)level.getBlockEntity(test.absolutePos(cp));var source=(net.minecraft.world.Container)level.getBlockEntity(test.absolutePos(src));var output=(net.minecraft.world.Container)level.getBlockEntity(test.absolutePos(dst));
-        source.setItem(0,new ItemStack(Items.STONE,8));core.receiveEnergy(100,false);
+        var tank=(MachineEntity)level.getBlockEntity(test.absolutePos(np));tank.refundLocalNanites(64);
+        source.setItem(0,new ItemStack(Items.STONE,32));core.receiveEnergy(100,false);
         var a=new CoreLogistics.Endpoint(test.absolutePos(src),net.minecraft.core.Direction.UP);var b=new CoreLogistics.Endpoint(test.absolutePos(dst),net.minecraft.core.Direction.UP);
         test.assertTrue(core.logistics.add(java.util.UUID.randomUUID(),a,b,"minecraft:stone",8,0,0,false,40),"Courier route setup failed");
         core.logistics.tick(core);var line=core.logistics.lines.getFirst();
-        test.assertTrue(line.phase==1&&source.getItem(0).getCount()==8&&output.getItem(0).isEmpty(),"Courier must reach input before pickup");
-        for(int t=0;t<100;t++)core.logistics.tick(core);
-        test.assertTrue(source.getItem(0).isEmpty()&&output.getItem(0).getCount()==8&&line.cargo.isEmpty(),"Courier must deliver the actual escrowed stack");
-        test.assertTrue(core.getEnergyStored()==84,"Charge only for payload");
+        test.assertTrue(line.phase==CoreLogistics.OUTBOUND&&source.getItem(0).getCount()==32&&output.getItem(0).isEmpty(),"Courier must reach input before pickup");
+        test.assertTrue(line.workers==28&&tank.localNanites(100,true)==36,"Dispatch a reusable population, not per-item respawns");
+        boolean shuttled=false,recruited=false,docked=false;
+        for(int t=0;t<240;t++){
+            core.logistics.tick(core);
+            line=core.logistics.lines.getFirst();
+            if(line.phase==CoreLogistics.SHUTTLE&&output.getItem(0).getCount()==8){
+                shuttled=true;test.assertTrue(line.workers==20,"First payload consumes 8, preserves 20 workers");
+            }
+            if(line.phase==CoreLogistics.REINFORCING&&!recruited){
+                recruited=true;test.assertTrue(line.workers==4&&line.recruits==24,"Reinforcements travel to the surviving swarm");
+                var position=line.position;var recruiter=line.recruitPosition;
+                var saved=core.logistics.save(level.registryAccess());core.logistics.load(saved,level.registryAccess());
+                line=core.logistics.lines.getFirst();
+                test.assertTrue(line.workers==4&&line.recruits==24&&position.equals(line.position)&&recruiter.equals(line.recruitPosition),"Active and incoming swarms persist after reload");
+            }
+            if(line.phase==CoreLogistics.HOME)docked=true;
+        }
+        test.assertTrue(shuttled&&recruited&&docked,"Reuse, replenish and return stages must all occur");
+        test.assertTrue(source.getItem(0).isEmpty()&&output.getItem(0).getCount()==32&&line.cargo.isEmpty(),"Courier delivers all 32 items");
+        test.assertTrue(line.phase==CoreLogistics.IDLE&&line.workers==0&&tank.localNanites(100,true)==32,"Only 32 consumed; all surviving workers returned");
+        test.assertTrue(core.getEnergyStored()==36,"Charge only for payload");
+        source.setItem(0,new ItemStack(Items.STONE,8));
+        for(int i=0;i<15&&line.phase==CoreLogistics.IDLE;i++)core.logistics.tick(core);
+        test.assertTrue(line.phase==CoreLogistics.OUTBOUND,"New work wakes docked courier");
+        line.enabled=false;
+        for(int i=0;i<50;i++)core.logistics.tick(core);
+        test.assertTrue(line.phase==CoreLogistics.IDLE&&tank.localNanites(100,true)==32&&source.getItem(0).getCount()==8,"Pausing recalls the swarm with no material cost");
         var from=test.absolutePos(src).above();var to=test.absolutePos(dst).above();
         var straight=TransportPath.find(core,from,to);test.assertTrue(!straight.isEmpty(),"Clear path is available");
         // A blocked endpoint must invalidate the connection until the obstacle disappears.

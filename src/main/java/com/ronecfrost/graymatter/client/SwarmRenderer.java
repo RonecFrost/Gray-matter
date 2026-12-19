@@ -35,18 +35,18 @@ public final class SwarmRenderer {
         while(grains>max&&!CLOUDS.isEmpty())grains-=CLOUDS.removeFirst().count;
     }
     public static int count(){return Math.min(SwarmConfig.MAX_GRAINS.get(),grains+CARGO.size()*cargoDensity());}
-    private static int cargoDensity(){return SwarmConfig.DENSITY.get()*12;}
+    private static int cargoDensity(){return SwarmConfig.DENSITY.get()*30;}
     public static void acceptCargo(CargoPose p){checkWorld();for(var e:p.items())CARGO.put(e.entityId(),new Cargo(e.phase(),ticks));}
     public static void accept(SwarmRoutes packet){
         checkWorld();Minecraft mc=Minecraft.getInstance();if(mc.level==null||mc.player==null)return;
-        int density=SwarmConfig.DENSITY.get(),cap=SwarmConfig.MAX_GRAINS.get();
+        int density=SwarmConfig.DENSITY.get()*3,cap=SwarmConfig.MAX_GRAINS.get();
         double range=SwarmConfig.RANGE.get()+36,range2=range*range;
         Vec3 observer=mc.player.position();
         for(SwarmRoutes.Route path:packet.routes()){
             Vec3 from=path.from(),to=path.to(),delta=to.subtract(from);
             if(!Double.isFinite(delta.lengthSqr())||delta.lengthSqr()>80*80)continue;
             if(observer.distanceToSqr(from)>range2&&observer.distanceToSqr(to)>range2)continue;
-            int travel=Math.clamp((int)Math.ceil(path.travel()*1.7+delta.length()*2.5),10,90);
+            int travel=Math.clamp((int)Math.ceil(path.travel()*1.35+delta.length()*1.8),8,75);
             // Slightly extended flight trails; fast construction still condenses at its target.
             CLOUDS.addLast(new Cloud(from.x,from.y,from.z,delta.x,delta.y,delta.z,ticks,travel,travel+9,hash(++serial),density));
             grains+=density;
@@ -88,12 +88,12 @@ public final class SwarmRenderer {
                 float t=Math.clamp((age-delay)/c.travel,0f,1f);
                 if(age<delay)continue;
                 double phase=unit(h2)*Math.PI*2;
-                double swirl=Math.sin(t*Math.PI)*(.10+unit(h3)*.25);
+                double swirl=Math.sin(t*Math.PI)*(.14+unit(h3)*.32);
                 double startSpread=(1-t)*.13,endSpread=t*.085;
                 double spread=startSpread+endSpread;
-                float px=(float)(bx+c.dx*t+Math.cos(phase+t*8)*swirl+(unit(hash(h3))-.5)*spread);
-                float py=(float)(by+c.dy*t+Math.sin(t*Math.PI)*.17+(unit(hash(h3+1))-.5)*(spread+swirl*.55));
-                float pz=(float)(bz+c.dz*t+Math.sin(phase+t*8)*swirl+(unit(hash(h3+2))-.5)*spread);
+                float px=(float)(bx+c.dx*t+Math.cos(phase+t*8+now*(.09+unit(h3)*.15))*swirl+Math.sin(now*.36+phase*3)*swirl*.21+(unit(hash(h3))-.5)*spread);
+                float py=(float)(by+c.dy*t+Math.sin(t*Math.PI)*.17+Math.sin(now*.31+phase*4)*swirl*.32+(unit(hash(h3+1))-.5)*(spread+swirl*.55));
+                float pz=(float)(bz+c.dz*t+Math.sin(phase+t*8+now*(.07+unit(h2)*.17))*swirl+Math.cos(now*.41+phase*2)*swirl*.21+(unit(hash(h3+2))-.5)*spread);
                 float size=.021f+unit(hash(h3+3))*.025f;
                 size*=Math.clamp((c.life-age)/3f,0f,1f);
                 if(size<.003f)continue;
@@ -122,11 +122,11 @@ public final class SwarmRenderer {
             double time=now*.12;
             for(int i=0;i<count;i++){
                 int h=hash(entry.getKey()*31+i*0x9e3779b9),h2=hash(h),h3=hash(h2);
-                double az=unit(h)*Math.PI*2+time*(.7+unit(h3)*.5);
+                double az=unit(h)*Math.PI*2+time*(.9+unit(h3)*1.7);
                 double vertical=unit(h2)*2-1;
                 double radius=(.27+unit(h3)*.22)*(.4+.6*forming);
                 double horizontal=Math.sqrt(Math.max(0,1-vertical*vertical))*radius;
-                float x=(float)(center.x+Math.cos(az)*horizontal),y=(float)(center.y+vertical*radius*.22+Math.sin(time*2+az)*.025),z=(float)(center.z+Math.sin(az)*horizontal);
+                float x=(float)(center.x+Math.cos(az)*horizontal+Math.sin(now*.4+az*3)*.055),y=(float)(center.y+vertical*radius*.22+Math.sin(time*2+az)*.025),z=(float)(center.z+Math.sin(az)*horizontal+Math.cos(now*.36+az*4)*.055);
                 float size=.018f+unit(hash(h3+1))*.018f;
                 float rx=right.x*size,ry=right.y*size,rz=right.z*size,ux=up.x*size,uy=up.y*size,uz=up.z*size;
                 int shade=210+(h&31);
