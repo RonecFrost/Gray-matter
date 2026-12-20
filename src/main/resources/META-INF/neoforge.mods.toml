@@ -3,7 +3,7 @@ loaderVersion="[4,)"
 license="All Rights Reserved"
 [[mods]]
 modId="graymatter"
-version="0.7.0-beta.9"
+version="0.7.0-beta.10"
 displayName="Gray Matter"
 description='''Programmable nanomaterial: experimental personal construction system.'''
 [[dependencies.graymatter]]
@@ -21,3 +21,4 @@ side="BOTH"
 
 [[mixins]]
 config="graymatter.mixins.json"
+

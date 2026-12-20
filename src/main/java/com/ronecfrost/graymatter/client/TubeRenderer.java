@@ -20,7 +20,7 @@ import java.util.*;
 /** Local mesh geometry lives with the physical segment, even when the core is unloaded. */
 @EventBusSubscriber(modid=GrayMatter.ID,value=Dist.CLIENT,bus=EventBusSubscriber.Bus.MOD)
 public final class TubeRenderer implements BlockEntityRenderer<TubeSegmentEntity> {
-    private static final ResourceLocation MAT=ResourceLocation.fromNamespaceAndPath(GrayMatter.ID,"block/nanomaterial");
+    private static final ResourceLocation MAT=ResourceLocation.fromNamespaceAndPath(GrayMatter.ID,"block/steel_panel");
     private static final Vec3 CENTER=new Vec3(.5,.5,.5);
     private static final int SIDES=12;
     public TubeRenderer(BlockEntityRendererProvider.Context context){}
@@ -30,16 +30,15 @@ public final class TubeRenderer implements BlockEntityRenderer<TubeSegmentEntity
     private static Vec3 curve(Vec3 a,Vec3 b,Vec3 c,Vec3 d,double t,double seed){
         double u=1-t;
         Vec3 p=a.scale(u*u*u).add(b.scale(3*u*u*t)).add(c.scale(3*u*t*t)).add(d.scale(t*t*t));
-        // Organic undulation: zero displacement and tangent at cell boundaries.
-        double envelope=Math.sin(Math.PI*t);envelope*=envelope;
-        return p.add(Math.sin(seed+t*3.8)*.052*envelope,Math.sin(seed*1.6+t*4.8)*.040*envelope,Math.cos(seed*.83+t*3.4)*.052*envelope);
+        // Straight runs are perfectly straight; only direction changes are rounded.
+        return p;
     }
     // Cached numeric geometry, keyed by loaded block entity. No path tessellation every frame.
     private record Mesh(BlockState state,int steps,float[] vertices){}
     private static final Map<TubeSegmentEntity,Mesh> MESHES=new WeakHashMap<>();
     private static Mesh build(TubeSegmentEntity segment,List<Direction> dirs){
         Vec3 av=vector(dirs.get(0)),dv=vector(dirs.get(1));Vec3 a=CENTER.add(av.scale(.5)),d=CENTER.add(dv.scale(.5));
-        Vec3 b=a.subtract(av.scale(.32)),c=d.subtract(dv.scale(.32));
+        Vec3 b=a.subtract(av.scale(.34)),c=d.subtract(dv.scale(.34));
         double seed=(segment.getBlockPos().asLong()^segment.getBlockPos().hashCode())%751*.17;
         List<Vec3> raw=new ArrayList<>();for(int i=0;i<=20;i++)raw.add(curve(a,b,c,d,i/20.,seed));
         double length=TransportPath.length(raw);
@@ -99,3 +98,4 @@ public final class TubeRenderer implements BlockEntityRenderer<TubeSegmentEntity
         }
     }
 }
+

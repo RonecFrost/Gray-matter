@@ -1,6 +1,7 @@
 package com.ronecfrost.graymatter;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.Direction;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.item.ItemStack;
@@ -246,34 +247,78 @@ public final class IndustryGameTests {
         tank.refundLocalNanites(1000);source.setItem(0,new ItemStack(Items.STONE,12));core.receiveEnergy(100,false);
         var a=new CoreLogistics.Endpoint(test.absolutePos(src),net.minecraft.core.Direction.UP);var b=new CoreLogistics.Endpoint(test.absolutePos(dst),net.minecraft.core.Direction.UP);
         test.assertTrue(core.logistics.add(java.util.UUID.randomUUID(),a,b,"minecraft:stone",8,0,2,true,40),"Route setup failed");
-        core.logistics.tick(core);
-        test.assertTrue(source.getItem(0).getCount()==4&&output.getItem(0).isEmpty(),"Tube escrows cargo before delivery");
+        core.logistics.tick(core);var line=core.logistics.lines.getFirst();
+        test.assertTrue(line.tubeStage==TubeNetwork.OUTBOUND&&source.getItem(0).getCount()==12&&level.getBlockState(a.approach()).isAir(),"Tube starts construction before moving items");
+        test.assertTrue(tank.localNanites(2000,true)==720&&line.tubePaid==280,"Tube reserves 200 plus 40 nanites per cell");
+        boolean formedOutputFirst=false;
+        for(int i=0;i<100&&line.phase!=CoreLogistics.CARRYING;i++){
+            core.logistics.tick(core);
+            if(level.getBlockState(b.approach()).is(Industry.TUBE.get())&&level.getBlockState(a.approach()).isAir()){
+                if(!formedOutputFirst){
+                    var savedDuringBuild=core.logistics.save(level.registryAccess());core.logistics.load(savedDuringBuild,level.registryAccess());line=core.logistics.lines.getFirst();
+                    test.assertTrue(line.tubeStage==TubeNetwork.FORMING&&line.tubeIndex==1,"Construction resumes from its persisted cell");
+                }
+                formedOutputFirst=true;
+            }
+        }
+        test.assertTrue(formedOutputFirst,"Tube forms from destination toward source");
+        test.assertTrue(source.getItem(0).getCount()==4&&output.getItem(0).isEmpty(),"Tube escrows cargo only when fully constructed");
         var tubeVisual=core.logistics.visualEntries().getFirst();
         test.assertTrue(tubeVisual.tube()&&tubeVisual.cargo().isEmpty()&&tubeVisual.population()==0&&tubeVisual.journey().size()<=9,"Tube emits only a bounded activity pulse, not visible items or nanites");
-        test.assertTrue(core.logistics.lines.getFirst().cargo.getCount()==8&&core.logistics.lines.getFirst().workers==0,"Tube payload exists only in its server-owned transit record");
+        test.assertTrue(line.cargo.getCount()==8&&line.workers==0,"Tube payload exists only in its server-owned transit record");
         for(int i=0;i<4;i++)core.logistics.tick(core);
         test.assertTrue(source.getItem(0).getCount()==4&&output.getItem(0).getCount()==8,"Tube logistics should deliver eight items after travel");
         test.assertTrue(core.logistics.visualEntries().isEmpty(),"Idle tube has no activity animation");
         test.assertTrue(core.getEnergyStored()==84,"Only successful transfers consume power");
         for(int i=0;i<50;i++)core.logistics.tick(core);test.assertTrue(source.getItem(0).getCount()==2&&output.getItem(0).getCount()==10,"Reserve must be respected");
-        var line=core.logistics.lines.getFirst();
-        test.assertTrue(line.tubeCells.size()==2&&tank.localNanites(2000,true)==800,"Tube charges 100 nanites per cell exactly once");
+        test.assertTrue(line.tubeCells.size()==2&&tank.localNanites(2000,true)==720,"Tube investment is charged once");
         var state=level.getBlockState(a.approach());test.assertTrue(state.is(Industry.TUBE.get())&&!state.getCollisionShape(level,a.approach()).isEmpty(),"Tube occupies a real collidable block");
         line.enabled=false;for(int i=0;i<120;i++)core.logistics.tick(core);
-        test.assertTrue(tank.localNanites(2000,true)==800&&TubeNetwork.valid(core,line),"Paused tube remains physically built with no upkeep");
+        test.assertTrue(tank.localNanites(2000,true)==720&&TubeNetwork.valid(core,line),"Paused tube remains physically built with no upkeep");
         line.enabled=true;test.setBlock(dst.above(),Blocks.STONE);for(int i=0;i<20;i++)core.logistics.tick(core);
         test.assertTrue(level.getBlockState(b.approach()).is(Blocks.STONE),"Rerouting must never overwrite an obstruction");
-        test.setBlock(dst.above(),Blocks.AIR);for(int i=0;i<20;i++)core.logistics.tick(core);
-        test.assertTrue(TubeNetwork.valid(core,line)&&tank.localNanites(2000,true)==800,"Reforms using its invested material");
+        test.setBlock(dst.above(),Blocks.AIR);for(int i=0;i<120;i++)core.logistics.tick(core);
+        test.assertTrue(TubeNetwork.valid(core,line)&&tank.localNanites(2000,true)==720,"Reforms using its invested material");
         var saved=core.logistics.save(level.registryAccess());core.logistics.load(saved,level.registryAccess());line=core.logistics.lines.getFirst();
-        test.assertTrue(TubeNetwork.valid(core,line)&&line.tubePaid==200,"Tube ownership and paid material persist");
+        test.assertTrue(TubeNetwork.valid(core,line)&&line.tubePaid==280,"Tube ownership and paid material persist");
         core.logistics.remove(core,line);
-        test.assertTrue(level.getBlockState(a.approach()).isAir()&&level.getBlockState(b.approach()).isAir()&&tank.localNanites(2000,true)==1000,"Dismantle recovers paid nanites and removes collision");
+        test.assertTrue(tank.localNanites(2000,true)==720&&level.getBlockState(a.approach()).is(Industry.TUBE.get()),"Dismantling does not instantly remove or refund tube");
+        boolean reclaimedFirst=false;
+        for(int i=0;i<120&&!core.logistics.lines.isEmpty();i++){
+            core.logistics.tick(core);
+            if(level.getBlockState(a.approach()).isAir()&&level.getBlockState(b.approach()).is(Industry.TUBE.get()))reclaimedFirst=true;
+        }
+        test.assertTrue(reclaimedFirst&&core.logistics.lines.isEmpty()&&level.getBlockState(a.approach()).isAir()&&level.getBlockState(b.approach()).isAir()&&tank.localNanites(2000,true)==1000,"Dismantle retracts tube and returns paid nanites only after the swarm docks");
         test.assertTrue(MachineEntity.inSignalRange(core.getBlockPos(),core.getBlockPos().offset(32,32,32))&&!MachineEntity.inSignalRange(core.getBlockPos(),core.getBlockPos().offset(33,0,0)),"Core covers an exact 65-cube");
         var tablet=new ItemStack(GrayMatter.CONTROLLER.get());ControllerItem.bind(tablet,level,core.getBlockPos());
-        var draft=RouteDraft.EMPTY.toggle(true,a.pos(),a.face()).toggle(false,b.pos(),b.face());ControllerItem.storeDraft(tablet,level,draft);
+        var draft=RouteDraft.EMPTY.toggle(true,a.pos(),a.face()).toggle(false,b.pos(),b.face()).slot(true,a.face(),4).slot(false,b.face(),6).filter("minecraft:stone");ControllerItem.storeDraft(tablet,level,draft);
         ControllerItem.bind(tablet,level,core.getBlockPos().offset(1,0,0));test.assertTrue(ControllerItem.draft(tablet,level).source()==null,"Other networks have independent drafts");
         ControllerItem.bind(tablet,level,core.getBlockPos());test.assertTrue(ControllerItem.draft(tablet,level).equals(draft),"Draft persists after network switching");
+        test.succeed();
+    }
+    @GameTest(template="furnace_test")
+    public static void preciseLogisticsSlots(GameTestHelper test){
+        var level=test.getLevel();BlockPos cp=new BlockPos(1,1,1),src=new BlockPos(2,1,1),dst=new BlockPos(2,1,2);
+        test.setBlock(cp,Industry.MACHINES.get(Industry.Kind.CREATIVE_CORE).get());test.setBlock(src,Blocks.BARREL);test.setBlock(dst,Blocks.BARREL);
+        var core=(MachineEntity)level.getBlockEntity(test.absolutePos(cp));
+        var source=(net.minecraft.world.Container)level.getBlockEntity(test.absolutePos(src));var output=(net.minecraft.world.Container)level.getBlockEntity(test.absolutePos(dst));
+        source.setItem(0,new ItemStack(Items.STONE,9));source.setItem(4,new ItemStack(Items.STONE,7));output.setItem(0,new ItemStack(Items.STONE,20));
+        var a=new CoreLogistics.Endpoint(test.absolutePos(src),Direction.UP,4);var b=new CoreLogistics.Endpoint(test.absolutePos(dst),Direction.UP,6);
+        test.assertTrue(core.logistics.add(java.util.UUID.randomUUID(),a,b,"minecraft:stone",4,3,0,false,80),"Set up exact-slot courier");
+        for(int i=0;i<100;i++)core.logistics.tick(core);
+        test.assertTrue(source.getItem(0).getCount()==9&&source.getItem(4).getCount()==4,"Only selected extraction slot used");
+        test.assertTrue(output.getItem(0).getCount()==20&&output.getItem(6).getCount()==3,"Target counts only selected output slot");
+        var saved=core.logistics.save(level.registryAccess());core.logistics.load(saved,level.registryAccess());
+        var line=core.logistics.lines.getFirst();test.assertTrue(line.from.slot()==4&&line.to.slot()==6,"Exact slots survive save/load");
+        test.setBlock(dst,Blocks.FURNACE);
+        var furnace=(net.minecraft.world.Container)level.getBlockEntity(test.absolutePos(dst));var pos=test.absolutePos(dst);
+        var input=CoreLogistics.handler(core,new CoreLogistics.Endpoint(pos,Direction.UP,0));
+        var fuel=CoreLogistics.handler(core,new CoreLogistics.Endpoint(pos,Direction.EAST,0));
+        test.assertTrue(input!=null&&fuel!=null&&input.insertItem(0,new ItemStack(Items.RAW_IRON,2),false).isEmpty()&&fuel.insertItem(0,new ItemStack(Items.COAL,3),false).isEmpty(),"Respect furnace input and fuel capability slots");
+        test.assertTrue(furnace.getItem(0).is(Items.RAW_IRON)&&furnace.getItem(1).is(Items.COAL),"Items reached correct physical furnace slots");
+        furnace.setItem(2,new ItemStack(Items.IRON_INGOT,2));
+        var result=CoreLogistics.handler(core,new CoreLogistics.Endpoint(pos,Direction.DOWN,0));
+        test.assertTrue(result!=null&&result.extractItem(0,1,false).is(Items.IRON_INGOT)&&furnace.getItem(2).getCount()==1,"Extract specifically from furnace result");
         test.succeed();
     }
     @GameTest(template="furnace_test")
@@ -390,3 +435,4 @@ public final class IndustryGameTests {
         test.succeed();
     }
 }
+

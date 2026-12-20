@@ -3,7 +3,7 @@ plugins {
     id 'net.neoforged.moddev' version '2.0.150'
 }
 group = 'com.ronecfrost.graymatter'
-version = '0.7.0-beta.9'
+version = '0.7.0-beta.10'
 base { archivesName = 'gray-matter-neoforge-1.21.1' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 neoForge {
@@ -11,3 +11,4 @@ neoForge {
     runs { client { client() }; server { server(); programArgument '--nogui' }; gameTestServer { type = 'gameTestServer'; systemProperty 'neoforge.enabledGameTestNamespaces', 'graymatter' } }
     mods { graymatter { sourceSet sourceSets.main } }
 }
+
