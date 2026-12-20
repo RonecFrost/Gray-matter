@@ -6,7 +6,7 @@ import java.util.*;
 
 /** Bounded, loaded-chunk-only route search. Direct flight first, then A* around obstacles. */
 public final class TransportPath {
-    public static final int MAX_POINTS=128,MAX_SEARCH=7000;
+    public static final int MAX_POINTS=200,MAX_SEARCH=7000;
     private record Node(BlockPos pos,int g,int f){}
     private static boolean open(MachineEntity core,BlockPos p){
         var l=core.machineLevel();if(l==null||!CoreLogistics.range(core,p)||!l.hasChunkAt(p)||l.isOutsideBuildHeight(p))return false;

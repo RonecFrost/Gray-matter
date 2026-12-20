@@ -18,7 +18,7 @@ public final class ControllerItem extends Item {
     public static boolean ready(ItemStack s){return s.getItem() instanceof ControllerItem&&energy(s)>0;}
     public static long programs(ItemStack s){
         if(!(s.getItem() instanceof ControllerItem c))return 0;
-        return c.creative?ResearchProject.all():data(s).getLong("Programs")&ResearchProject.all();
+        return c.creative?ResearchProject.creativeAll():data(s).getLong("Programs")&ResearchProject.all();
     }
     public static boolean allows(ItemStack s,ResearchProject project){return s.getItem() instanceof ControllerItem&&(programs(s)&project.bit())!=0;}
     public static boolean hasProgram(Player p,ResearchProject project){

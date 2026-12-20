@@ -65,12 +65,6 @@ public final class TransportRenderer {
         var mc=Minecraft.getInstance();if(CORES.isEmpty()||mc.level==null)return;
         Vec3 cam=event.getCamera().getPosition();float dt=event.getPartialTick().getGameTimeDeltaPartialTick(false),now=ticks+dt;
         var buffers=mc.renderBuffers().bufferSource();var pose=event.getPoseStack();Matrix4f mat=pose.last().pose();
-        var type=RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS);var sprite=mc.getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(MATERIAL);
-        VertexConsumer tubeOut=buffers.getBuffer(type);
-        for(var seen:CORES.values())if(Vec3.atCenterOf(seen.packet.core()).distanceToSqr(cam)<128*128)
-            for(var e:seen.packet.entries())if(e.tube()&&!e.connection().isEmpty()){
-                int light=LevelRenderer.getLightColor(mc.level,BlockPos.containing(e.connection().getFirst()));tube(tubeOut,mat,sprite,e.connection(),cam,light);}
-        buffers.endBatch(type);
         Vector3f rx=new Vector3f(1,0,0).rotate(event.getCamera().rotation()),uy=new Vector3f(0,1,0).rotate(event.getCamera().rotation());
         Vec3 right=new Vec3(rx.x,rx.y,rx.z),up=new Vec3(uy.x,uy.y,uy.z),normal=right.cross(up).normalize();
         var grainType=RenderType.entityCutoutNoCull(GRAIN);VertexConsumer out=buffers.getBuffer(grainType);int budget=Math.max(0,SwarmConfig.MAX_GRAINS.get()-SwarmRenderer.count());

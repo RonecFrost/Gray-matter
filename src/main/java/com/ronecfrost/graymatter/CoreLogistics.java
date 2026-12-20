@@ -19,9 +19,9 @@ final class CoreLogistics {
     static final int IDLE=0, OUTBOUND=1, CARRYING=2, SHUTTLE=3, HOME=4, REINFORCING=5;
     record Endpoint(BlockPos pos,Direction face){BlockPos approach(){return pos.relative(face);}}
     static final class Line {
-        final int id; final Endpoint from,to; final String filter; final int batch,target,reserve;
-        boolean enabled=true,tube,deleting,switching;int speed,phase,workers,recruits,workerAge,recruitAge;String status="Waiting";
-        BlockPos port;Vec3 position,recruitPosition;ItemStack cargo=ItemStack.EMPTY;
+        final int id; Endpoint from; final Endpoint to; final String filter; final int batch,target,reserve;
+        boolean enabled=true,tube,request,deleting,switching;int speed,phase,workers,recruits,workerAge,recruitAge;String status="Waiting";
+        BlockPos port,tubePort;UUID tubeToken=UUID.randomUUID();int tubePaid;List<BlockPos> tubeCells=List.of();Vec3 position,recruitPosition;ItemStack cargo=ItemStack.EMPTY;
         List<Vec3> path=List.of(),connection=List.of(),recruitPath=List.of();double distance,length,recruitDistance,recruitLength;
         Line(int id,Endpoint from,Endpoint to,String filter,int batch,int target,int reserve,boolean tube,int speed){this.id=id;this.from=from;this.to=to;this.filter=filter;this.batch=batch;this.target=target;this.reserve=reserve;this.tube=tube;this.speed=Math.clamp(speed,0,100);}
         float step(){return (tube?.14f:.11f)+(speed/100f)*.28f;}
@@ -35,12 +35,51 @@ final class CoreLogistics {
     }
     final List<Line> lines=new ArrayList<>();
     UUID owner;int nextId=1,cursor,clock;boolean hadVisual;
+    boolean ownsTube(UUID token,BlockPos pos){for(Line line:lines)if(line.tube&&line.tubeToken.equals(token)&&line.tubeCells.contains(pos))return true;return false;}
     boolean canEdit(UUID player){return owner==null||owner.equals(player);}
     boolean add(UUID player,Endpoint a,Endpoint b,String filter,int batch,int target,int reserve){return add(player,a,b,filter,batch,target,reserve,false,40);}
     boolean add(UUID player,Endpoint a,Endpoint b,String filter,int batch,int target,int reserve,boolean tube,int speed){
         if(!canEdit(player)||lines.size()>=LIMIT||a.pos.equals(b.pos)||batch<1||batch>64||target<0||target>1000000||reserve<0||reserve>1000000)return false;
         if(!filter.equals("*")){ResourceLocation id=ResourceLocation.tryParse(filter);if(id==null||BuiltInRegistries.ITEM.get(id)==Items.AIR)return false;filter=id.toString();}
         if(owner==null)owner=player;lines.add(new Line(nextId++,a,b,filter,batch,target,reserve,tube,speed));return true;
+    }
+    boolean addRequest(UUID player,Endpoint to,String filter,int batch,int target,int reserve,int speed){
+        if(!canEdit(player)||lines.size()>=LIMIT||batch<1||batch>64||target<1||target>1000000||reserve<0||reserve>1000000)return false;
+        ResourceLocation id=ResourceLocation.tryParse(filter);if(id==null||BuiltInRegistries.ITEM.get(id)==Items.AIR)return false;
+        if(owner==null)owner=player;Line line=new Line(nextId++,to,to,id.toString(),batch,target,reserve,false,speed);line.request=true;lines.add(line);return true;
+    }
+    private boolean findRequestSource(MachineEntity core,Line line){
+        IItemHandler dest=handler(core,line.to);
+        if(dest==null){line.status="Request destination unavailable";return false;}
+        if(count(dest,line.filter)>=line.target){line.status="Requested quantity satisfied";line.from=line.to;return false;}
+        if(!(core.machineLevel() instanceof ServerLevel level))return false;
+        int cx=core.getBlockPos().getX()>>4,cz=core.getBlockPos().getZ()>>4,r=MachineEntity.SIGNAL_RANGE/16+1;
+        Set<BlockPos> protectedOutputs=new HashSet<>();for(Line l:lines)if(l.request)protectedOutputs.add(l.to.pos);
+        List<BlockPos> inventoryPositions=new ArrayList<>();
+        for(int x=cx-r;x<=cx+r;x++)for(int z=cz-r;z<=cz+r;z++){
+            var chunk=level.getChunkSource().getChunkNow(x,z);if(chunk==null)continue;
+            for(var be:chunk.getBlockEntities().values()){
+                BlockPos pos=be.getBlockPos();
+                if(!range(core,pos)||protectedOutputs.contains(pos)||be instanceof TubeSegmentEntity)continue;
+                if(be instanceof MachineEntity m&&(m.isCore()||m.kind()==Industry.Kind.RESEARCH||m.kind()==Industry.Kind.RACK))continue;
+                // The adjacent half of a large chest is the same inventory.
+                var state=level.getBlockState(pos);
+                if(state.getBlock() instanceof net.minecraft.world.level.block.ChestBlock&&state.hasProperty(net.minecraft.world.level.block.ChestBlock.TYPE)&&state.getValue(net.minecraft.world.level.block.ChestBlock.TYPE)!=net.minecraft.world.level.block.state.properties.ChestType.SINGLE&&protectedOutputs.contains(pos.relative(net.minecraft.world.level.block.ChestBlock.getConnectedDirection(state))))continue;
+                inventoryPositions.add(pos);
+            }
+        }
+        inventoryPositions.sort(Comparator.comparingDouble(pos->pos.distSqr(line.to.pos)));
+        int tries=0;
+        for(BlockPos pos:inventoryPositions){
+            if(tries++>=512)break;
+            for(Direction face:Direction.values()){
+                Endpoint source=new Endpoint(pos,face);IItemHandler h=handler(core,source);
+                if(h==null||h==dest||count(h,line.filter)<=line.reserve)continue;
+                line.from=source;Pick pick=preview(core,line);
+                if(pick!=null&&!connection(core,line).isEmpty())return true;
+            }
+        }
+        line.from=line.to;line.status="No matching accessible inventory";return false;
     }
     static boolean range(MachineEntity core,BlockPos p){return MachineEntity.inSignalRange(core.getBlockPos(),p);}
     static IItemHandler handler(MachineEntity core,Endpoint p){
@@ -51,7 +90,7 @@ final class CoreLogistics {
     private static int count(IItemHandler h,String filter){
         long n=0;for(int i=0;i<Math.min(h.getSlots(),4096);i++){ItemStack s=h.getStackInSlot(i);if(matches(s,filter))n+=s.getCount();}return (int)Math.min(Integer.MAX_VALUE,n);
     }
-    private static List<MachineEntity> ports(MachineEntity core,boolean outgoing){
+    static List<MachineEntity> ports(MachineEntity core,boolean outgoing){
         if(!(core.machineLevel() instanceof ServerLevel level))return new ArrayList<>();
         int cx=core.getBlockPos().getX()>>4,cz=core.getBlockPos().getZ()>>4,r=MachineEntity.SIGNAL_RANGE/16+1;
         List<MachineEntity> ports=new ArrayList<>();
@@ -61,7 +100,7 @@ final class CoreLogistics {
         }
         return ports;
     }
-    private static MachineEntity portAt(MachineEntity core,BlockPos p){
+    static MachineEntity portAt(MachineEntity core,BlockPos p){
         var l=core.machineLevel();return p!=null&&range(core,p)&&l.hasChunkAt(p)&&l.getBlockEntity(p) instanceof MachineEntity m&&m.kind()==Industry.Kind.PORT?m:null;
     }
     private record Pick(int slot,int count){}
@@ -111,13 +150,14 @@ final class CoreLogistics {
         }
         return null;
     }
-    private static void start(MachineEntity core,Line line){
+    private void start(MachineEntity core,Line line){
         if(!line.working())return;
+        if(line.request&&line.cargo.isEmpty()&&!findRequestSource(core,line))return;
         if(handler(core,line.from)==null||handler(core,line.to)==null){line.connection=List.of();line.status="Endpoint unavailable";return;}
         Pick pick=line.cargo.isEmpty()?preview(core,line):null;
         if(!line.tube&&line.cargo.isEmpty()&&pick==null)return;
-        var route=line.tube&&!line.connection.isEmpty()?line.connection:connection(core,line);
-        if(line.tube)line.connection=route;
+        if(line.tube&&!TubeNetwork.ensure(core,line))return;
+        var route=line.tube?line.connection:connection(core,line);
         if(route.isEmpty()){line.status="No clear path";return;}
         // Legacy beta.4 cargo may already be escrowed, with no live population to restore.
         if(!line.cargo.isEmpty()){line.journey(route,CARRYING);line.status="Resuming saved cargo";return;}
@@ -205,9 +245,10 @@ final class CoreLogistics {
         line.stopJourney();line.status="Swarm docked";
     }
     // User cancellation retires an active swarm rather than duplicating or instantly refunding it.
-    void remove(MachineEntity core,Line line){line.deleting=true;line.enabled=false;if(line.phase==IDLE&&line.cargo.isEmpty())lines.remove(line);core.setChanged();}
+    void remove(MachineEntity core,Line line){line.deleting=true;line.enabled=false;if(line.phase==IDLE&&line.cargo.isEmpty()){TubeNetwork.dismantle(core,line);lines.remove(line);}core.setChanged();}
     void switchMode(MachineEntity core,Line line){
-        if(line.phase==IDLE&&line.cargo.isEmpty()){line.tube=!line.tube;line.connection=List.of();line.status="Waiting";}
+        if(line.request)return;
+        if(line.phase==IDLE&&line.cargo.isEmpty()){if(line.tube)TubeNetwork.dismantle(core,line);line.tube=!line.tube;line.connection=List.of();line.status="Waiting";}
         else {line.switching=!line.switching;line.status=line.switching?"Retiring swarm before mode change":"Mode change cancelled";}
         core.setChanged();
     }
@@ -220,7 +261,7 @@ final class CoreLogistics {
                 var port=portAt(core,line.port);if(port!=null)remaining-=port.returnNanites(remaining,false);
                 if(remaining>0&&core.machineLevel() instanceof ServerLevel l){var tank=new ItemStack(GrayMatter.STORAGE.get());ReservoirItem.set(tank,remaining);Block.popResource(l,core.getBlockPos(),tank);}
             }
-            line.cargo=ItemStack.EMPTY;line.stopJourney();
+            line.cargo=ItemStack.EMPTY;line.stopJourney();TubeNetwork.dismantle(core,line);
         }
     }
     private static void advanceReinforcements(MachineEntity core,Line line,int clock){
@@ -239,6 +280,7 @@ final class CoreLogistics {
         }
     }
     private static void advance(MachineEntity core,Line line,int clock){
+        if(line.tube){advanceTube(core,line);return;}
         if(line.phase==REINFORCING){advanceReinforcements(core,line,clock);return;}
         if(line.path.isEmpty()&&(clock+line.id)%10==0){
             if(line.phase==HOME){if(!planHome(core,line))return;}
@@ -261,6 +303,16 @@ final class CoreLogistics {
                 default->line.stopJourney();
             }
         }
+    }
+    private static void advanceTube(MachineEntity core,Line line){
+        if(line.connection.isEmpty())return;
+        if(line.path.isEmpty())line.journey(line.connection,CARRYING);
+        double next=Math.min(line.length,line.distance+line.step());Vec3 pos=TransportPath.point(line.path,next);
+        if(!TubeNetwork.canAdvance(core,line,line.position,pos)){
+            line.clearPath();line.connection=List.of();line.status="Tube rerouting";return;
+        }
+        line.distance=next;line.position=pos;
+        if(next>=line.length)deliver(core,line);
     }
     // Count deployed time separately for the working swarm and the incoming swarm.
     // Creative cores and infinite tanks still show the same lifecycle with unlimited supply.
@@ -289,21 +341,20 @@ final class CoreLogistics {
         boolean dirty=false;
         for(var iter=lines.iterator();iter.hasNext();){
             Line line=iter.next();
+            if(line.tube&&(clock+line.id)%10==0&&(line.working()||line.phase!=IDLE)){
+                if(!TubeNetwork.valid(core,line)){line.clearPath();line.connection=List.of();TubeNetwork.ensure(core,line);}
+                else if(line.connection.isEmpty())line.connection=TubeNetwork.centers(line.tubeCells);
+            }
             if(line.phase!=IDLE){
                 if(degrade(core,line))dirty=true;
                 if(!line.working()&&!line.tube&&line.workers>0&&line.cargo.isEmpty()&&line.recruits==0&&(line.phase==OUTBOUND||line.phase==SHUTTLE))finish(core,line);
                 if(clock%20==0)dirty=true;
                 // Idle tubes still re-route; couriers replan only from the point they have actually reached.
-                if(line.tube&&clock%10==0&&!line.connection.isEmpty()&&!TransportPath.valid(core,line.connection))line.connection=List.of();
                 if(line.phase!=IDLE)advance(core,line,clock);
             }
             if(line.phase==IDLE&&line.cargo.isEmpty()){
-                if(line.deleting){iter.remove();dirty=true;continue;}
-                if(line.switching){line.switching=false;line.tube=!line.tube;line.connection=List.of();line.status="Waiting";dirty=true;}
-            }
-            if(line.tube&&(clock+line.id)%10==0){
-                if(!line.connection.isEmpty()&&!TransportPath.valid(core,line.connection))line.connection=List.of();
-                if(line.working()&&line.connection.isEmpty())line.connection=connection(core,line);
+                if(line.deleting){TubeNetwork.dismantle(core,line);iter.remove();dirty=true;continue;}
+                if(line.switching){if(line.tube)TubeNetwork.dismantle(core,line);line.switching=false;line.tube=!line.tube;line.connection=List.of();line.status="Waiting";dirty=true;}
             }
         }
         if(dirty)core.setChanged();
@@ -316,10 +367,10 @@ final class CoreLogistics {
         if(clock%3==0&&(!lines.isEmpty()||hadVisual)){
             List<TransportVisuals.Entry> visual=new ArrayList<>();
             for(var l:lines){
-                if(l.phase!=IDLE||l.enabled&&l.tube&&!l.connection.isEmpty()){
+                if(l.phase!=IDLE){
                     List<Vec3> path=l.path.isEmpty()&&l.position!=null?List.of(l.position):l.path;
                     int n=l.tube?0:l.workers;
-                    visual.add(new TransportVisuals.Entry(l.id,l.tube,visualConnection(l),path,(float)l.distance,l.step(),l.phase,l.cargo.copy(),n));
+                    visual.add(new TransportVisuals.Entry(l.id,l.tube,List.of(),path,(float)l.distance,l.step(),l.phase,l.cargo.copy(),n));
                 }
                 if(l.recruits>0&&l.recruitPosition!=null){
                     List<Vec3> path=l.recruitPath.isEmpty()?List.of(l.recruitPosition):l.recruitPath;
@@ -338,7 +389,7 @@ final class CoreLogistics {
     CompoundTag save(HolderLookup.Provider reg){
         CompoundTag tag=new CompoundTag();if(owner!=null)tag.putUUID("Owner",owner);tag.putInt("Next",nextId);ListTag list=new ListTag();
         for(var l:lines){
-            CompoundTag n=new CompoundTag();n.putInt("Id",l.id);n.putLong("From",l.from.pos.asLong());n.putInt("FromFace",l.from.face.get3DDataValue());n.putLong("To",l.to.pos.asLong());n.putInt("ToFace",l.to.face.get3DDataValue());n.putString("Filter",l.filter);n.putInt("Batch",l.batch);n.putInt("Target",l.target);n.putInt("Reserve",l.reserve);n.putBoolean("Enabled",l.enabled);n.putBoolean("Tube",l.tube);n.putInt("Speed",l.speed);n.put("Cargo",l.cargo.saveOptional(reg));
+            CompoundTag n=new CompoundTag();n.putInt("Id",l.id);n.putLong("From",l.from.pos.asLong());n.putInt("FromFace",l.from.face.get3DDataValue());n.putLong("To",l.to.pos.asLong());n.putInt("ToFace",l.to.face.get3DDataValue());n.putString("Filter",l.filter);n.putInt("Batch",l.batch);n.putInt("Target",l.target);n.putInt("Reserve",l.reserve);n.putBoolean("Enabled",l.enabled);n.putBoolean("Tube",l.tube);n.putBoolean("Request",l.request);n.putUUID("TubeToken",l.tubeToken);n.putInt("TubePaid",l.tubePaid);n.putLongArray("TubeCells",l.tubeCells.stream().mapToLong(BlockPos::asLong).toArray());if(l.tubePort!=null)n.putLong("TubePort",l.tubePort.asLong());n.putInt("Speed",l.speed);n.put("Cargo",l.cargo.saveOptional(reg));
             n.putInt("Phase",l.phase);n.putInt("Workers",l.workers);n.putInt("Recruits",l.recruits);n.putInt("WorkerAge",l.workerAge);n.putInt("RecruitAge",l.recruitAge);n.putBoolean("Deleting",l.deleting);n.putBoolean("Switching",l.switching);
             if(l.port!=null)n.putLong("HomePort",l.port.asLong());savePos(n,"Position",l.position);savePos(n,"RecruitPosition",l.recruitPosition);list.add(n);
         }
@@ -349,7 +400,9 @@ final class CoreLogistics {
         for(int i=0;i<Math.min(LIMIT,list.size());i++){
             var n=list.getCompound(i);String filter=n.getString("Filter");if(filter.length()>128)continue;
             var l=new Line(n.getInt("Id"),new Endpoint(BlockPos.of(n.getLong("From")),Direction.from3DDataValue(n.getInt("FromFace"))),new Endpoint(BlockPos.of(n.getLong("To")),Direction.from3DDataValue(n.getInt("ToFace"))),filter,Math.clamp(n.getInt("Batch"),1,64),Math.clamp(n.getInt("Target"),0,1000000),Math.clamp(n.getInt("Reserve"),0,1000000),n.getBoolean("Tube"),n.contains("Speed")?n.getInt("Speed"):40);
-            if(l.from.pos.equals(l.to.pos))continue;l.enabled=n.getBoolean("Enabled");l.cargo=ItemStack.parseOptional(reg,n.getCompound("Cargo"));
+            l.request=n.getBoolean("Request");if(l.request)l.tube=false;
+            if(n.hasUUID("TubeToken"))l.tubeToken=n.getUUID("TubeToken");l.tubePaid=Math.clamp(n.getInt("TubePaid"),0,TubeNetwork.MAX_CELLS*TubeNetwork.COST);l.tubePort=n.contains("TubePort")?BlockPos.of(n.getLong("TubePort")):null;
+            l.tubeCells=Arrays.stream(n.getLongArray("TubeCells")).limit(TubeNetwork.MAX_CELLS).mapToObj(BlockPos::of).toList();if(l.from.pos.equals(l.to.pos)&&!l.request)continue;l.enabled=n.getBoolean("Enabled");l.cargo=ItemStack.parseOptional(reg,n.getCompound("Cargo"));
             l.phase=Math.clamp(n.getInt("Phase"),0,REINFORCING);l.workers=Math.clamp(n.getInt("Workers"),0,l.desired());l.recruits=Math.clamp(n.getInt("Recruits"),0,l.desired()-l.workers);
             l.workerAge=Math.clamp(n.getInt("WorkerAge"),0,DECAY_TICKS-1);l.recruitAge=Math.clamp(n.getInt("RecruitAge"),0,DECAY_TICKS-1);
             l.deleting=n.getBoolean("Deleting");l.switching=n.getBoolean("Switching");

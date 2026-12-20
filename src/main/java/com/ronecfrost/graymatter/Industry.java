@@ -20,7 +20,11 @@ public final class Industry {
     static DeferredHolder<BlockEntityType<?>,BlockEntityType<MachineEntity>> ENTITY;
     public static DeferredItem<ResourceTankItem> PORTABLE_MATERIAL;
     static DeferredBlock<SteelFrameBlock> STEEL_FRAME;
+    public static DeferredBlock<TubeSegmentBlock> TUBE;
+    public static DeferredHolder<BlockEntityType<?>,BlockEntityType<TubeSegmentEntity>> TUBE_ENTITY;
     static void register(){
+        TUBE=GrayMatter.BLOCKS.register("nanotube_segment",()->new TubeSegmentBlock(BlockBehaviour.Properties.of().strength(.4f).noOcclusion().noLootTable().replaceable().sound(net.minecraft.world.level.block.SoundType.METAL)));
+        TUBE_ENTITY=GrayMatter.BLOCK_ENTITIES.register("nanotube_segment",()->BlockEntityType.Builder.of(TubeSegmentEntity::new,TUBE.get()).build(null));
         for(String metal:List.of("tin","molybdenum")){
             part("raw_"+metal);part(metal+"_ingot");
             for(String prefix:List.of("","deepslate_")){

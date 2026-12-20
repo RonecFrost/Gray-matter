@@ -159,21 +159,28 @@ public final class IndustryGameTests {
     @GameTest(template="furnace_test")
     public static void researchCapacityAndProgress(GameTestHelper test){
         ResearchState r=new ResearchState();
-        test.assertTrue(!r.start(ResearchProject.MAPPING),"Research needs memory");
+        test.assertTrue(!r.start(ResearchProject.NANOTUBES),"Research needs memory");
         r.capacity=1024;r.cpu=1000;
-        test.assertTrue(!r.start(ResearchProject.BUILD),"Prerequisites must be respected");
-        test.assertTrue(r.start(ResearchProject.MAPPING)&&r.start(ResearchProject.POWER),"Parallel projects can start");
+        test.assertTrue(!r.start(ResearchProject.BUILD),"Retired placeholder projects cannot start");
+        test.assertTrue(r.start(ResearchProject.NANOTUBES)&&r.start(ResearchProject.REQUESTS),"Parallel projects can start");
         r.advance();
-        test.assertTrue(r.progress[ResearchProject.MAPPING.ordinal()]==500&&r.progress[ResearchProject.POWER.ordinal()]==500,"RU/s must be shared");
-        r.pause(ResearchProject.MAPPING);
-        test.assertTrue(r.used()==128,"Paused progress must retain memory");
+        test.assertTrue(r.progress[ResearchProject.NANOTUBES.ordinal()]==500&&r.progress[ResearchProject.REQUESTS.ordinal()]==500,"RU/s must be shared");
+        r.pause(ResearchProject.NANOTUBES);
+        test.assertTrue(r.used()==320,"Paused progress must retain memory");
         r.advance();
-        test.assertTrue(r.progress[ResearchProject.MAPPING.ordinal()]==500,"Paused project must not advance");
+        test.assertTrue(r.progress[ResearchProject.NANOTUBES.ordinal()]==500,"Paused project must not advance");
         r.instant=true;r.unlimited=true;
-        test.assertTrue(r.start(ResearchProject.MAPPING),"Creative research resumes");
-        test.assertTrue((r.completed&ResearchProject.MAPPING.bit())!=0,"Creative processor completes instantly");
+        test.assertTrue(r.start(ResearchProject.NANOTUBES),"Creative research resumes");
+        test.assertTrue((r.completed&ResearchProject.NANOTUBES.bit())!=0,"Creative processor completes instantly");
         ResearchState loaded=new ResearchState();loaded.load(r.save());
         test.assertTrue(loaded.completed==r.completed&&loaded.active==r.active,"Library survives save/load");
+        var tablet=new ItemStack(GrayMatter.CONTROLLER.get());
+        test.assertTrue(!ControllerItem.allows(tablet,ResearchProject.NANOTUBES)&&!ControllerItem.allows(tablet,ResearchProject.REQUESTS),"Fresh survival tablet has no logistics upgrades");
+        ControllerItem.install(tablet,r.completed);
+        test.assertTrue(ControllerItem.allows(tablet,ResearchProject.NANOTUBES)&&!ControllerItem.allows(tablet,ResearchProject.REQUESTS),"Only researched projects install");
+        var creative=new ItemStack(GrayMatter.CREATIVE_CONTROLLER.get());
+        test.assertTrue(ControllerItem.allows(creative,ResearchProject.BUILD)&&ControllerItem.allows(creative,ResearchProject.REQUESTS),"Creative tablet retains all test apps");
+        test.assertTrue(Long.bitCount(ResearchProject.all())==2,"Only the two requested research projects remain");
         test.succeed();
     }
     @GameTest(template="furnace_test")
@@ -186,7 +193,7 @@ public final class IndustryGameTests {
         test.assertTrue(rack.itemCapability().insertItem(1,new ItemStack(Industry.PARTS.get("creative_memory").get()),false).isEmpty(),"Rack accepts creative memory");
         table.refreshResearch();
         test.assertTrue(table.research.instant&&table.research.unlimited,"Adjacent rack provides creative modules");
-        test.assertTrue(table.research.start(ResearchProject.FABRICATION),"Creative project researches instantly");
+        test.assertTrue(table.research.start(ResearchProject.NANOTUBES),"Creative project researches instantly");
         test.succeed();
     }
 
@@ -216,10 +223,10 @@ public final class IndustryGameTests {
     public static void wirelessLogisticsAndCreativeStorage(GameTestHelper test){
         var level=test.getLevel();BlockPos cp=new BlockPos(1,1,1),src=new BlockPos(2,1,1),dst=new BlockPos(2,1,2),np=new BlockPos(1,1,2);
         test.setBlock(cp,Industry.MACHINES.get(Industry.Kind.CORE).get());test.setBlock(src,Blocks.BARREL);test.setBlock(dst,Blocks.BARREL);
-        test.setBlock(np,Industry.MACHINES.get(Industry.Kind.CREATIVE_NANITE_TANK).get());
+        test.setBlock(np,Industry.MACHINES.get(Industry.Kind.NANITE_TANK).get());test.setBlock(np.above(),Industry.MACHINES.get(Industry.Kind.PORT).get());
         var core=(MachineEntity)level.getBlockEntity(test.absolutePos(cp));var tank=(MachineEntity)level.getBlockEntity(test.absolutePos(np));
         var source=(net.minecraft.world.Container)level.getBlockEntity(test.absolutePos(src));var output=(net.minecraft.world.Container)level.getBlockEntity(test.absolutePos(dst));
-        source.setItem(0,new ItemStack(Items.STONE,12));core.receiveEnergy(100,false);
+        tank.refundLocalNanites(1000);source.setItem(0,new ItemStack(Items.STONE,12));core.receiveEnergy(100,false);
         var a=new CoreLogistics.Endpoint(test.absolutePos(src),net.minecraft.core.Direction.UP);var b=new CoreLogistics.Endpoint(test.absolutePos(dst),net.minecraft.core.Direction.UP);
         test.assertTrue(core.logistics.add(java.util.UUID.randomUUID(),a,b,"minecraft:stone",8,0,2,true,40),"Route setup failed");
         core.logistics.tick(core);
@@ -228,7 +235,19 @@ public final class IndustryGameTests {
         test.assertTrue(source.getItem(0).getCount()==4&&output.getItem(0).getCount()==8,"Tube logistics should deliver eight items after travel");
         test.assertTrue(core.getEnergyStored()==84,"Only successful transfers consume power");
         for(int i=0;i<50;i++)core.logistics.tick(core);test.assertTrue(source.getItem(0).getCount()==2&&output.getItem(0).getCount()==10,"Reserve must be respected");
-        test.assertTrue(tank.localNanites(900000,false)==900000&&tank.localNanites(900000,false)==900000,"Creative nanites must never deplete");
+        var line=core.logistics.lines.getFirst();
+        test.assertTrue(line.tubeCells.size()==2&&tank.localNanites(2000,true)==800,"Tube charges 100 nanites per cell exactly once");
+        var state=level.getBlockState(a.approach());test.assertTrue(state.is(Industry.TUBE.get())&&!state.getCollisionShape(level,a.approach()).isEmpty(),"Tube occupies a real collidable block");
+        line.enabled=false;for(int i=0;i<120;i++)core.logistics.tick(core);
+        test.assertTrue(tank.localNanites(2000,true)==800&&TubeNetwork.valid(core,line),"Paused tube remains physically built with no upkeep");
+        line.enabled=true;test.setBlock(dst.above(),Blocks.STONE);for(int i=0;i<20;i++)core.logistics.tick(core);
+        test.assertTrue(level.getBlockState(b.approach()).is(Blocks.STONE),"Rerouting must never overwrite an obstruction");
+        test.setBlock(dst.above(),Blocks.AIR);for(int i=0;i<20;i++)core.logistics.tick(core);
+        test.assertTrue(TubeNetwork.valid(core,line)&&tank.localNanites(2000,true)==800,"Reforms using its invested material");
+        var saved=core.logistics.save(level.registryAccess());core.logistics.load(saved,level.registryAccess());line=core.logistics.lines.getFirst();
+        test.assertTrue(TubeNetwork.valid(core,line)&&line.tubePaid==200,"Tube ownership and paid material persist");
+        core.logistics.remove(core,line);
+        test.assertTrue(level.getBlockState(a.approach()).isAir()&&level.getBlockState(b.approach()).isAir()&&tank.localNanites(2000,true)==1000,"Dismantle recovers paid nanites and removes collision");
         test.assertTrue(MachineEntity.inSignalRange(core.getBlockPos(),core.getBlockPos().offset(32,32,32))&&!MachineEntity.inSignalRange(core.getBlockPos(),core.getBlockPos().offset(33,0,0)),"Core covers an exact 65-cube");
         var tablet=new ItemStack(GrayMatter.CONTROLLER.get());ControllerItem.bind(tablet,level,core.getBlockPos());
         var draft=RouteDraft.EMPTY.toggle(true,a.pos(),a.face()).toggle(false,b.pos(),b.face());ControllerItem.storeDraft(tablet,level,draft);
@@ -329,6 +348,24 @@ public final class IndustryGameTests {
         test.assertTrue(line.phase==CoreLogistics.IDLE&&line.workers==0&&line.recruits==0,"Surviving group docks after reinforcement and pause");
         test.assertTrue(tank.localNanites(1000,true)==390,"Only timed degradation is lost; every surviving nanite returned");
         test.assertTrue(!output.getItem(0).isEmpty(),"Many successful deliveries occurred without material charges");
+        test.succeed();
+    }
+
+    @GameTest(template="furnace_test")
+    public static void requestingInventoryMultipleRules(GameTestHelper test){
+        var level=test.getLevel();BlockPos cp=new BlockPos(1,1,1),a=new BlockPos(2,1,1),b=new BlockPos(2,1,2),dst=new BlockPos(1,1,2);
+        test.setBlock(cp,Industry.MACHINES.get(Industry.Kind.CREATIVE_CORE).get());test.setBlock(a,Blocks.BARREL);test.setBlock(b,Blocks.BARREL);test.setBlock(dst,Blocks.BARREL);
+        var core=(MachineEntity)level.getBlockEntity(test.absolutePos(cp));var sa=(net.minecraft.world.Container)level.getBlockEntity(test.absolutePos(a));var sb=(net.minecraft.world.Container)level.getBlockEntity(test.absolutePos(b));var out=(net.minecraft.world.Container)level.getBlockEntity(test.absolutePos(dst));
+        sa.setItem(0,new ItemStack(Items.SLIME_BALL,3));sb.setItem(0,new ItemStack(Items.SLIME_BALL,8));sb.setItem(1,new ItemStack(Items.PRISMARINE_SHARD,12));
+        var dest=new CoreLogistics.Endpoint(test.absolutePos(dst),net.minecraft.core.Direction.UP);var owner=java.util.UUID.randomUUID();
+        test.assertTrue(!core.logistics.addRequest(owner,dest,"*",16,4,0,40),"Requests need an exact item ID");
+        test.assertTrue(core.logistics.addRequest(owner,dest,"minecraft:slime_ball",16,5,0,40)&&core.logistics.addRequest(owner,dest,"minecraft:prismarine_shard",16,3,0,40),"One chest may have multiple requests");
+        for(int i=0;i<500;i++)core.logistics.tick(core);
+        int slime=0,prismarine=0;for(int i=0;i<out.getContainerSize();i++){var stack=out.getItem(i);if(stack.is(Items.SLIME_BALL))slime+=stack.getCount();if(stack.is(Items.PRISMARINE_SHARD))prismarine+=stack.getCount();}
+        test.assertTrue(slime==5&&prismarine==3,"Requests automatically source exact amounts without explicit inputs");
+        test.assertTrue(core.logistics.lines.stream().allMatch(l->l.request&&l.phase==CoreLogistics.IDLE),"Satisfied request jobs dock");
+        var data=core.logistics.save(level.registryAccess());core.logistics.load(data,level.registryAccess());
+        test.assertTrue(core.logistics.lines.size()==2&&core.logistics.lines.stream().allMatch(l->l.request),"Request rules survive reload");
         test.succeed();
     }
 }

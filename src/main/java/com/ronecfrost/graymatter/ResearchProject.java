@@ -25,7 +25,9 @@ public enum ResearchProject {
     DESTRUCTIVE("Destructive construction",false,20000,128,3,0,"tnt",false,BUILD,MINING),
     DISASSEMBLY("Disassembly",false,0,0,3,2,"diamond_pickaxe",true,MINING),
     HARVEST("Environmental harvesting",false,0,0,4,2,"coal",true,DISASSEMBLY),
-    LOGISTICS_2("Advanced logistics",false,0,0,4,0,"minecart",true,INTERCONNECT);
+    LOGISTICS_2("Advanced logistics",false,0,0,4,0,"minecart",true,INTERCONNECT),
+    NANOTUBES("Nanotubes",false,8000,128,0,0,"nano_port",false),
+    REQUESTS("Requesting inventories",false,12000,192,0,1,"hopper",false);
 
     public final String label,icon; public final boolean hardware,planned;public final int cost,memory,column,row;
     public final ResearchProject[] requires;
@@ -34,7 +36,9 @@ public enum ResearchProject {
     }
     public long bit(){return 1L<<ordinal();}
     public boolean prerequisites(long bits){for(var p:requires)if((bits&p.bit())==0)return false;return true;}
-    public static long all(){long n=0;for(var p:values())if(!p.planned)n|=p.bit();return n;}
+    public boolean available(){return this==NANOTUBES||this==REQUESTS;}
+    public static long all(){long n=0;for(var p:values())if(p.available())n|=p.bit();return n;}
+    public static long creativeAll(){long n=0;for(var p:values())if(!p.planned)n|=p.bit();return n;}
     public static int memory(long mask){int n=0;for(var p:values())if((mask&p.bit())!=0)n+=p.memory;return n;}
     public Item iconItem(){
         if(icon.equals("nanomaterial"))return GrayMatter.MATERIAL.get().asItem();

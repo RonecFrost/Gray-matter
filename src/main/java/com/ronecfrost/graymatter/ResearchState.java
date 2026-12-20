@@ -11,7 +11,7 @@ final class ResearchState {
     long reserved(){long bits=completed|active;for(var p:ResearchProject.values())if(progress[p.ordinal()]>0)bits|=p.bit();return bits;}
     int used(){return ResearchProject.memory(reserved());}
     boolean start(ResearchProject p){
-        if(p.planned||(completed&p.bit())!=0||!p.prerequisites(completed))return false;
+        if(!p.available()||(completed&p.bit())!=0||!p.prerequisites(completed))return false;
         if((active&p.bit())!=0)return true;
         if(Long.bitCount(active)>=8||!unlimited&&ResearchProject.memory(reserved()|p.bit())>capacity)return false;
         active|=p.bit();
@@ -42,6 +42,7 @@ final class ResearchState {
     CompoundTag save(){
         CompoundTag tag=new CompoundTag();
         for(var p:ResearchProject.values()){
+            if(!p.available())continue;
             CompoundTag n=new CompoundTag();n.putBoolean("Done",(completed&p.bit())!=0);n.putBoolean("Running",(active&p.bit())!=0);n.putInt("Progress",progress[p.ordinal()]);tag.put(p.name(),n);
         }
         return tag;
@@ -49,7 +50,7 @@ final class ResearchState {
     void load(CompoundTag tag){
         completed=0;active=0;Arrays.fill(progress,0);
         for(var p:ResearchProject.values()){
-            if(p.planned)continue;
+            if(!p.available())continue;
             var n=tag.getCompound(p.name());progress[p.ordinal()]=Math.clamp(n.getInt("Progress"),0,p.cost);
             if(n.getBoolean("Done")){completed|=p.bit();progress[p.ordinal()]=p.cost;}
             else if(n.getBoolean("Running")&&Long.bitCount(active)<8)active|=p.bit();
