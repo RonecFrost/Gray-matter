@@ -3,22 +3,29 @@ import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.core.BlockPos;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
+import java.util.*;
 
-public record ResearchSnapshot(int menu,long completed,long active,int[] progress,int cpu,int capacity,int used,int racks,boolean instant,boolean unlimited,long tablet,boolean hasTablet,String status) implements CustomPacketPayload{
+public record ResearchSnapshot(int menu,long completed,long active,int[] progress,int cpu,int capacity,int used,int racks,boolean instant,boolean unlimited,long tablet,boolean hasTablet,String status,List<DriveInfo> drives,long tabletCapacity) implements CustomPacketPayload{
+    public record DriveInfo(String id,String name,int capacity,int used,boolean unlimited,long files,long completed,long active,BlockPos rack,int slot){}
     public static final Type<ResearchSnapshot> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(GrayMatter.ID,"research_snapshot"));
     public static final StreamCodec<RegistryFriendlyByteBuf,ResearchSnapshot> CODEC=new StreamCodec<>(){
         public ResearchSnapshot decode(RegistryFriendlyByteBuf b){
             int menu=b.readVarInt();long completed=b.readLong(),active=b.readLong();int[] progress=new int[ResearchProject.values().length];
             for(int i=0;i<progress.length;i++)progress[i]=b.readVarInt();
-            return new ResearchSnapshot(menu,completed,active,progress,b.readVarInt(),b.readVarInt(),b.readVarInt(),b.readVarInt(),b.readBoolean(),b.readBoolean(),b.readLong(),b.readBoolean(),b.readUtf(180));
+            int cpu=b.readVarInt(),capacity=b.readVarInt(),used=b.readVarInt(),racks=b.readVarInt();boolean instant=b.readBoolean(),unlimited=b.readBoolean();long tablet=b.readLong();boolean has=b.readBoolean();String status=b.readUtf(180);long tabletCapacity=b.readLong();
+            int count=b.readVarInt();if(count<0||count>2048)throw new IllegalArgumentException("Invalid drive count");List<DriveInfo> drives=new ArrayList<>();
+            for(int i=0;i<count;i++)drives.add(new DriveInfo(b.readUtf(36),b.readUtf(24),b.readVarInt(),b.readVarInt(),b.readBoolean(),b.readLong(),b.readLong(),b.readLong(),b.readBlockPos(),b.readVarInt()));
+            return new ResearchSnapshot(menu,completed,active,progress,cpu,capacity,used,racks,instant,unlimited,tablet,has,status,List.copyOf(drives),tabletCapacity);
         }
         public void encode(RegistryFriendlyByteBuf b,ResearchSnapshot p){
             b.writeVarInt(p.menu);b.writeLong(p.completed);b.writeLong(p.active);
             for(int n:p.progress)b.writeVarInt(n);
-            b.writeVarInt(p.cpu);b.writeVarInt(p.capacity);b.writeVarInt(p.used);b.writeVarInt(p.racks);b.writeBoolean(p.instant);b.writeBoolean(p.unlimited);b.writeLong(p.tablet);b.writeBoolean(p.hasTablet);b.writeUtf(p.status,180);
+            b.writeVarInt(p.cpu);b.writeVarInt(p.capacity);b.writeVarInt(p.used);b.writeVarInt(p.racks);b.writeBoolean(p.instant);b.writeBoolean(p.unlimited);b.writeLong(p.tablet);b.writeBoolean(p.hasTablet);b.writeUtf(p.status,180);b.writeLong(p.tabletCapacity);
+            b.writeVarInt(p.drives.size());for(var d:p.drives){b.writeUtf(d.id(),36);b.writeUtf(d.name(),24);b.writeVarInt(d.capacity());b.writeVarInt(d.used());b.writeBoolean(d.unlimited());b.writeLong(d.files());b.writeLong(d.completed());b.writeLong(d.active());b.writeBlockPos(d.rack());b.writeVarInt(d.slot());}
         }
     };
     public Type<ResearchSnapshot> type(){return TYPE;}
-    public static void handle(ResearchSnapshot p,IPayloadContext ctx){ctx.enqueueWork(()->com.ronecfrost.graymatter.client.ResearchScreen.receive(p));}
+    public static void handle(ResearchSnapshot p,IPayloadContext ctx){ctx.enqueueWork(()->{com.ronecfrost.graymatter.client.ResearchScreen.receive(p);com.ronecfrost.graymatter.client.DriveScreen.receive(p);});}
 }

@@ -345,7 +345,7 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
 
     /** Connect face-adjacent racks, including rack chains. A rack cluster belongs to the lowest-position table if shared. */
     void refreshResearch(){
-        if(level==null||kind()!=Industry.Kind.RESEARCH)return;
+        if(level==null||(kind()!=Industry.Kind.RESEARCH&&!isCore()))return;
         List<MachineEntity> racks=new ArrayList<>();Set<BlockPos> seen=new HashSet<>();ArrayDeque<BlockPos> queue=new ArrayDeque<>();
         seen.add(worldPosition);for(Direction d:Direction.values())queue.add(worldPosition.relative(d));
         BlockPos owner=worldPosition;
@@ -358,16 +358,19 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
             if(racks.size()>=512){overflow=true;break;}
             racks.add(m);for(Direction d:Direction.values())queue.add(pos.relative(d));
         }
-        research.cpu=0;research.capacity=0;research.instant=false;research.unlimited=false;research.racks=0;
-        if(overflow||!owner.equals(worldPosition))return;
+        research.cpu=0;research.instant=false;research.racks=0;
+        research.attach(overflow?List.of():racks);
+        if(overflow)return;
         research.racks=racks.size();
+        if(kind()!=Industry.Kind.RESEARCH)return;
+        if(research.migrateLegacy())setChanged();
+        if(!owner.equals(worldPosition))return;
         for(var rack:racks){
-            research.capacity+=rack.componentCount("tier1_memory")*1024;
-            research.unlimited|=rack.componentCount("creative_memory")>0;
             research.instant|=rack.componentCount("creative_processor")>0;
-            if(rack.active)research.cpu+=rack.componentCount("tier1_processor")*1000;
+            if(rack.active)research.cpu+=rack.componentCount("tier1_processor");
         }
     }
+    long storagePrograms(){refreshResearch();return research.completed;}
     private int insertMaterial(String id,int amount,boolean simulate){
         return id.isEmpty()||id.startsWith("!")?0:insertStock(id,amount,simulate);
     }
@@ -489,13 +492,13 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
         };
     }
     @Override protected void saveAdditional(CompoundTag t,HolderLookup.Provider reg){
-        super.saveAdditional(t,reg);if(kind()==Industry.Kind.RESEARCH)t.put("Research",research.save());if(isCore())t.put("Logistics",logistics.save(reg));t.putBoolean("MachineSlotsV2",!needsMigration);t.putString("CoreName",coreName);
+        super.saveAdditional(t,reg);if(kind()==Industry.Kind.RESEARCH){t.putBoolean("DriveStorageV1",true);t.put("ResearchMigration",research.saveLegacy());}if(isCore())t.put("Logistics",logistics.save(reg));t.putBoolean("MachineSlotsV2",!needsMigration);t.putString("CoreName",coreName);
         CompoundTag feed=new CompoundTag();feedstock.forEach(feed::putInt);t.put("Feedstock",feed);
         for(int i=0;i<9;i++)t.put("Recovery"+i,recovery.getItem(i).saveOptional(reg));t.putInt("Energy",energy);t.putInt("Burn",burn);t.putInt("Progress",progress);t.putInt("Tin",tin);t.putInt("Stock",stock);t.putString("Material",material);
         for(int i=0;i<9;i++)t.put("Slot"+i,inventory.getItem(i).saveOptional(reg));
     }
     @Override protected void loadAdditional(CompoundTag t,HolderLookup.Provider reg){
-        super.loadAdditional(t,reg);if(kind()==Industry.Kind.RESEARCH)research.load(t.getCompound("Research"));if(isCore())logistics.load(t.getCompound("Logistics"),reg);
+        super.loadAdditional(t,reg);if(kind()==Industry.Kind.RESEARCH)research.loadLegacy(t.getCompound(t.getBoolean("DriveStorageV1")?"ResearchMigration":"Research"));if(isCore())logistics.load(t.getCompound("Logistics"),reg);
         needsMigration=!t.getBoolean("MachineSlotsV2")&&slotCount(kind())>0;
         String saved=t.getString("CoreName");if(!saved.isBlank())coreName=saved.substring(0,Math.min(24,saved.length()));
         feedstock.clear();CompoundTag feed=t.getCompound("Feedstock");for(String id:feed.getAllKeys())feed(id,Math.max(0,feed.getInt(id)));

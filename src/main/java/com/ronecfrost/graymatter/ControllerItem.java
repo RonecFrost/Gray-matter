@@ -26,9 +26,17 @@ public final class ControllerItem extends Item {
         for(int i=0;i<p.getInventory().getContainerSize();i++){ItemStack s=p.getInventory().getItem(i);if(ready(s)&&allows(s,project))return true;}
         return false;
     }
-    static void install(ItemStack s,long programs){
-        if(!(s.getItem() instanceof ControllerItem c)||c.creative)return;
-        var tag=data(s);tag.putLong("Programs",(programs(s)|programs)&ResearchProject.all());s.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.of(tag));
+    public static long storageCapacity(ItemStack s){return s.getItem() instanceof ControllerItem c?(c.creative?Long.MAX_VALUE:MemorySize.TIER1):0;}
+    public static int storageUsed(ItemStack s){return ResearchProject.memory(programs(s)&ResearchProject.all());}
+    static boolean install(ItemStack s,long programs){
+        if(!(s.getItem() instanceof ControllerItem c)||c.creative)return false;
+        long next=(programs(s)|programs)&ResearchProject.all();
+        if(ResearchProject.memory(next)>storageCapacity(s))return false;
+        var tag=data(s);tag.putLong("Programs",next);s.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.of(tag));return true;
+    }
+    static boolean uninstall(ItemStack s,ResearchProject p){
+        if(!(s.getItem() instanceof ControllerItem c)||c.creative||!allows(s,p))return false;
+        var tag=data(s);tag.putLong("Programs",programs(s)&~p.bit());s.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.of(tag));return true;
     }
     static ItemStack findTablet(Player p){
         if(p.getMainHandItem().getItem() instanceof ControllerItem)return p.getMainHandItem();
@@ -138,6 +146,7 @@ public final class ControllerItem extends Item {
         if(creative)lines.add(Component.literal("Creative: all programs unlocked; no research required").withStyle(net.minecraft.ChatFormatting.AQUA));
         var tag=stack.getOrDefault(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.EMPTY).copyTag();
         lines.add(Component.literal(tag.contains("CorePosition")?"Core: "+tag.getString("CoreDimension")+" "+net.minecraft.core.BlockPos.of(tag.getLong("CorePosition")).toShortString():"Right-click a core to link"));
+        lines.add(Component.literal("Storage: "+MemorySize.format(storageUsed(stack))+" / "+MemorySize.format(storageCapacity(stack))));
         lines.add(Component.literal("R: tablet | "+Long.bitCount(programs(stack))+" researched programs"));
     }
 }

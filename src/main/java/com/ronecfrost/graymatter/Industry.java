@@ -49,7 +49,17 @@ public final class Industry {
         var b=GrayMatter.BLOCKS.register(name,()->new Block(BlockBehaviour.Properties.of().strength(hardness,6f).requiresCorrectToolForDrops()));
         DISPLAY.add(GrayMatter.ITEMS.register(name,()->new BlockItem(b.get(),new Item.Properties())));
     }
-    private static void part(String name){var p=GrayMatter.ITEMS.register(name,()->new Item(new Item.Properties()));PARTS.put(name,p);DISPLAY.add(p);}
+    private static void part(String name){
+        var p=GrayMatter.ITEMS.register(name,()->{
+            if(name.equals("tier1_memory")||name.equals("creative_memory"))return new ResearchDriveItem(name.equals("creative_memory"));
+            if(name.equals("tier1_processor")||name.equals("creative_processor"))return new Item(new Item.Properties()){
+                @Override public void appendHoverText(ItemStack stack,TooltipContext context,List<net.minecraft.network.chat.Component> lines,TooltipFlag flag){
+                    lines.add(net.minecraft.network.chat.Component.literal(name.equals("creative_processor")?"Processing power: Instant research":"Processing power: 1 RU/s"));
+                }
+            };
+            return new Item(new Item.Properties());
+        });PARTS.put(name,p);DISPLAY.add(p);
+    }
     private static void machine(Kind kind,String name){
         var b=GrayMatter.BLOCKS.register(name,()->kind==Kind.PORT?new NanoPortBlock(BlockBehaviour.Properties.of().strength(4f,6f).requiresCorrectToolForDrops().noOcclusion()):new MachineBlock(kind,BlockBehaviour.Properties.of().strength(4f,6f).requiresCorrectToolForDrops().noOcclusion()));
         MACHINES.put(kind,b);DeferredItem<BlockItem> i=GrayMatter.ITEMS.register(name,()->new BlockItem(b.get(),new Item.Properties()){

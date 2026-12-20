@@ -26,7 +26,7 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
     }
     private static boolean unlocked(ServerPlayer p,MachineEntity core,ResearchProject project){
         var tablet=p.getMainHandItem().getItem() instanceof ControllerItem?p.getMainHandItem():p.getOffhandItem();
-        return core!=null&&(core.creativeCore()||ControllerItem.allows(tablet,project));
+        return core!=null&&(core.creativeCore()||ControllerItem.allows(tablet,project)||(core.storagePrograms()&project.bit())!=0);
     }
     private static boolean settingsValid(LogisticsCommand m){return !m.filter.isBlank()&&m.batch>=1&&m.batch<=64&&m.target>=0&&m.target<=1000000&&m.reserve>=0&&m.reserve<=1000000;}
     private static boolean endpoint(ServerPlayer p,MachineEntity core,CoreLogistics.Endpoint e,net.minecraft.world.item.ItemStack tablet,boolean near){

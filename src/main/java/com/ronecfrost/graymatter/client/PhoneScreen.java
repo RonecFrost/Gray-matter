@@ -90,7 +90,7 @@ public final class PhoneScreen extends Screen {
         TechUi.window(g,width,height,x,y,w,h);
         g.drawString(font,"NANITE TABLET",x+8,y+8,TechUi.ACCENT,false);
         var stack=tablet();String power=stack.getItem() instanceof ControllerItem c&&c.unlocksAllPrograms()?"Unlimited":ControllerItem.energy(stack)+" FE";
-        g.drawString(font,power,x+8,y+19,TechUi.MUTED,false);
+        g.drawString(font,font.plainSubstrByWidth(power+" | "+MemorySize.format(ControllerItem.storageUsed(stack))+" / "+MemorySize.format(ControllerItem.storageCapacity(stack)),w-110),x+8,y+19,TechUi.MUTED,false);
         if(drawer){
             List<CoreList.Entry> list=filtered();netPage=Math.clamp(netPage,0,Math.max(0,(list.size()-1)/netRows));
             String info=waiting?"Scanning / connecting...":"Home: "+home;

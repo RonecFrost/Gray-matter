@@ -29,6 +29,7 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
                 addRenderableWidget(TechUi.button(Component.literal(">"),b->{if(programData!=null)programPage=Math.min(Math.max(0,(programData.entries().size()-1)),programPage+1);}).bounds(leftPos+140,topPos+65,23,16).build());queryPrograms();return;
             }
             addRenderableWidget(TechUi.button(Component.literal("Programs"),b->{programs=true;programPage=0;rebuildWidgets();}).bounds(leftPos+8,topPos+75,68,16).build());
+            addRenderableWidget(TechUi.button(Component.literal("Drives"),b->minecraft.setScreen(new DriveScreen(menu,this,""))).bounds(leftPos+80,topPos+75,64,16).build());
             coreName=addRenderableWidget(new EditBox(font,leftPos+8,topPos+29,112,18,Component.literal("Network name")));
             coreName.setMaxLength(24);coreName.setFilter(s->s.chars().allMatch(c->c>=32&&c<127));coreName.setTextColor(TechUi.TEXT);nameLoaded=false;
             addRenderableWidget(TechUi.button(Component.literal("Save"),b->PacketDistributor.sendToServer(new CoreCommand(0,net.minecraft.core.BlockPos.ZERO,coreName.getValue()))).bounds(leftPos+124,topPos+29,44,18).build());
@@ -86,8 +87,8 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
             for(int i=0;i<4;i++)text(g,Integer.toString(i+1),4,29+i*19,TechUi.MUTED);
             text(g,v(MachineMenu.ACTIVE)>0?"ONLINE":"OFFLINE",37,23,v(MachineMenu.ACTIVE)>0?TechUi.GREEN:TechUi.MUTED);
             label(g,"CPU  "+v(MachineMenu.CPU)+"   RAM  "+v(MachineMenu.MEMORY),37,37);
-            label(g,"Compute / s",37,49);value(g,v(MachineMenu.CREATIVE_CPU)>0?"Instant":fmt(v(MachineMenu.ACTIVE)>0?v(MachineMenu.CPU)*1000:0),37,59);
-            label(g,"Memory capacity",37,71);value(g,v(MachineMenu.CREATIVE_MEMORY)>0?"Unlimited":fmt(v(MachineMenu.MEMORY)*1024),37,81);
+            label(g,"Compute / s",37,49);value(g,v(MachineMenu.CREATIVE_CPU)>0?"Instant":fmt(v(MachineMenu.ACTIVE)>0?v(MachineMenu.CPU):0)+" RU/s",37,59);
+            label(g,"Memory capacity",37,71);value(g,v(MachineMenu.CREATIVE_MEMORY)>0?"Unlimited":MemorySize.format(v(MachineMenu.MEMORY)*MemorySize.TIER1),37,81);
             label(g,"Data: 0 B/s",37,93);
             bar(g,149,26,16,70,v(MachineMenu.ENERGY),64000,TechUi.BLUE,true);
             value(g,fmt(v(MachineMenu.ENERGY))+" FE",96,99);

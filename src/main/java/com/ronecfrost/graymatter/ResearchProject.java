@@ -26,8 +26,8 @@ public enum ResearchProject {
     DISASSEMBLY("Disassembly",false,0,0,3,2,"diamond_pickaxe",true,MINING),
     HARVEST("Environmental harvesting",false,0,0,4,2,"coal",true,DISASSEMBLY),
     LOGISTICS_2("Advanced logistics",false,0,0,4,0,"minecart",true,INTERCONNECT),
-    NANOTUBES("Nanotubes",false,8000,128,0,0,"nano_port",false),
-    REQUESTS("Requesting inventories",false,12000,192,0,1,"hopper",false);
+    NANOTUBES("Nanotubes",false,600,1000,0,0,"nano_port",false),
+    REQUESTS("Requesting inventories",false,1800,4000,0,1,"hopper",false);
 
     public final String label,icon; public final boolean hardware,planned;public final int cost,memory,column,row;
     public final ResearchProject[] requires;

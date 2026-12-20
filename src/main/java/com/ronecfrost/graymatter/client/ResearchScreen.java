@@ -17,18 +17,22 @@ public final class ResearchScreen extends AbstractContainerScreen<MachineMenu>{
     private int x,y,w,h,scroll,clock,viewW,viewH=94;
     private ResearchProject selected=ResearchProject.NANOTUBES;
     private EditBox search;
-    private Button run,download,upload;
+    private Button run,download,upload,driveChoice;
+    private String driveId="";
+    void selectDrive(String id){driveId=id;}
+    private String driveName(){if(state!=null)for(var d:state.drives())if(d.id().equals(driveId))return d.name();return "Auto";}
     private String message="",query="";
     public ResearchScreen(MachineMenu menu,Inventory inventory,Component title){super(menu,inventory,title);imageWidth=320;imageHeight=228;}
-    private void send(int action,int project){PacketDistributor.sendToServer(new ResearchCommand(action,project));}
+    private void send(int action,int project){PacketDistributor.sendToServer(new ResearchCommand(action,project,driveId,""));}
     public static void receive(ResearchSnapshot m){
         if(Minecraft.getInstance().screen instanceof ResearchScreen s&&s.menu.containerId==m.menu()){
-            s.state=m;if(!m.status().isEmpty())s.message=m.status();
+            s.state=m;if(m.drives().stream().noneMatch(d->d.id().equals(s.driveId)))s.driveId="";if(!m.status().isEmpty())s.message=m.status();
         }
     }
     @Override protected void init(){
         imageWidth=Math.min(380,width-8);imageHeight=Math.min(230,height-8);
         super.init();x=leftPos;y=topPos;w=imageWidth;h=imageHeight;viewW=w-16;viewH=Math.max(65,h-137);
+        button("Drives",x+w-60,y+5,52,18,()->minecraft.setScreen(new DriveScreen(menu,this,driveId)));
         button("Hardware",x+8,y+28,66,18,()->{hardware=true;scroll=0;selected=ResearchProject.NANOTUBES;});
         button("Software",x+77,y+28,66,18,()->{hardware=false;scroll=0;selected=ResearchProject.NANOTUBES;});
         search=addRenderableWidget(new EditBox(font,x+149,y+28,w-157,18,Component.literal("Search technology")));
@@ -36,10 +40,11 @@ public final class ResearchScreen extends AbstractContainerScreen<MachineMenu>{
         search.setResponder(s->{query=s;scroll=0;for(var p:ResearchProject.values())if(p.available()&&!s.isBlank()&&p.label.toLowerCase(Locale.ROOT).contains(s.toLowerCase(Locale.ROOT))){selected=p;hardware=p.hardware;scroll=Math.max(0,p.column*100-viewW/2);break;}});
         button("<",x+8,y+50+viewH,22,17,()->scroll=Math.max(0,scroll-100));
         button(">",x+w-30,y+50+viewH,22,17,()->scroll=Math.min(Math.max(0,500-viewW),scroll+100));
+        driveChoice=button("Save: Auto",x+w-89,y+h-74,81,18,()->{if(state==null)return;var ds=state.drives();int i=-1;for(int j=0;j<ds.size();j++)if(ds.get(j).id().equals(driveId))i=j;driveId=i+1<ds.size()?ds.get(i+1).id():"";});
         run=button("Start",x+w-89,y+h-53,81,20,()->{if(state!=null&&(state.active()&selected.bit())!=0)send(2,selected.ordinal());else send(1,selected.ordinal());});
         int bw=(w-28)/2;
-        download=button("Install to tablet",x+8,y+h-25,bw,19,()->send(3,0));
-        upload=button("Import from tablet",x+12+bw,y+h-25,bw,19,()->send(4,0));
+        download=button("Install to tablet",x+8,y+h-25,bw,19,()->send(3,selected.ordinal()));
+        upload=button("Import from tablet",x+12+bw,y+h-25,bw,19,()->send(4,selected.ordinal()));
         send(0,0);
     }
     private Button button(String t,int bx,int by,int bw,int bh,Runnable f){return addRenderableWidget(TechUi.button(Component.literal(t),b->f.run()).bounds(bx,by,bw,bh).build());}
@@ -56,8 +61,8 @@ public final class ResearchScreen extends AbstractContainerScreen<MachineMenu>{
         TechUi.panel(g,x,y,w,h);
         g.drawString(font,"RESEARCH TABLE",x+8,y+6,TechUi.ACCENT,false);
         String cpu=state==null?"--":state.instant()?"Instant":String.format(Locale.ROOT,"%,d RU/s",state.cpu());
-        String ram=state==null?"--":state.used()+" / "+(state.unlimited()?"unlimited":Integer.toString(state.capacity()));
-        g.drawString(font,font.plainSubstrByWidth(cpu+"   |   Memory: "+ram,w-16),x+8,y+17,TechUi.TEXT,false);
+        String ram=state==null?"--":MemorySize.format(state.used())+" / "+MemorySize.format(state.unlimited()?Long.MAX_VALUE:state.capacity());
+        g.drawString(font,font.plainSubstrByWidth(cpu+"   |   Memory: "+ram,w-76),x+8,y+17,TechUi.TEXT,false);
         g.fill(x+8,y+49,x+w-8,y+49+viewH,TechUi.SLOT);
         g.enableScissor(x+8,y+49,x+w-8,y+49+viewH);
         for(var p:ResearchProject.values())if(p.available()&&p.hardware==hardware){
@@ -83,7 +88,7 @@ public final class ResearchScreen extends AbstractContainerScreen<MachineMenu>{
         int dy=y+h-70;
         if(hardware){g.drawString(font,"No hardware research currently available.",x+8,dy,TechUi.MUTED,false);return;}
         g.drawString(font,font.plainSubstrByWidth(selected.label,w-100),x+8,dy,TechUi.ACCENT,false);
-        String info=selected.planned?"Future upgrade":completed(selected)?"Completed":String.format(Locale.ROOT,"%,d / %,d RU   |   %d memory",progress(selected),selected.cost,selected.memory);
+        String info=selected.planned?"Future upgrade":completed(selected)?"Completed":String.format(Locale.ROOT,"%,d / %,d RU | %s",progress(selected),selected.cost,MemorySize.format(selected.memory));
         g.drawString(font,font.plainSubstrByWidth(info,w-100),x+8,dy+11,TechUi.TEXT,false);
         String req=selected.requires.length==0?"No prerequisites":"Requires: "+String.join(", ",Arrays.stream(selected.requires).map(p->p.label).toList());
         g.drawString(font,font.plainSubstrByWidth(message.isEmpty()?req:message,w-100),x+8,dy+23,message.isEmpty()?TechUi.MUTED:TechUi.AMBER,false);
@@ -91,11 +96,11 @@ public final class ResearchScreen extends AbstractContainerScreen<MachineMenu>{
     @Override protected void renderLabels(GuiGraphics g,int mx,int my){}
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
         if(run!=null){run.setMessage(Component.literal(active(selected)?"Pause":completed(selected)?"Complete":selected.planned?"Planned":"Research"));
-            run.active=state!=null&&!hardware&&selected.available()&&!selected.planned&&!completed(selected)&&(active(selected)||selected.prerequisites(state.completed()));download.active=state!=null&&state.hasTablet();upload.active=download.active;}
+            run.active=state!=null&&!hardware&&selected.available()&&!selected.planned&&!completed(selected)&&(active(selected)||selected.prerequisites(state.completed()));driveChoice.setMessage(Component.literal(font.plainSubstrByWidth("Save: "+driveName(),75)));driveChoice.active=state!=null&&!state.drives().isEmpty();download.active=state!=null&&!hardware&&state.hasTablet()&&completed(selected);upload.active=state!=null&&!hardware&&state.hasTablet()&&(state.tablet()&selected.bit())!=0;}
         super.render(g,mx,my,partial);
         if(mx>=x+8&&mx<x+w-8&&my>=y+49&&my<y+49+viewH){
             for(var p:ResearchProject.values())if(p.available()&&p.hardware==hardware&&mx>=nx(p)&&mx<nx(p)+91&&my>=ny(p)&&my<ny(p)+nh()){
-                List<Component> lines=new ArrayList<>();lines.add(Component.literal(p.label));lines.add(Component.literal(p==ResearchProject.NANOTUBES?"Permanent paid-for item tubes":p==ResearchProject.REQUESTS?"Output-only exact inventory requests":""));lines.add(Component.literal(p.planned?"Not yet implemented":p.cost+" RU | "+p.memory+" memory"));for(var req:p.requires)lines.add(Component.literal((completed(req)?"Complete: ":"Requires: ")+req.label));g.renderComponentTooltip(font,lines,mx,my);break;
+                List<Component> lines=new ArrayList<>();lines.add(Component.literal(p.label));lines.add(Component.literal(p==ResearchProject.NANOTUBES?"Permanent paid-for item tubes":p==ResearchProject.REQUESTS?"Output-only exact inventory requests":""));lines.add(Component.literal(p.planned?"Not yet implemented":p.cost+" RU | "+MemorySize.format(p.memory)));for(var req:p.requires)lines.add(Component.literal((completed(req)?"Complete: ":"Requires: ")+req.label));g.renderComponentTooltip(font,lines,mx,my);break;
             }
         }
     }
