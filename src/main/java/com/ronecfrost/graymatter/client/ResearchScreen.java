@@ -100,7 +100,7 @@ public final class ResearchScreen extends AbstractContainerScreen<MachineMenu>{
         super.render(g,mx,my,partial);
         if(mx>=x+8&&mx<x+w-8&&my>=y+49&&my<y+49+viewH){
             for(var p:ResearchProject.values())if(p.available()&&p.hardware==hardware&&mx>=nx(p)&&mx<nx(p)+91&&my>=ny(p)&&my<ny(p)+nh()){
-                List<Component> lines=new ArrayList<>();lines.add(Component.literal(p.label));lines.add(Component.literal(p==ResearchProject.NANOTUBES?"Permanent paid-for item tubes":p==ResearchProject.REQUESTS?"Output-only exact inventory requests":p==ResearchProject.FILE_MANAGEMENT?"Universal program folders and organization":""));lines.add(Component.literal(p.planned?"Not yet implemented":p.cost+" RU | "+MemorySize.format(p.memory)));for(var req:p.requires)lines.add(Component.literal((completed(req)?"Complete: ":"Requires: ")+req.label));g.renderComponentTooltip(font,lines,mx,my);break;
+                List<Component> lines=new ArrayList<>();lines.add(Component.literal(p.label));lines.add(Component.literal(p==ResearchProject.NANOTUBES?"Permanent item tubes; 5 N per stack":p==ResearchProject.REQUESTS?"Output-only exact inventory requests":p==ResearchProject.FILE_MANAGEMENT?"Universal program folders and organization":p==ResearchProject.POWER_CABLES?"Transmit Forge Energy between machines":p==ResearchProject.DATA_CABLES?"Connect remote racks, cores and research":p==ResearchProject.LIQUID_PIPES?"Transfer fluids and cool server racks":""));lines.add(Component.literal(p.planned?"Not yet implemented":p.cost+" RU | "+MemorySize.format(p.memory)));for(var req:p.requires)lines.add(Component.literal((completed(req)?"Complete: ":"Requires: ")+req.label));g.renderComponentTooltip(font,lines,mx,my);break;
             }
         }
     }
@@ -115,4 +115,5 @@ public final class ResearchScreen extends AbstractContainerScreen<MachineMenu>{
         return super.mouseScrolled(mx,my,dx,dy);
     }
 }
+
 

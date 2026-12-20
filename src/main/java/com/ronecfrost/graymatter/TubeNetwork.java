@@ -41,7 +41,7 @@ final class TubeNetwork {
         return List.of();
     }
     static boolean valid(MachineEntity core,CoreLogistics.Line line){
-        if(line.tubeStage!=READY||line.tubeCells.isEmpty()||CoreLogistics.handler(core,line.from)==null||CoreLogistics.handler(core,line.to)==null)return false;
+        if(line.tubeStage!=READY||line.tubeCells.isEmpty()||!UtilityTransport.endpoints(core,line))return false;
         for(BlockPos p:line.tubeCells)if(!own(core,line,p))return false;
         return true;
     }
@@ -62,7 +62,7 @@ final class TubeNetwork {
     static boolean ensure(MachineEntity core,CoreLogistics.Line line){
         if(line.tubeStage!=READY)return false;
         if(valid(core,line)){line.connection=centers(line.tubeCells);return true;}
-        if(CoreLogistics.handler(core,line.from)==null||CoreLogistics.handler(core,line.to)==null){line.status="Tube endpoint unavailable";return false;}
+        if(!UtilityTransport.endpoints(core,line)){line.status="Tube endpoint unavailable";return false;}
         var cells=find(core,line);if(cells.isEmpty()){line.status="No clear tube path";return false;}
         int additional=Math.max(0,cost(cells.size())-line.tubePaid);if(!fund(core,line,additional))return false;
         var level=core.machineLevel();var old=line.tubeCells;Set<BlockPos> next=new HashSet<>(cells);line.tubeCells=cells;
@@ -114,7 +114,7 @@ final class TubeNetwork {
         var cells=l.tubeCells;BlockPos pos=cells.get(index);if(!open(core,l,pos))return false;
         Direction a=index==0?l.from.face().getOpposite():direction(pos,cells.get(index-1));
         Direction b=index==cells.size()-1?l.to.face().getOpposite():direction(pos,cells.get(index+1));
-        var level=core.machineLevel();var state=Industry.TUBE.get().connected(a,b);
+        var level=core.machineLevel();var state=Industry.TUBE.get().connected(a,b,ConduitType.of(l.filter));
         if(!level.getBlockState(pos).equals(state))level.setBlock(pos,state,Block.UPDATE_ALL);
         if(level.getBlockEntity(pos) instanceof TubeSegmentEntity segment){segment.assign(core.getBlockPos(),l.tubeToken);return true;}
         return false;
@@ -187,4 +187,5 @@ final class TubeNetwork {
         line.tubePort=null;line.tubeStage=READY;line.tubeIndex=line.tubeStep=0;line.tubeEffectPosition=null;clearFlight(line);core.setChanged();
     }
 }
+
 

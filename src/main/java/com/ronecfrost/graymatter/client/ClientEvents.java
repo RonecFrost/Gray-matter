@@ -62,7 +62,7 @@ public final class ClientEvents {
         hudText(g,mc,"Nanites: "+Supplies.display(mc.player),x+8,y+32,inner,TechUi.TEXT);
         if(LogisticsScreen.selecting()||!ControllerClient.toolUnlocked()){
             hudText(g,mc,LogisticsScreen.selecting()?"LOGISTICS / SELECT ENDPOINT":"No active fabrication program",x+8,y+50,inner,TechUi.ACCENT);
-            hudText(g,mc,LogisticsScreen.selecting()?"Shift+right-click inventory | R: draft":menuKey+": open tablet",x+8,y+68,inner,TechUi.TEXT);
+            hudText(g,mc,LogisticsScreen.selecting()?"Shift+right-click endpoint | R: draft":menuKey+": open tablet",x+8,y+68,inner,TechUi.TEXT);
             return;
         }
         BuildShape shape=ControllerClient.tool;
@@ -193,6 +193,7 @@ public final class ClientEvents {
         @SubscribeEvent public static void particles(RegisterParticleProvidersEvent event){event.registerSpriteSet(GrayMatter.SWARM.get(),NaniteParticle.Provider::new);event.registerSpriteSet(GrayMatter.FAST_SWARM.get(),NaniteParticle.Provider::new);event.registerSpriteSet(GrayMatter.TENDRIL.get(),NaniteParticle.Provider::new);}
     }
 }
+
 
 
 

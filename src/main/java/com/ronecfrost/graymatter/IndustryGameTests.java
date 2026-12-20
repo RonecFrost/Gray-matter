@@ -198,7 +198,7 @@ public final class IndustryGameTests {
         test.assertTrue(ControllerItem.uninstall(tablet,ResearchProject.NANOTUBES)&&ControllerItem.storageUsed(tablet)==0,"Remove tablet file");
         var creative=new ItemStack(GrayMatter.CREATIVE_CONTROLLER.get());
         test.assertTrue(ControllerItem.allows(creative,ResearchProject.BUILD)&&ControllerItem.allows(creative,ResearchProject.REQUESTS),"Creative tablet retains all test apps");
-        test.assertTrue(Long.bitCount(ResearchProject.all())==3&&ResearchProject.FILE_MANAGEMENT.cost==200&&ResearchProject.FILE_MANAGEMENT.memory==700,"Universal file management costs 200 RU and 700 MB");
+        test.assertTrue(Long.bitCount(ResearchProject.all())==6&&ResearchProject.FILE_MANAGEMENT.cost==200&&ResearchProject.FILE_MANAGEMENT.memory==700,"Universal file management costs 200 RU and 700 MB");
         r.instant=true;
         test.assertTrue(r.start(ResearchProject.FILE_MANAGEMENT,d)&&r.completedOn(ResearchProject.FILE_MANAGEMENT,d),"File management research is a normal stored program");
         test.assertTrue(ControllerItem.install(tablet,ResearchProject.FILE_MANAGEMENT.bit())&&ControllerItem.storageUsed(tablet)==700,"File management installed on tablet requires 700 MB");
@@ -274,33 +274,87 @@ public final class IndustryGameTests {
         test.assertTrue(core.logistics.visualEntries().isEmpty(),"Idle tube has no activity animation");
         test.assertTrue(core.getEnergyStored()==84,"Only successful transfers consume power");
         for(int i=0;i<50;i++)core.logistics.tick(core);test.assertTrue(source.getItem(0).getCount()==2&&output.getItem(0).getCount()==10,"Reserve must be respected");
-        test.assertTrue(line.tubeCells.size()==2&&tank.localNanites(2000,true)==720,"Tube investment is charged once");
+        test.assertTrue(line.tubeCells.size()==2&&tank.localNanites(2000,true)==710,"Two successful stacks cost five nanites each; construction charged once");
         var state=level.getBlockState(a.approach());test.assertTrue(state.is(Industry.TUBE.get())&&!state.getCollisionShape(level,a.approach()).isEmpty(),"Tube occupies a real collidable block");
         line.enabled=false;for(int i=0;i<120;i++)core.logistics.tick(core);
-        test.assertTrue(tank.localNanites(2000,true)==720&&TubeNetwork.valid(core,line),"Paused tube remains physically built with no upkeep");
+        test.assertTrue(tank.localNanites(2000,true)==710&&TubeNetwork.valid(core,line),"Paused tube remains physically built with no upkeep");
         int routeId=line.id;var edit=core.logistics.editDraft(line).settings(line.filter,4,line.target,line.reserve,true,60,false).named("Steel supply");
         test.assertTrue(core.logistics.queueEdit(core,core.logistics.owner,edit),"Queue a settings-only tube edit");
         core.logistics.tick(core);
-        test.assertTrue(line.id==routeId&&line.batch==4&&line.speed==60&&line.displayName().equals("Steel supply")&&line.pendingEdit==null&&TubeNetwork.valid(core,line)&&tank.localNanites(2000,true)==720,"Editing tube settings preserves built tube and investment");
+        test.assertTrue(line.id==routeId&&line.batch==4&&line.speed==60&&line.displayName().equals("Steel supply")&&line.pendingEdit==null&&TubeNetwork.valid(core,line)&&tank.localNanites(2000,true)==710,"Editing tube settings preserves built tube and investment");
         line.enabled=true;test.setBlock(dst.above(),Blocks.STONE);for(int i=0;i<20;i++)core.logistics.tick(core);
         test.assertTrue(level.getBlockState(b.approach()).is(Blocks.STONE),"Rerouting must never overwrite an obstruction");
         test.setBlock(dst.above(),Blocks.AIR);for(int i=0;i<120;i++)core.logistics.tick(core);
-        test.assertTrue(TubeNetwork.valid(core,line)&&tank.localNanites(2000,true)==720,"Reforms using its invested material");
+        test.assertTrue(TubeNetwork.valid(core,line)&&tank.localNanites(2000,true)==710,"Reforms using its invested material");
         var saved=core.logistics.save(level.registryAccess());core.logistics.load(saved,level.registryAccess());line=core.logistics.lines.getFirst();
         test.assertTrue(TubeNetwork.valid(core,line)&&line.tubePaid==280,"Tube ownership and paid material persist");
         core.logistics.remove(core,line);
-        test.assertTrue(tank.localNanites(2000,true)==720&&level.getBlockState(a.approach()).is(Industry.TUBE.get()),"Dismantling does not instantly remove or refund tube");
+        test.assertTrue(tank.localNanites(2000,true)==710&&level.getBlockState(a.approach()).is(Industry.TUBE.get()),"Dismantling does not instantly remove or refund tube");
         boolean reclaimedFirst=false;
         for(int i=0;i<120&&!core.logistics.lines.isEmpty();i++){
             core.logistics.tick(core);
             if(level.getBlockState(a.approach()).isAir()&&level.getBlockState(b.approach()).is(Industry.TUBE.get()))reclaimedFirst=true;
         }
-        test.assertTrue(reclaimedFirst&&core.logistics.lines.isEmpty()&&level.getBlockState(a.approach()).isAir()&&level.getBlockState(b.approach()).isAir()&&tank.localNanites(2000,true)==1000,"Dismantle retracts tube and returns paid nanites only after the swarm docks");
+        test.assertTrue(reclaimedFirst&&core.logistics.lines.isEmpty()&&level.getBlockState(a.approach()).isAir()&&level.getBlockState(b.approach()).isAir()&&tank.localNanites(2000,true)==990,"Dismantle retracts tube and returns paid nanites only after the swarm docks");
         test.assertTrue(MachineEntity.inSignalRange(core.getBlockPos(),core.getBlockPos().offset(32,32,32))&&!MachineEntity.inSignalRange(core.getBlockPos(),core.getBlockPos().offset(33,0,0)),"Core covers an exact 65-cube");
         var tablet=new ItemStack(GrayMatter.CONTROLLER.get());ControllerItem.bind(tablet,level,core.getBlockPos());
         var draft=RouteDraft.EMPTY.toggle(true,a.pos(),a.face()).toggle(false,b.pos(),b.face()).slot(true,a.face(),4).slot(false,b.face(),6).filter("minecraft:stone");ControllerItem.storeDraft(tablet,level,draft);
         ControllerItem.bind(tablet,level,core.getBlockPos().offset(1,0,0));test.assertTrue(ControllerItem.draft(tablet,level).source()==null,"Other networks have independent drafts");
         ControllerItem.bind(tablet,level,core.getBlockPos());test.assertTrue(ControllerItem.draft(tablet,level).equals(draft),"Draft persists after network switching");
+        test.succeed();
+    }
+    @GameTest(template="furnace_test")
+    public static void powerCableTransport(GameTestHelper test){
+        var level=test.getLevel();BlockPos cp=new BlockPos(1,1,1),src=new BlockPos(2,1,1),dst=new BlockPos(2,1,2);
+        test.setBlock(cp,Industry.MACHINES.get(Industry.Kind.CREATIVE_CORE).get());
+        test.setBlock(src,Industry.MACHINES.get(Industry.Kind.CREATIVE_BURNER).get());test.setBlock(dst,Industry.MACHINES.get(Industry.Kind.RACK).get());
+        var core=(MachineEntity)level.getBlockEntity(test.absolutePos(cp));var rack=(MachineEntity)level.getBlockEntity(test.absolutePos(dst));
+        var a=new CoreLogistics.Endpoint(test.absolutePos(src),Direction.UP);var b=new CoreLogistics.Endpoint(test.absolutePos(dst),Direction.UP);
+        test.assertTrue(core.logistics.add(java.util.UUID.randomUUID(),a,b,ConduitType.POWER.token,16,0,0,true,80),"Make power cable route");
+        for(int i=0;i<120;i++)core.logistics.tick(core);
+        var l=core.logistics.lines.getFirst();
+        test.assertTrue(TubeNetwork.valid(core,l)&&rack.getEnergyStored()>0&&level.getBlockState(a.approach()).getValue(TubeSegmentBlock.TYPE)==ConduitType.POWER,"Power cable builds and transfers FE");
+        int stored=rack.getEnergyStored();l.enabled=false;for(int i=0;i<20;i++)core.logistics.tick(core);
+        test.assertTrue(rack.getEnergyStored()==stored,"Paused cable sends no energy");
+        test.succeed();
+    }
+    @GameTest(template="furnace_test")
+    public static void waterCoolingAndDataCable(GameTestHelper test){
+        var level=test.getLevel();BlockPos cp=new BlockPos(2,1,1),src=new BlockPos(1,1,1),dst=new BlockPos(2,1,2);
+        test.setBlock(cp,Industry.MACHINES.get(Industry.Kind.CREATIVE_CORE).get());
+        test.setBlock(src,Industry.MACHINES.get(Industry.Kind.RESEARCH).get());test.setBlock(dst,Industry.MACHINES.get(Industry.Kind.RACK).get());
+        var core=(MachineEntity)level.getBlockEntity(test.absolutePos(cp));var table=(MachineEntity)level.getBlockEntity(test.absolutePos(src));var rack=(MachineEntity)level.getBlockEntity(test.absolutePos(dst));
+        rack.itemCapability().insertItem(0,new ItemStack(Industry.PARTS.get("tier1_memory").get()),false);
+        rack.itemCapability().insertItem(1,new ItemStack(Industry.PARTS.get("tier1_processor").get()),false);
+        rack.receiveEnergy(1000,false);
+        var fluid=new net.neoforged.neoforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER,1000);
+        var action=net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE;
+        test.assertTrue(rack.fluidCapability().fill(fluid,action)==1000,"Rack receives water");
+        table.refreshResearch();test.assertTrue(table.research.racks==0,"Remote rack requires a cable");
+        var a=new CoreLogistics.Endpoint(test.absolutePos(src),Direction.UP);var b=new CoreLogistics.Endpoint(test.absolutePos(dst),Direction.UP);
+        test.assertTrue(core.logistics.add(java.util.UUID.randomUUID(),a,b,ConduitType.DATA.token,16,0,0,true,80),"Create data cable");
+        for(int i=0;i<140;i++)core.logistics.tick(core);
+        var l=core.logistics.lines.getFirst();table.refreshResearch();
+        test.assertTrue(TubeNetwork.valid(core,l)&&table.research.racks==1&&table.research.capacity==8000,"Remote rack storage appears through data cable");
+        test.runAfterDelay(25,()->{
+            table.refreshResearch();test.assertTrue(rack.processingRate()==2&&rack.fluidCapability().getFluidInTank(0).getAmount()<1000&&table.research.cpu==2,"Powered and cooled CPU provides 2 RU/s and consumes coolant");
+            l.enabled=false;table.refreshResearch();test.assertTrue(table.research.racks==0,"Paused data cable disconnects rack");test.succeed();
+        });
+    }
+    @GameTest(template="furnace_test")
+    public static void liquidPipeTransport(GameTestHelper test){
+        var level=test.getLevel();BlockPos cp=new BlockPos(1,1,1),src=new BlockPos(2,1,1),dst=new BlockPos(2,1,2),tankPos=src.below();
+        test.setBlock(cp,Industry.MACHINES.get(Industry.Kind.CREATIVE_CORE).get());test.setBlock(tankPos,Industry.MACHINES.get(Industry.Kind.NANITE_TANK).get());
+        test.setBlock(src,Industry.MACHINES.get(Industry.Kind.PORT).get());test.setBlock(dst,Industry.MACHINES.get(Industry.Kind.RACK).get());
+        var core=(MachineEntity)level.getBlockEntity(test.absolutePos(cp));var port=(MachineEntity)level.getBlockEntity(test.absolutePos(src));var rack=(MachineEntity)level.getBlockEntity(test.absolutePos(dst));
+        var fluid=new net.neoforged.neoforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER,1000);
+        var action=net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE;
+        test.assertTrue(port.fluidCapability().fill(fluid,action)==1000&&port.insertNanites(100)==0,"Water-filled universal tank cannot accept nanites");
+        var a=new CoreLogistics.Endpoint(test.absolutePos(src),Direction.UP);var b=new CoreLogistics.Endpoint(test.absolutePos(dst),Direction.UP);
+        test.assertTrue(core.logistics.add(java.util.UUID.randomUUID(),a,b,ConduitType.LIQUID.token,16,0,0,true,80),"Make liquid pipe");
+        for(int i=0;i<120;i++)core.logistics.tick(core);
+        var l=core.logistics.lines.getFirst();
+        test.assertTrue(TubeNetwork.valid(core,l)&&rack.fluidCapability().getFluidInTank(0).getAmount()==1000&&port.fluidCapability().getFluidInTank(0).isEmpty(),"Liquid transfers without duplication");
         test.succeed();
     }
     @GameTest(template="furnace_test")
@@ -468,5 +522,6 @@ public final class IndustryGameTests {
         test.succeed();
     }
 }
+
 
 

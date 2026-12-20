@@ -4,7 +4,6 @@ import com.mojang.blaze3d.vertex.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.*;
 import net.minecraft.client.renderer.blockentity.*;
-import net.minecraft.client.renderer.texture.*;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.InventoryMenu;
@@ -17,85 +16,78 @@ import net.neoforged.neoforge.client.event.EntityRenderersEvent;
 import org.joml.Matrix4f;
 import java.util.*;
 
-/** Local mesh geometry lives with the physical segment, even when the core is unloaded. */
+/** Square extrusion with two mitered 45-degree joints at every orthogonal turn. */
 @EventBusSubscriber(modid=GrayMatter.ID,value=Dist.CLIENT,bus=EventBusSubscriber.Bus.MOD)
 public final class TubeRenderer implements BlockEntityRenderer<TubeSegmentEntity> {
-    private static final ResourceLocation MAT=ResourceLocation.fromNamespaceAndPath(GrayMatter.ID,"block/steel_panel");
     private static final Vec3 CENTER=new Vec3(.5,.5,.5);
-    private static final int SIDES=12;
+    private static final Map<ConduitType,ResourceLocation> TEXTURES=new EnumMap<>(ConduitType.class);
+    static{for(var t:ConduitType.values())TEXTURES.put(t,ResourceLocation.fromNamespaceAndPath(GrayMatter.ID,"block/conduit_"+t.key));}
     public TubeRenderer(BlockEntityRendererProvider.Context context){}
     @SubscribeEvent public static void register(EntityRenderersEvent.RegisterRenderers event){event.registerBlockEntityRenderer(Industry.TUBE_ENTITY.get(),TubeRenderer::new);}
     @Override public int getViewDistance(){return 256;}
     private static Vec3 vector(Direction d){return Vec3.atLowerCornerOf(d.getNormal());}
-    private static Vec3 curve(Vec3 a,Vec3 b,Vec3 c,Vec3 d,double t,double seed){
-        double u=1-t;
-        Vec3 p=a.scale(u*u*u).add(b.scale(3*u*u*t)).add(c.scale(3*u*t*t)).add(d.scale(t*t*t));
-        // Straight runs are perfectly straight; only direction changes are rounded.
-        return p;
-    }
-    // Cached numeric geometry, keyed by loaded block entity. No path tessellation every frame.
-    private record Mesh(BlockState state,int steps,float[] vertices){}
+    private record Mesh(BlockState state,ConduitType kind,Vec3[][] rings,double[] progression){}
     private static final Map<TubeSegmentEntity,Mesh> MESHES=new WeakHashMap<>();
     private static Mesh build(TubeSegmentEntity segment,List<Direction> dirs){
-        Vec3 av=vector(dirs.get(0)),dv=vector(dirs.get(1));Vec3 a=CENTER.add(av.scale(.5)),d=CENTER.add(dv.scale(.5));
-        Vec3 b=a.subtract(av.scale(.34)),c=d.subtract(dv.scale(.34));
-        double seed=(segment.getBlockPos().asLong()^segment.getBlockPos().hashCode())%751*.17;
-        List<Vec3> raw=new ArrayList<>();for(int i=0;i<=20;i++)raw.add(curve(a,b,c,d,i/20.,seed));
-        double length=TransportPath.length(raw);
-        int tiles=Math.max(1,(int)Math.round(length/.42)),steps=tiles*4;
-        List<Vec3> points=new ArrayList<>();for(int i=0;i<=steps;i++)points.add(TransportPath.point(raw,length*i/steps));
-        Vec3 prior=null;float[] data=new float[(steps+1)*SIDES*6];
-        for(int i=0;i<points.size();i++){
-            Vec3 origin=points.get(i),axis=points.get(Math.min(steps,i+1)).subtract(points.get(Math.max(0,i-1))).normalize();
-            Vec3 u=prior==null?axis.cross(Math.abs(axis.y)>.9?new Vec3(1,0,0):new Vec3(0,1,0)).normalize():prior.subtract(axis.scale(prior.dot(axis))).normalize();
-            if(u.lengthSqr()<.001)u=axis.cross(new Vec3(1,0,0)).normalize();prior=u;Vec3 v=axis.cross(u).normalize();
-            for(int k=0;k<SIDES;k++){
-                double angle=k*Math.PI*2/SIDES;Vec3 normal=u.scale(Math.cos(angle)).add(v.scale(Math.sin(angle))),point=origin.add(normal.scale(.135));
-                int idx=(i*SIDES+k)*6;data[idx]=(float)point.x;data[idx+1]=(float)point.y;data[idx+2]=(float)point.z;
-                data[idx+3]=(float)normal.x;data[idx+4]=(float)normal.y;data[idx+5]=(float)normal.z;
-            }
+        var kind=segment.getBlockState().getValue(TubeSegmentBlock.TYPE);
+        Vec3 av=vector(dirs.get(0)),dv=vector(dirs.get(1)),a=CENTER.add(av.scale(.5)),d=CENTER.add(dv.scale(.5));
+        boolean straight=dirs.get(0).getOpposite()==dirs.get(1);
+        // Larger radius gets a slightly shorter chamfer to leave face-aligned straight ends.
+        double offset=.34;
+        List<Vec3> corners=straight?List.of(a,d):List.of(a,CENTER.add(av.scale(offset)),CENTER.add(dv.scale(offset)),d);
+        Vec3 plane=straight?(Math.abs(av.y)>.9?new Vec3(1,0,0):new Vec3(0,1,0)):av.cross(dv).normalize();
+        Vec3[][] rings;List<Vec3> points=new ArrayList<>();List<Double> distances=new ArrayList<>();
+        double total=TransportPath.length(corners),travel=0;points.add(a);distances.add(0.);
+        // Integer subdivision preserves the exact chamfer vertices and supplies pulse strips.
+        for(int k=1;k<corners.size();k++){
+            Vec3 start=corners.get(k-1),end=corners.get(k);double len=start.distanceTo(end);
+            int steps=Math.max(1,(int)Math.ceil(len*8));
+            for(int j=1;j<=steps;j++){points.add(start.lerp(end,j/(double)steps));distances.add((travel+len*j/steps)/total);}
+            travel+=len;
         }
-        return new Mesh(segment.getBlockState(),steps,data);
+        rings=new Vec3[points.size()][4];
+        for(int i=0;i<points.size();i++){
+            Vec3 pos=points.get(i),prev=i==0?points.get(1).subtract(pos).normalize():pos.subtract(points.get(i-1)).normalize();
+            Vec3 next=i==points.size()-1?prev:points.get(i+1).subtract(pos).normalize();
+            Vec3 tangent=prev.add(next).normalize(),u=plane.cross(tangent).normalize();
+            double miter=1/Math.max(.75,tangent.dot(prev));Vec3 across=u.scale(kind.radius*miter),vertical=plane.scale(kind.radius);
+            rings[i][0]=pos.subtract(across).subtract(vertical);
+            rings[i][1]=pos.add(across).subtract(vertical);
+            rings[i][2]=pos.add(across).add(vertical);
+            rings[i][3]=pos.subtract(across).add(vertical);
+        }
+        return new Mesh(segment.getBlockState(),kind,rings,distances.stream().mapToDouble(Double::doubleValue).toArray());
     }
-    private static void vertex(VertexConsumer out,Matrix4f mat,float[] mesh,int ring,int side,float u,float v,int light,int overlay,int red,int blue){
-        int i=(ring*SIDES+side)*6;
-        out.addVertex(mat,mesh[i],mesh[i+1],mesh[i+2]).setColor(red,255,blue,255).setUv(u,v).setOverlay(overlay).setLight(light).setNormal(mesh[i+3],mesh[i+4],mesh[i+5]);
+    private static void vertex(VertexConsumer out,Matrix4f mat,Vec3 p,Vec3 normal,float u,float v,int light,int overlay,int red,int blue){
+        out.addVertex(mat,(float)p.x,(float)p.y,(float)p.z).setColor(red,255,blue,255).setUv(u,v).setOverlay(overlay).setLight(light).setNormal((float)normal.x,(float)normal.y,(float)normal.z);
     }
-    /** Three small luminous bands, following the transfer in the direction of its destination. */
-    private static double band(double lag){
-        if(lag<-.13||lag>.81)return 0;
-        double best=Math.min(Math.abs(lag),Math.min(Math.abs(lag-.34),Math.abs(lag-.68)));
-        return Math.max(0,1-best/.13);
-    }
+    private static double band(double lag){if(lag<-.13||lag>.81)return 0;return Math.max(0,1-Math.min(Math.abs(lag),Math.min(Math.abs(lag-.34),Math.abs(lag-.68)))/.13);}
     @Override public void render(TubeSegmentEntity segment,float partial,PoseStack pose,MultiBufferSource buffers,int light,int overlay){
         Mesh mesh=MESHES.get(segment);
         if(mesh==null||mesh.state()!=segment.getBlockState()){
             var dirs=TubeSegmentBlock.directions(segment.getBlockState());if(dirs.size()!=2)return;
             mesh=build(segment,dirs);MESHES.put(segment,mesh);
         }
-        var pulse=TransportRenderer.tubePulse(segment.getBlockPos());
+        var pulse=mesh.kind()==ConduitType.ITEMS?TransportRenderer.tubePulse(segment.getBlockPos()):null;
         double head=pulse==null?Double.NEGATIVE_INFINITY:pulse.head(partial);
         boolean reverse=pulse!=null&&pulse.reversed(TubeSegmentBlock.directions(segment.getBlockState()));
-        var sprite=Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(MAT);
+        var sprite=Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(TEXTURES.get(mesh.kind()));
         var out=buffers.getBuffer(RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS));var mat=pose.last().pose();
-        float spanU=sprite.getU1()-sprite.getU0(),spanV=sprite.getV1()-sprite.getV0();
-        int steps=mesh.steps();
-        // Illuminate existing textured faces; zero extra quads, particles or item renders.
-        for(int i=1;i<=steps;i++){
-            double along=(i-.5)/steps-.5;if(reverse)along=-along;
+        float spanV=sprite.getV1()-sprite.getV0();
+        for(int i=1;i<mesh.rings().length;i++){
+            double f0=mesh.progression()[i-1],f1=mesh.progression()[i],along=(f0+f1)*.5-.5;if(reverse)along=-along;
             double strength=pulse==null?0:band(head-along);
             int red=(int)(255-220*strength),blue=(int)(255-150*strength);
             int illumination=strength>.05?LightTexture.FULL_BRIGHT:light;
-            float v0=sprite.getV0()+spanV*((i-1)%4)/4f;
-            float v1=sprite.getV0()+spanV*(((i-1)%4)+1)/4f;
-            for(int k=0;k<SIDES;k++){
-                int j=(k+1)%SIDES;float u0=sprite.getU0()+spanU*k/SIDES,u1=sprite.getU0()+spanU*(k+1)/SIDES;
-                vertex(out,mat,mesh.vertices(),i-1,k,u0,v0,illumination,overlay,red,blue);
-                vertex(out,mat,mesh.vertices(),i-1,j,u1,v0,illumination,overlay,red,blue);
-                vertex(out,mat,mesh.vertices(),i,j,u1,v1,illumination,overlay,red,blue);
-                vertex(out,mat,mesh.vertices(),i,k,u0,v1,illumination,overlay,red,blue);
+            float v0=sprite.getV0()+spanV*(float)f0,v1=sprite.getV0()+spanV*(float)f1;
+            for(int k=0;k<4;k++){
+                int j=(k+1)%4;Vec3 a=mesh.rings()[i-1][k],b=mesh.rings()[i-1][j],c=mesh.rings()[i][j],d=mesh.rings()[i][k];
+                Vec3 normal=b.subtract(a).cross(d.subtract(a)).normalize();
+                vertex(out,mat,a,normal,sprite.getU0(),v0,illumination,overlay,red,blue);
+                vertex(out,mat,b,normal,sprite.getU1(),v0,illumination,overlay,red,blue);
+                vertex(out,mat,c,normal,sprite.getU1(),v1,illumination,overlay,red,blue);
+                vertex(out,mat,d,normal,sprite.getU0(),v1,illumination,overlay,red,blue);
             }
         }
     }
 }
-

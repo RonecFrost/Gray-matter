@@ -28,7 +28,10 @@ public enum ResearchProject {
     LOGISTICS_2("Advanced logistics",false,0,0,4,0,"minecart",true,INTERCONNECT),
     NANOTUBES("Nanotubes",false,600,1000,0,0,"nano_port",false),
     REQUESTS("Requesting inventories",false,1800,4000,0,1,"hopper",false),
-    FILE_MANAGEMENT("File management",false,200,700,0,2,"book",false);
+    FILE_MANAGEMENT("File management",false,200,700,0,2,"book",false),
+    POWER_CABLES("Power cabling",false,800,1000,1,0,"redstone",false),
+    DATA_CABLES("Data cabling",false,1000,1500,1,1,"tier1_memory",false),
+    LIQUID_PIPES("Liquid transport",false,1200,1500,1,2,"water_bucket",false);
 
     public final String label,icon; public final boolean hardware,planned;public final int cost,memory,column,row;
     public final ResearchProject[] requires;
@@ -37,7 +40,7 @@ public enum ResearchProject {
     }
     public long bit(){return 1L<<ordinal();}
     public boolean prerequisites(long bits){for(var p:requires)if((bits&p.bit())==0)return false;return true;}
-    public boolean available(){return this==NANOTUBES||this==REQUESTS||this==FILE_MANAGEMENT;}
+    public boolean available(){return this==NANOTUBES||this==REQUESTS||this==FILE_MANAGEMENT||this==POWER_CABLES||this==DATA_CABLES||this==LIQUID_PIPES;}
     public static long all(){long n=0;for(var p:values())if(p.available())n|=p.bit();return n;}
     public static long creativeAll(){long n=0;for(var p:values())if(!p.planned)n|=p.bit();return n;}
     public static int memory(long mask){int n=0;for(var p:values())if((mask&p.bit())!=0)n+=p.memory;return n;}
@@ -59,4 +62,5 @@ public enum ResearchProject {
         return BUILD;
     }
 }
+
 

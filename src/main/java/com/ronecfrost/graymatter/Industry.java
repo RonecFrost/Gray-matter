@@ -70,7 +70,7 @@ public final class Industry {
                 var data=stack.get(net.minecraft.core.component.DataComponents.BLOCK_ENTITY_DATA);
                 var tag=data==null?new net.minecraft.nbt.CompoundTag():data.copyTag();
                 int n=tag.getInt("Stock");String id=tag.getString("Material");
-                if(n<=0)lines.add(net.minecraft.network.chat.Component.literal("Empty | 1,000,000 N or 4,096 items"));
+                if(n<=0){if(tag.contains("Liquid")&&!tag.getCompound("Liquid").isEmpty())lines.add(net.minecraft.network.chat.Component.literal("Liquid reservoir | inspect via port"));else lines.add(net.minecraft.network.chat.Component.literal("Empty | 1,000,000 N, 4,096 items or 16,000 mB"));}
                 else {
                     boolean nanites=id.isEmpty()||id.equals(MachineEntity.NANITE_RESOURCE);
                     lines.add(net.minecraft.network.chat.Component.literal((nanites?"Nanites":id)+": "+n+" / "+(nanites?MachineEntity.NANITE_CAP:MachineEntity.MAT_CAP)));
@@ -79,14 +79,20 @@ public final class Industry {
         });MACHINE_ITEMS.put(kind,i);if(kind!=Kind.MATERIAL_TANK)DISPLAY.add(i);
     }
     static void portInteract(net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock e){
-        var level=e.getLevel();if(!(level.getBlockEntity(e.getPos()) instanceof MachineEntity be)||be.kind()!=Kind.PORT)return;
-        ItemStack s=e.getItemStack();if(s.isEmpty())return;if(!(s.getItem() instanceof ResourceTankItem)&&!(s.getItem() instanceof ReservoirItem)&&!ResourceTankItem.validMaterial(s))return;
+        var level=e.getLevel();if(!(level.getBlockEntity(e.getPos()) instanceof MachineEntity be))return;
+        ItemStack s=e.getItemStack();if(s.isEmpty())return;
+        if((be.kind()==Kind.PORT||be.kind()==Kind.RACK)&&s.getItem() instanceof BucketItem){
+            if(!level.isClientSide)net.neoforged.neoforge.fluids.FluidUtil.interactWithFluidHandler(e.getEntity(),e.getHand(),level,e.getPos(),e.getFace());
+            e.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);e.setCanceled(true);return;
+        }
+        if(be.kind()!=Kind.PORT)return;if(!(s.getItem() instanceof ResourceTankItem)&&!(s.getItem() instanceof ReservoirItem)&&!ResourceTankItem.validMaterial(s))return;
         if(!level.isClientSide)be.portUse(e.getEntity(),s);
         e.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);e.setCanceled(true);
     }
     static void capabilities(RegisterCapabilitiesEvent event){
         event.registerBlockEntity(Capabilities.EnergyStorage.BLOCK,ENTITY.get(),(be,side)->be.energyCapability());
         event.registerBlockEntity(Capabilities.ItemHandler.BLOCK,ENTITY.get(),(be,side)->be.itemCapability());
+        event.registerBlockEntity(Capabilities.FluidHandler.BLOCK,ENTITY.get(),(be,side)->be.fluidCapability());
     }
     /** Only Gray Matter's own ore blocks, not other mods' shared material tags. */
     public static int locatorOreType(net.minecraft.world.level.block.state.BlockState s){
@@ -99,5 +105,6 @@ public final class Industry {
     public static Block coreBlock(boolean creative){return MACHINES.get(creative?Kind.CREATIVE_CORE:Kind.CORE).get();}
     static boolean inTag(ItemStack stack,String tag){return stack.is(net.minecraft.tags.TagKey.create(Registries.ITEM,net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("c",tag)));}
 }
+
 
 

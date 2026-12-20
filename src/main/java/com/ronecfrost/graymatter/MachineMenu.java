@@ -13,7 +13,7 @@ import java.util.EnumMap;
 public final class MachineMenu extends AbstractContainerMenu {
     public static final int ENERGY=0,BURN=1,PROGRESS=2,TIN=3,NANITES=4,MATERIAL=5,CPU=6,MEMORY=7,ACTIVE=8,
         PORT_N=9,PORT_N_CAP=10,PORT_M=11,PORT_M_CAP=12,PORT_TYPE=13,CONNECTED=14,
-        MATERIALS=15,NAME=31,CREATIVE_CPU=55,CREATIVE_MEMORY=56,VALUES=57;
+        MATERIALS=15,NAME=31,CREATIVE_CPU=55,CREATIVE_MEMORY=56,COOLANT=57,COMPUTE=58,PORT_FLUID=59,PORT_FLUID_CAP=60,VALUES=61;
     public static final DeferredRegister<MenuType<?>> TYPES=DeferredRegister.create(net.minecraft.core.registries.Registries.MENU,GrayMatter.ID);
     public static final EnumMap<Industry.Kind,DeferredHolder<MenuType<?>,MenuType<MachineMenu>>> MENUS=new EnumMap<>(Industry.Kind.class);
     public static final DeferredHolder<MenuType<?>,MenuType<MachineMenu>> RECOVERY=TYPES.register("machine_recovery",()->new MenuType<>((id,p)->new MachineMenu(id,p,null,null,true),FeatureFlags.DEFAULT_FLAGS));
@@ -74,5 +74,6 @@ public final class MachineMenu extends AbstractContainerMenu {
         slot.onTake(p,stack);return original;
     }
 }
+
 
 

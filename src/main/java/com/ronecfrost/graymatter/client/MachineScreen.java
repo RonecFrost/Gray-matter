@@ -87,9 +87,9 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
             for(int i=0;i<4;i++)text(g,Integer.toString(i+1),4,29+i*19,TechUi.MUTED);
             text(g,v(MachineMenu.ACTIVE)>0?"ONLINE":"OFFLINE",37,23,v(MachineMenu.ACTIVE)>0?TechUi.GREEN:TechUi.MUTED);
             label(g,"CPU  "+v(MachineMenu.CPU)+"   RAM  "+v(MachineMenu.MEMORY),37,37);
-            label(g,"Compute / s",37,49);value(g,v(MachineMenu.CREATIVE_CPU)>0?"Instant":fmt(v(MachineMenu.ACTIVE)>0?v(MachineMenu.CPU):0)+" RU/s",37,59);
+            label(g,"Compute / s",37,49);value(g,v(MachineMenu.CREATIVE_CPU)>0?"Instant":fmt(v(MachineMenu.COMPUTE))+" RU/s",37,59);
             label(g,"Memory capacity",37,71);value(g,v(MachineMenu.CREATIVE_MEMORY)>0?"Unlimited":MemorySize.format(v(MachineMenu.MEMORY)*MemorySize.TIER1),37,81);
-            label(g,"Data: 0 B/s",37,93);
+            label(g,"Water: "+fmt(v(MachineMenu.COOLANT))+" mB",37,93);
             bar(g,149,26,16,70,v(MachineMenu.ENERGY),64000,TechUi.BLUE,true);
             value(g,fmt(v(MachineMenu.ENERGY))+" FE",96,99);
         }else if(is(Industry.Kind.FABRICATOR,Industry.Kind.CREATIVE_FABRICATOR)){
@@ -108,10 +108,15 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
         }else if(is(Industry.Kind.PORT)){
             int connected=v(MachineMenu.CONNECTED);
             text(g,connected>0?connected+" tank(s) connected":"NO ADJACENT TANK",9,22,connected>0?TechUi.GREEN:TechUi.AMBER);
+            if(v(MachineMenu.PORT_FLUID)>0){
+                label(g,"Liquid storage",9,36);trim(g,fmt(v(MachineMenu.PORT_FLUID))+" / "+fmt(v(MachineMenu.PORT_FLUID_CAP))+" mB",9,46,137,TechUi.TEXT);
+                bar(g,9,60,156,10,v(MachineMenu.PORT_FLUID),v(MachineMenu.PORT_FLUID_CAP),TechUi.BLUE,false);
+            }else{
             label(g,"Nanites",9,36);trim(g,v(MachineMenu.PORT_N)==Integer.MAX_VALUE?"Unlimited":fmt(v(MachineMenu.PORT_N))+" / "+fmt(v(MachineMenu.PORT_N_CAP)),9,46,137,TechUi.TEXT);
             trim(g,tankLabel(),9,59,134,TechUi.GREEN);trim(g,v(MachineMenu.PORT_M)==Integer.MAX_VALUE?"Unlimited":fmt(v(MachineMenu.PORT_M))+" / "+fmt(v(MachineMenu.PORT_M_CAP)),9,69,134,TechUi.TEXT);
             bar(g,150,34,15,27,v(MachineMenu.PORT_N),v(MachineMenu.PORT_N_CAP),TechUi.ACCENT,true);
             bar(g,150,65,15,35,v(MachineMenu.PORT_M),v(MachineMenu.PORT_M_CAP),TechUi.GREEN,true);
+            }
             label(g,"Deposit",8,98);label(g,"Withdraw",73,98);
         }else{
             if(programs){
@@ -119,8 +124,8 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
                 if(programData==null)label(g,"Loading...",8,34);
                 else if(programData.entries().isEmpty())label(g,"No programs configured",8,34);
                 else{programPage=Math.clamp(programPage,0,programData.entries().size()-1);var e=programData.entries().get(programPage);
-                    trim(g,(e.request()?"Request ":e.tube()?"Tube ":"Courier ")+(programPage+1)+"/"+programData.entries().size()+" | "+(e.enabled()?"Active":"Paused"),8,32,160,TechUi.ACCENT);
-                    trim(g,e.filter()+" | "+e.batch()+"/trip",8,43,160,TechUi.TEXT);
+                    trim(g,(ConduitType.of(e.filter())!=ConduitType.ITEMS?ConduitType.of(e.filter()).label+" ":e.request()?"Request ":e.tube()?"Tube ":"Courier ")+(programPage+1)+"/"+programData.entries().size()+" | "+(e.enabled()?"Active":"Paused"),8,32,160,TechUi.ACCENT);
+                    trim(g,e.name()+" | "+(ConduitType.of(e.filter())!=ConduitType.ITEMS?e.status():e.batch()+"/trip"),8,43,160,TechUi.TEXT);
                     trim(g,(e.request()?"Network":e.from().toShortString())+" > "+e.to().toShortString(),8,54,160,TechUi.MUTED);}
                 return;
             }
@@ -159,4 +164,5 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
         if(!lines.isEmpty())g.renderComponentTooltip(font,lines,mx,my);
     }
 }
+
 

@@ -15,7 +15,7 @@ import java.util.*;
 
 /** Persistent, server-owned swarm jobs. Grain rendering is client-side; material and cargo are conserved here. */
 final class CoreLogistics {
-    static final int LIMIT=128, INITIAL_POPULATION=200, NANITES_PER_ITEM=50, REINFORCE_AT=100, REINFORCE_AMOUNT=100, DECAY_TICKS=40, DECAY_AMOUNT=5;
+    static final int TUBE_STACK_WEAR=5, LIMIT=128, INITIAL_POPULATION=200, NANITES_PER_ITEM=50, REINFORCE_AT=100, REINFORCE_AMOUNT=100, DECAY_TICKS=40, DECAY_AMOUNT=5;
     static final int IDLE=0, OUTBOUND=1, CARRYING=2, SHUTTLE=3, HOME=4, REINFORCING=5;
     record Endpoint(BlockPos pos,Direction face,int slot){Endpoint(BlockPos pos,Direction face){this(pos,face,-1);}BlockPos approach(){return pos.relative(face);}}
     static final class Line {
@@ -42,7 +42,7 @@ final class CoreLogistics {
     boolean add(UUID player,Endpoint a,Endpoint b,String filter,int batch,int target,int reserve){return add(player,a,b,filter,batch,target,reserve,false,40);}
     boolean add(UUID player,Endpoint a,Endpoint b,String filter,int batch,int target,int reserve,boolean tube,int speed){
         if(!canEdit(player)||lines.size()>=LIMIT||a.pos.equals(b.pos)||batch<1||batch>64||target<0||target>1000000||reserve<0||reserve>1000000)return false;
-        if(!filter.equals("*")){ResourceLocation id=ResourceLocation.tryParse(filter);if(id==null||BuiltInRegistries.ITEM.get(id)==Items.AIR)return false;filter=id.toString();}
+        if(ConduitType.of(filter)!=ConduitType.ITEMS){if(!tube)return false;}else if(!filter.equals("*")){ResourceLocation id=ResourceLocation.tryParse(filter);if(id==null||BuiltInRegistries.ITEM.get(id)==Items.AIR)return false;filter=id.toString();}
         if(owner==null)owner=player;lines.add(new Line(nextId++,a,b,filter,batch,target,reserve,tube,speed));return true;
     }
     boolean addRequest(UUID player,Endpoint to,String filter,int batch,int target,int reserve,int speed){
@@ -55,18 +55,18 @@ final class CoreLogistics {
     private static Endpoint source(RouteDraft d){return d.request()?destination(d):new Endpoint(d.source(),d.sourceFace(),d.sourceSlot());}
     private static Endpoint destination(RouteDraft d){return new Endpoint(d.output(),d.outputFace(),d.outputSlot());}
     private static boolean sameGeometry(Endpoint a,Endpoint b){return a.pos.equals(b.pos)&&a.face==b.face;}
-    private static boolean reclaimForEdit(Line l){var d=l.pendingEdit;return d!=null&&l.tube&&(!d.tube()||!sameGeometry(l.from,source(d))||!sameGeometry(l.to,destination(d)));}
+    private static boolean reclaimForEdit(Line l){var d=l.pendingEdit;return d!=null&&l.tube&&(!d.tube()||ConduitType.of(l.filter)!=ConduitType.of(d.filter())||!sameGeometry(l.from,source(d))||!sameGeometry(l.to,destination(d)));}
     boolean queueEdit(MachineEntity core,UUID player,RouteDraft d){
         var l=line(d.editingId());if(l==null||!canEdit(player)||l.deleting||l.switching||l.pendingEdit!=null||d.output()==null||(!d.request()&&(d.source()==null||d.source().equals(d.output())))||!folders.exists(d.folder()))return false;
         if(d.request()&&(d.target()<=0||d.filter().equals("*")))return false;
-        if(!d.filter().equals("*")){var id=ResourceLocation.tryParse(d.filter());if(id==null||BuiltInRegistries.ITEM.get(id)==Items.AIR)return false;}
+        if(ConduitType.of(d.filter())!=ConduitType.ITEMS){if(!d.tube()||d.request())return false;}else if(!d.filter().equals("*")){var id=ResourceLocation.tryParse(d.filter());if(id==null||BuiltInRegistries.ITEM.get(id)==Items.AIR)return false;}
         l.name=d.name();l.folder=d.folder();
         boolean same=l.request==d.request()&&l.tube==d.tube()&&(l.request||l.from.equals(source(d)))&&l.to.equals(destination(d))&&l.filter.equals(d.filter())&&l.batch==d.batch()&&l.target==d.target()&&l.reserve==d.reserve()&&l.speed==d.speed();
         if(!same){l.pendingEdit=d;l.status="Edit queued";}
         core.setChanged();return true;
     }
     private static void applyEdit(MachineEntity core,Line l){
-        RouteDraft d=l.pendingEdit;boolean keep=l.tube&&d.tube()&&sameGeometry(l.from,source(d))&&sameGeometry(l.to,destination(d));
+        RouteDraft d=l.pendingEdit;boolean keep=l.tube&&d.tube()&&ConduitType.of(l.filter)==ConduitType.of(d.filter())&&sameGeometry(l.from,source(d))&&sameGeometry(l.to,destination(d));
         l.from=source(d);l.to=destination(d);l.filter=d.filter();l.batch=d.batch();l.target=d.target();l.reserve=d.reserve();l.tube=d.tube();l.request=d.request();l.speed=d.speed();l.name=d.name();l.folder=d.folder();
         l.stopJourney();if(!keep)l.connection=List.of();l.pendingEdit=null;l.status="Route updated";core.setChanged();
     }
@@ -188,6 +188,7 @@ final class CoreLogistics {
     }
     private void start(MachineEntity core,Line line){
         if(!line.working())return;
+        if(ConduitType.of(line.filter)!=ConduitType.ITEMS)return;
         if(line.request&&line.cargo.isEmpty()&&!findRequestSource(core,line))return;
         if(handler(core,line.from)==null||handler(core,line.to)==null){line.connection=List.of();line.status="Endpoint unavailable";return;}
         Pick pick=line.cargo.isEmpty()?preview(core,line):null;
@@ -198,7 +199,7 @@ final class CoreLogistics {
         // Legacy beta.4 cargo may already be escrowed, with no live population to restore.
         if(!line.cargo.isEmpty()){line.journey(route,CARRYING);line.status="Resuming saved cargo";return;}
         if(pick==null)return;
-        if(line.tube){pickup(core,line,pick,pick.count,route);return;}
+        if(line.tube){if(!core.creativeCore()&&wearPort(core,line)==null){line.status="Need 5 nanites per stack";return;}pickup(core,line,pick,pick.count,route);return;}
         Dispatch d=dispatch(core,line,INITIAL_POPULATION,NANITES_PER_ITEM);
         if(d==null){line.status="Need nano port with at least "+NANITES_PER_ITEM+" nanites and clear path";return;}
         line.port=d.port;line.workers=d.workers;line.workerAge=0;line.journey(d.path,OUTBOUND);line.status="Deployed "+line.workers+" nanites";core.setChanged();
@@ -231,13 +232,26 @@ final class CoreLogistics {
         if(available==0){line.status="Swarm depleted";finish(core,line);return;}
         pickup(core,line,pick,available,route);
     }
+    private static MachineEntity wearPort(MachineEntity core,Line line){
+        var home=portAt(core,line.tubePort);if(home!=null&&home.simulateNanites(TUBE_STACK_WEAR)>=TUBE_STACK_WEAR)return home;
+        for(var p:ports(core,true))if(p.simulateNanites(TUBE_STACK_WEAR)>=TUBE_STACK_WEAR)return p;return null;
+    }
     private static void deliver(MachineEntity core,Line line){
         IItemHandler to=handler(core,line.to);
         ItemStack stack=line.cargo;int original=stack.getCount();int moved=0;
         if(to!=null){
             int max=line.target==0?original:Math.min(original,Math.max(0,line.target-count(to,line.filter)));
-            ItemStack rest=max<=0?ItemStack.EMPTY:ItemHandlerHelper.insertItemStacked(to,stack.copyWithCount(max),false);
-            moved=max-rest.getCount();
+            MachineEntity wear=null;boolean canMove=true;
+            if(line.tube&&!core.creativeCore()&&max>0){
+                int fit=max-ItemHandlerHelper.insertItemStacked(to,stack.copyWithCount(max),true).getCount();
+                if(fit>0){wear=wearPort(core,line);canMove=wear!=null&&wear.withdrawNanites(TUBE_STACK_WEAR)==TUBE_STACK_WEAR;}
+                else canMove=false;
+            }
+            if(canMove){
+                ItemStack rest=max<=0?ItemStack.EMPTY:ItemHandlerHelper.insertItemStacked(to,stack.copyWithCount(max),false);
+                moved=max-rest.getCount();
+                if(wear!=null&&moved==0)wear.returnNanites(TUBE_STACK_WEAR,false);
+            }
         }
         line.cargo=stack.copyWithCount(original-moved);
         // Lifting an item reserves capacity only. Its delivery does not consume the working population.
@@ -288,7 +302,7 @@ final class CoreLogistics {
         core.setChanged();
     }
     void switchMode(MachineEntity core,Line line){
-        if(line.request||line.pendingEdit!=null||line.deleting)return;
+        if(line.request||ConduitType.of(line.filter)!=ConduitType.ITEMS||line.pendingEdit!=null||line.deleting)return;
         if(line.tube){line.switching=true;if(!line.cargo.isEmpty())returnItem(core,line,line.cargo);line.cargo=ItemStack.EMPTY;line.stopJourney();if(line.tubePaid>0||!line.tubeCells.isEmpty())TubeNetwork.beginReclaim(core,line);}
         else if(line.phase==IDLE&&line.cargo.isEmpty()){line.tube=true;line.connection=List.of();line.status="Waiting";}
         else {line.switching=!line.switching;line.status=line.switching?"Retiring swarm before mode change":"Mode change cancelled";}
@@ -388,7 +402,7 @@ final class CoreLogistics {
             }
             if(line.phase==IDLE&&reclaimForEdit(line)&&(line.tubePaid>0||!line.tubeCells.isEmpty()))TubeNetwork.beginReclaim(core,line);
             if(line.tube&&TubeNetwork.tick(core,line,clock))continue;
-            if(line.tube&&(clock+line.id)%10==0&&(line.working()||line.phase!=IDLE)){
+            if(line.tube&&ConduitType.of(line.filter)==ConduitType.ITEMS&&(clock+line.id)%10==0&&(line.working()||line.phase!=IDLE)){
                 if(!TubeNetwork.valid(core,line)){line.clearPath();line.connection=List.of();TubeNetwork.ensure(core,line);}
                 else if(line.connection.isEmpty())line.connection=TubeNetwork.centers(line.tubeCells);
             }
@@ -402,6 +416,7 @@ final class CoreLogistics {
             if(line.phase==IDLE&&line.cargo.isEmpty()){
                 if(line.pendingEdit!=null){if(reclaimForEdit(line)&&(line.tubePaid>0||!line.tubeCells.isEmpty())){TubeNetwork.beginReclaim(core,line);continue;}applyEdit(core,line);dirty=true;continue;}
                 if(line.deleting){if(line.tube&&(line.tubePaid>0||!line.tubeCells.isEmpty())){TubeNetwork.beginReclaim(core,line);continue;}iter.remove();dirty=true;continue;}
+                if(line.working()&&ConduitType.of(line.filter)!=ConduitType.ITEMS&&(clock+line.id)%UtilityTransport.PERIOD==0)UtilityTransport.transfer(core,line);
                 if(line.switching){if(line.tube&&(line.tubePaid>0||!line.tubeCells.isEmpty())){TubeNetwork.beginReclaim(core,line);continue;}line.switching=false;line.tube=!line.tube;line.connection=List.of();line.status="Waiting";dirty=true;}
             }
         }
@@ -409,7 +424,7 @@ final class CoreLogistics {
         if(!lines.isEmpty()&&clock%10==1){
             for(int i=0;i<lines.size();i++){
                 Line line=lines.get(Math.floorMod(cursor++,lines.size()));
-                if(line.working()&&line.phase==IDLE&&line.tubeStage==TubeNetwork.READY){start(core,line);break;}
+                if(line.working()&&ConduitType.of(line.filter)==ConduitType.ITEMS&&line.phase==IDLE&&line.tubeStage==TubeNetwork.READY){start(core,line);break;}
             }
         }
         // Immediate start notification also makes a one-cell tube visible during very short trips.
@@ -481,5 +496,6 @@ final class CoreLogistics {
         }
     }
 }
+
 
 
