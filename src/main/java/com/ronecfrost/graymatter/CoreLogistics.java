@@ -173,7 +173,7 @@ final class CoreLogistics {
         ItemStack stack=from.extractItem(pick.slot,Math.min(max,pick.count),false);
         if(!matches(stack,line.filter)){if(!stack.isEmpty())returnItem(core,line,stack);finish(core,line);return;}
         if(!core.takeCoreEnergy(2*stack.getCount())){returnItem(core,line,stack);line.status="No power";finish(core,line);return;}
-        line.cargo=stack;line.journey(route,CARRYING);line.status="Carrying "+stack.getCount()+" | "+line.workers+" nanites";core.setChanged();
+        line.cargo=stack;line.journey(route,CARRYING);line.status=line.tube?"Transferring "+stack.getCount()+" through tube":"Carrying "+stack.getCount()+" | "+line.workers+" nanites";core.setChanged();
     }
     private static void atSource(MachineEntity core,Line line){atSource(core,line,false);}
     private static void atSource(MachineEntity core,Line line,boolean justReinforced){
@@ -364,25 +364,42 @@ final class CoreLogistics {
                 if(line.working()&&line.phase==IDLE){start(core,line);break;}
             }
         }
-        if(clock%3==0&&(!lines.isEmpty()||hadVisual)){
-            List<TransportVisuals.Entry> visual=new ArrayList<>();
-            for(var l:lines){
-                if(l.phase!=IDLE){
-                    List<Vec3> path=l.path.isEmpty()&&l.position!=null?List.of(l.position):l.path;
-                    int n=l.tube?0:l.workers;
-                    visual.add(new TransportVisuals.Entry(l.id,l.tube,List.of(),path,(float)l.distance,l.step(),l.phase,l.cargo.copy(),n));
-                }
-                if(l.recruits>0&&l.recruitPosition!=null){
-                    List<Vec3> path=l.recruitPath.isEmpty()?List.of(l.recruitPosition):l.recruitPath;
-                    visual.add(new TransportVisuals.Entry(-l.id,false,List.of(),path,(float)l.recruitDistance,l.step(),OUTBOUND,ItemStack.EMPTY,l.recruits));
-                }
-            }
+        // Immediate start notification also makes a one-cell tube visible during very short trips.
+        boolean tubeStarted=lines.stream().anyMatch(l->l.tube&&l.phase==CARRYING&&l.distance==0&&!l.cargo.isEmpty()&&!l.path.isEmpty());
+        if(tubeStarted||clock%3==0&&(!lines.isEmpty()||hadVisual)){
+            List<TransportVisuals.Entry> visual=visualEntries();
+            if(visual.isEmpty()&&!hadVisual)return;
             hadVisual=!visual.isEmpty();
             for(var p:level.players())if(p.distanceToSqr(Vec3.atCenterOf(core.getBlockPos()))<=128*128)PacketDistributor.sendToPlayer(p,new TransportVisuals(core.getBlockPos(),visual));
         }
     }
-    private static List<Vec3> visualConnection(Line line){
-        if(line.connection.isEmpty())return List.of();List<Vec3> out=new ArrayList<>();out.add(Vec3.atCenterOf(line.from.pos).add(Vec3.atLowerCornerOf(line.from.face.getNormal()).scale(.51)));out.addAll(line.connection);out.add(Vec3.atCenterOf(line.to.pos).add(Vec3.atLowerCornerOf(line.to.face.getNormal()).scale(.51)));return out;
+    /** Tubes send only a short local pulse path, never an item stack or swarm population. */
+    List<TransportVisuals.Entry> visualEntries(){
+        List<TransportVisuals.Entry> visual=new ArrayList<>();
+        for(var l:lines){
+            if(l.tube){
+                if(l.phase!=CARRYING||l.cargo.isEmpty()||l.path.isEmpty())continue;
+                int at=Math.clamp((int)Math.floor(l.distance),0,l.path.size()-1);
+                int first=Math.max(0,at-3),end=Math.min(l.path.size(),at+4);
+                List<Vec3> near=new ArrayList<>(9);
+                // The padded endpoint centers identify the entering/leaving direction of the end segments.
+                if(first==0)near.add(Vec3.atCenterOf(l.from.pos));
+                near.addAll(l.path.subList(first,end));
+                if(end==l.path.size())near.add(Vec3.atCenterOf(l.to.pos));
+                float distance=(float)(l.distance-first+(first==0?1:0));
+                visual.add(new TransportVisuals.Entry(l.id,true,List.of(),List.copyOf(near),distance,l.step(),CARRYING,ItemStack.EMPTY,0));
+                continue;
+            }
+            if(l.phase!=IDLE){
+                List<Vec3> path=l.path.isEmpty()&&l.position!=null?List.of(l.position):l.path;
+                visual.add(new TransportVisuals.Entry(l.id,false,List.of(),path,(float)l.distance,l.step(),l.phase,l.cargo.copy(),l.workers));
+            }
+            if(l.recruits>0&&l.recruitPosition!=null){
+                List<Vec3> path=l.recruitPath.isEmpty()?List.of(l.recruitPosition):l.recruitPath;
+                visual.add(new TransportVisuals.Entry(-l.id,false,List.of(),path,(float)l.recruitDistance,l.step(),OUTBOUND,ItemStack.EMPTY,l.recruits));
+            }
+        }
+        return visual;
     }
     private static void savePos(CompoundTag n,String key,Vec3 pos){if(pos!=null){n.putDouble(key+"X",pos.x);n.putDouble(key+"Y",pos.y);n.putDouble(key+"Z",pos.z);}}
     private static Vec3 loadPos(CompoundTag n,String key){if(!n.contains(key+"X"))return null;Vec3 p=new Vec3(n.getDouble(key+"X"),n.getDouble(key+"Y"),n.getDouble(key+"Z"));return Double.isFinite(p.lengthSqr())?p:null;}

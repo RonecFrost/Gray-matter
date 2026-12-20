@@ -76,7 +76,7 @@ jobs:
           test -f "$jar"
           gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | NeoForge 1.21.1" --notes "Minecraft 1.21.1 / NeoForge / Java 21. v0.6.7 revises Tier 1 recipes, adds universal tanks with legacy storage compatibility, matches tin ingot textures and restricts steel-frame passage to the vertical opening." --latest
       - name: Publish research preview
-        if: github.ref == 'refs/heads/machine-ui-foundation' && steps.version.outputs.version == '0.7.0-beta.8'
+        if: github.ref == 'refs/heads/machine-ui-foundation' && steps.version.outputs.version == '0.7.0-beta.9'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
@@ -89,4 +89,4 @@ jobs:
           fi
           jar="build/libs/gray-matter-neoforge-1.21.1-$VERSION.jar"
           test -f "$jar"
-          gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | Research Drives" --notes "Minecraft 1.21.1 / NeoForge 21.1.268 / Java 21. Tier 1 processors produce 1 RU/s; Nanotubes cost 600 RU and 1 GB, requesting inventories 1,800 RU and 4 GB. Named removable 8 GB memory drives retain individual program files and progress. Research table and core drive manager, tablet storage capacity, creative unlimited memory and instant research. Backup worlds before replacing old JARs." --prerelease --latest=false
+          gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | Lightweight Nanotube Activity" --notes "Minecraft 1.21.1 / NeoForge 21.1.268 / Java 21. Nanotubes display a lightweight green activity pulse on their existing curved mesh with no moving items or nanite clouds. Compact transit packets and cached tube geometry reduce visual overhead; courier visuals remain unchanged. Includes the research-drive update. Backup worlds before replacing old JARs." --prerelease --latest=false

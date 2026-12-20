@@ -25,8 +25,9 @@ public final class DriveScreen extends Screen {
     private void select(String id){selectedId=id;var d=selected();if(name!=null)name.setValue(d==null?"":d.name());confirmDelete=confirmUninstall=false;message="";}
     public static void receive(ResearchSnapshot m){
         if(Minecraft.getInstance().screen instanceof DriveScreen s&&s.menu.containerId==m.menu()){
-            s.state=m;
+            boolean first=s.state==null;s.state=m;
             if(s.selected()==null)s.select(m.drives().isEmpty()?"":m.drives().get(0).id());
+            else if(first&&s.name!=null)s.name.setValue(s.selected().name());
             if(!m.status().isEmpty())s.message=m.status();
         }
     }

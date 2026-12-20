@@ -248,8 +248,12 @@ public final class IndustryGameTests {
         test.assertTrue(core.logistics.add(java.util.UUID.randomUUID(),a,b,"minecraft:stone",8,0,2,true,40),"Route setup failed");
         core.logistics.tick(core);
         test.assertTrue(source.getItem(0).getCount()==4&&output.getItem(0).isEmpty(),"Tube escrows cargo before delivery");
+        var tubeVisual=core.logistics.visualEntries().getFirst();
+        test.assertTrue(tubeVisual.tube()&&tubeVisual.cargo().isEmpty()&&tubeVisual.population()==0&&tubeVisual.journey().size()<=9,"Tube emits only a bounded activity pulse, not visible items or nanites");
+        test.assertTrue(core.logistics.lines.getFirst().cargo.getCount()==8&&core.logistics.lines.getFirst().workers==0,"Tube payload exists only in its server-owned transit record");
         for(int i=0;i<4;i++)core.logistics.tick(core);
         test.assertTrue(source.getItem(0).getCount()==4&&output.getItem(0).getCount()==8,"Tube logistics should deliver eight items after travel");
+        test.assertTrue(core.logistics.visualEntries().isEmpty(),"Idle tube has no activity animation");
         test.assertTrue(core.getEnergyStored()==84,"Only successful transfers consume power");
         for(int i=0;i<50;i++)core.logistics.tick(core);test.assertTrue(source.getItem(0).getCount()==2&&output.getItem(0).getCount()==10,"Reserve must be respected");
         var line=core.logistics.lines.getFirst();
