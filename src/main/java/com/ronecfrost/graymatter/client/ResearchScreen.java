@@ -84,7 +84,7 @@ public final class ResearchScreen extends AbstractContainerScreen<MachineMenu>{
             if(active(p))TechUi.meter(g,bx+3,by+bh-5,85,5,progress(p),p.cost,c,false);
         }
         g.disableScissor();
-        g.drawCenteredString(font,hardware?"HARDWARE  |  No projects yet":"SOFTWARE / NANITES / LOGISTICS",x+w/2,y+53+viewH,TechUi.MUTED);
+        g.drawCenteredString(font,hardware?"HARDWARE  |  No projects yet":"SOFTWARE / SYSTEMS & LOGISTICS",x+w/2,y+53+viewH,TechUi.MUTED);
         int dy=y+h-70;
         if(hardware){g.drawString(font,"No hardware research currently available.",x+8,dy,TechUi.MUTED,false);return;}
         g.drawString(font,font.plainSubstrByWidth(selected.label,w-100),x+8,dy,TechUi.ACCENT,false);
@@ -100,7 +100,7 @@ public final class ResearchScreen extends AbstractContainerScreen<MachineMenu>{
         super.render(g,mx,my,partial);
         if(mx>=x+8&&mx<x+w-8&&my>=y+49&&my<y+49+viewH){
             for(var p:ResearchProject.values())if(p.available()&&p.hardware==hardware&&mx>=nx(p)&&mx<nx(p)+91&&my>=ny(p)&&my<ny(p)+nh()){
-                List<Component> lines=new ArrayList<>();lines.add(Component.literal(p.label));lines.add(Component.literal(p==ResearchProject.NANOTUBES?"Permanent paid-for item tubes":p==ResearchProject.REQUESTS?"Output-only exact inventory requests":""));lines.add(Component.literal(p.planned?"Not yet implemented":p.cost+" RU | "+MemorySize.format(p.memory)));for(var req:p.requires)lines.add(Component.literal((completed(req)?"Complete: ":"Requires: ")+req.label));g.renderComponentTooltip(font,lines,mx,my);break;
+                List<Component> lines=new ArrayList<>();lines.add(Component.literal(p.label));lines.add(Component.literal(p==ResearchProject.NANOTUBES?"Permanent paid-for item tubes":p==ResearchProject.REQUESTS?"Output-only exact inventory requests":p==ResearchProject.FILE_MANAGEMENT?"Universal program folders and organization":""));lines.add(Component.literal(p.planned?"Not yet implemented":p.cost+" RU | "+MemorySize.format(p.memory)));for(var req:p.requires)lines.add(Component.literal((completed(req)?"Complete: ":"Requires: ")+req.label));g.renderComponentTooltip(font,lines,mx,my);break;
             }
         }
     }
@@ -115,3 +115,4 @@ public final class ResearchScreen extends AbstractContainerScreen<MachineMenu>{
         return super.mouseScrolled(mx,my,dx,dy);
     }
 }
+

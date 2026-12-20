@@ -9,21 +9,23 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import java.util.*;
 
-public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFace,BlockPos to,Direction toFace,String filter,int batch,int target,int reserve,boolean tube,int speed,boolean request) implements CustomPacketPayload {
+public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFace,BlockPos to,Direction toFace,String filter,int batch,int target,int reserve,boolean tube,int speed,boolean request,String name) implements CustomPacketPayload {
+    public LogisticsCommand(int action,int id,BlockPos from,Direction fromFace,BlockPos to,Direction toFace,String filter,int batch,int target,int reserve,boolean tube,int speed,boolean request){this(action,id,from,fromFace,to,toFace,filter,batch,target,reserve,tube,speed,request,"");}
     public LogisticsCommand(int action,int id,BlockPos from,Direction fromFace,BlockPos to,Direction toFace,String filter,int batch,int target,int reserve){this(action,id,from,fromFace,to,toFace,filter,batch,target,reserve,false,40,false);}
     public LogisticsCommand(int action,int id,BlockPos from,Direction fromFace,BlockPos to,Direction toFace,String filter,int batch,int target,int reserve,boolean tube,int speed){this(action,id,from,fromFace,to,toFace,filter,batch,target,reserve,tube,speed,false);}
     public static final Type<LogisticsCommand> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(GrayMatter.ID,"logistics_command"));
     public static final StreamCodec<RegistryFriendlyByteBuf,LogisticsCommand> CODEC=new StreamCodec<>(){
-        public LogisticsCommand decode(RegistryFriendlyByteBuf b){return new LogisticsCommand(b.readVarInt(),b.readVarInt(),b.readBlockPos(),Direction.from3DDataValue(b.readUnsignedByte()),b.readBlockPos(),Direction.from3DDataValue(b.readUnsignedByte()),b.readUtf(128),b.readVarInt(),b.readVarInt(),b.readVarInt(),b.readBoolean(),b.readVarInt(),b.readBoolean());}
-        public void encode(RegistryFriendlyByteBuf b,LogisticsCommand p){b.writeVarInt(p.action);b.writeVarInt(p.id);b.writeBlockPos(p.from);b.writeByte(p.fromFace.get3DDataValue());b.writeBlockPos(p.to);b.writeByte(p.toFace.get3DDataValue());b.writeUtf(p.filter,128);b.writeVarInt(p.batch);b.writeVarInt(p.target);b.writeVarInt(p.reserve);b.writeBoolean(p.tube);b.writeVarInt(p.speed);b.writeBoolean(p.request);}
+        public LogisticsCommand decode(RegistryFriendlyByteBuf b){return new LogisticsCommand(b.readVarInt(),b.readVarInt(),b.readBlockPos(),Direction.from3DDataValue(b.readUnsignedByte()),b.readBlockPos(),Direction.from3DDataValue(b.readUnsignedByte()),b.readUtf(128),b.readVarInt(),b.readVarInt(),b.readVarInt(),b.readBoolean(),b.readVarInt(),b.readBoolean(),b.readUtf(40));}
+        public void encode(RegistryFriendlyByteBuf b,LogisticsCommand p){b.writeVarInt(p.action);b.writeVarInt(p.id);b.writeBlockPos(p.from);b.writeByte(p.fromFace.get3DDataValue());b.writeBlockPos(p.to);b.writeByte(p.toFace.get3DDataValue());b.writeUtf(p.filter,128);b.writeVarInt(p.batch);b.writeVarInt(p.target);b.writeVarInt(p.reserve);b.writeBoolean(p.tube);b.writeVarInt(p.speed);b.writeBoolean(p.request);b.writeUtf(p.name,40);}
     };
     public Type<LogisticsCommand> type(){return TYPE;}
     public static LogisticsCommand simple(int action,int id){return new LogisticsCommand(action,id,BlockPos.ZERO,Direction.UP,BlockPos.ZERO,Direction.UP,"*",1,0,0);}
+    public static LogisticsCommand named(int action,int id,String name){return new LogisticsCommand(action,id,BlockPos.ZERO,Direction.UP,BlockPos.ZERO,Direction.UP,"*",1,0,0,false,40,false,name);}
     private static void send(ServerPlayer p,MachineEntity core,boolean edit,String status,RouteDraft draft){send(p,core,edit,status,draft,null);}
     private static void send(ServerPlayer p,MachineEntity core,boolean edit,String status,RouteDraft draft,LogisticsSnapshot.Inspect inspect){
         List<LogisticsSnapshot.Entry> entries=new ArrayList<>();
-        if(core!=null)for(var line:core.logistics.lines)entries.add(new LogisticsSnapshot.Entry(line.id,line.from.pos(),line.to.pos(),line.filter,line.batch,line.target,line.reserve,line.enabled,line.status,line.tube,line.speed,line.request,line.from.face(),line.from.slot(),line.to.face(),line.to.slot()));
-        PacketDistributor.sendToPlayer(p,new LogisticsSnapshot(core==null?"":core.coreName(),core==null?0:core.getEnergyStored(),edit,entries,status,draft,unlocked(p,core,ResearchProject.NANOTUBES),unlocked(p,core,ResearchProject.REQUESTS),inspect));
+        if(core!=null)for(var line:core.logistics.lines)entries.add(new LogisticsSnapshot.Entry(line.id,line.from.pos(),line.to.pos(),line.filter,line.batch,line.target,line.reserve,line.enabled,line.pendingEdit!=null?"Edit pending":line.status,line.tube,line.speed,line.request,line.from.face(),line.from.slot(),line.to.face(),line.to.slot(),line.displayName(),line.folder,line.deleting||line.switching||line.pendingEdit!=null));
+        PacketDistributor.sendToPlayer(p,new LogisticsSnapshot(core==null?"":core.coreName(),core==null?0:core.getEnergyStored(),edit,entries,status,draft,unlocked(p,core,ResearchProject.NANOTUBES),unlocked(p,core,ResearchProject.REQUESTS),inspect,unlocked(p,core,ResearchProject.FILE_MANAGEMENT),core==null?List.of():core.logistics.folders.list()));
     }
     private static boolean unlocked(ServerPlayer p,MachineEntity core,ResearchProject project){
         var tablet=p.getMainHandItem().getItem() instanceof ControllerItem?p.getMainHandItem():p.getOffhandItem();
@@ -46,7 +48,27 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
         if(core==null){send(p,null,false,"Connect to an in-range core",RouteDraft.EMPTY);return;}
         var l=core.logistics;boolean edit=l.canEdit(p.getUUID());String status="";
         RouteDraft draft=ControllerItem.draft(tablet,p.level());
-        if(msg.action==11||msg.action==12){
+        if(msg.action>=16&&msg.action<=21){
+            boolean unlocked=unlocked(p,core,ResearchProject.FILE_MANAGEMENT);
+            if(!edit)status="Only the core owner can configure routes";
+            else if(msg.action==16){
+                var line=l.line(msg.id);
+                if(line==null||line.deleting||line.switching||line.pendingEdit!=null)status="Route is unavailable or already updating";
+                else if(draft.hasWork()&&draft.editingId()!=line.id)status="Resume or clear the saved draft first";
+                else{if(draft.editingId()!=line.id)draft=l.editDraft(line);status="Edit opened";}
+            }else if(msg.action==21){
+                if(!draft.hasWork())draft=RouteDraft.EMPTY.inFolder(unlocked&&l.folders.exists(msg.id)?msg.id:0);
+                status="Draft ready";
+            }else if(!unlocked)status="Research and install File management first";
+            else if(msg.action==17){int id=l.folders.create(msg.name);if(id<0)status="Invalid or duplicate folder name, or folder limit";else{if(l.owner==null)l.owner=p.getUUID();core.setChanged();status="Folder created";}}
+            else if(msg.action==18){status=l.folders.rename(msg.id,msg.name)?"Folder renamed":"Invalid or duplicate folder name";core.setChanged();}
+            else if(msg.action==19){
+                if(l.lines.stream().anyMatch(line->line.folder==msg.id||line.pendingEdit!=null&&line.pendingEdit.folder()==msg.id))status="Move routes out of this folder first";
+                else if(l.folders.remove(msg.id)){if(draft.folder()==msg.id)draft=draft.inFolder(0);core.setChanged();status="Folder deleted";}
+                else status="Folder not found";
+            }else if(msg.action==20){if(!l.folders.exists(msg.id))status="Folder unavailable";else{draft=draft.inFolder(msg.id);status="Folder selected";}}
+            ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();
+        }else if(msg.action==11||msg.action==12){
             boolean input=msg.id==1;
             BlockPos pos=input?draft.source():draft.output();
             if(!edit||pos==null){send(p,core,edit,"Select an inventory first",draft);return;}
@@ -79,27 +101,29 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
         }else if(msg.action==6){
             draft=RouteDraft.EMPTY;ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();status="Draft cleared";
         }else if(msg.action==7||msg.action==1||msg.action==15){
+            var existing=l.line(draft.editingId());String name=ProgramFolders.clean(msg.name,40);
             if(!edit)status="Only the core owner can configure routes";
-            else if(!settingsValid(msg))status="Invalid filter or quantities";
-            else if(msg.tube&&!unlocked(p,core,ResearchProject.NANOTUBES))status="Research and install Nanotubes first";
-            else if(msg.request&&!unlocked(p,core,ResearchProject.REQUESTS))status="Research and install Requesting inventories first";
+            else if(name==null||!settingsValid(msg))status="Invalid name or quantities";
+            else if(msg.tube&&!unlocked(p,core,ResearchProject.NANOTUBES)&&(existing==null||!existing.tube))status="Research and install Nanotubes first";
+            else if(msg.request&&!unlocked(p,core,ResearchProject.REQUESTS)&&(existing==null||!existing.request))status="Research and install Requesting inventories first";
             else{
-                draft=draft.settings(draft.filter(),msg.batch,msg.target,msg.reserve,msg.tube,Math.clamp(msg.speed,0,100),msg.request);
+                draft=draft.settings(draft.filter(),msg.batch,msg.target,msg.reserve,msg.tube,Math.clamp(msg.speed,0,100),msg.request).named(name);
+                if(!l.folders.exists(draft.folder()))draft=draft.inFolder(0);
                 if(msg.action==7)status="Draft saved";
-                else if(draft.request()){
-                    if(draft.output()==null)status="Select a requesting output inventory";
-                    else if(draft.target()<=0||draft.filter().equals("*"))status="Request needs an item sample and positive target amount";
-                    else {var b=new CoreLogistics.Endpoint(draft.output(),draft.outputFace(),draft.outputSlot());
-                        if(!endpoint(p,core,b,tablet,false))status="Output inventory must be loaded and in range";
-                        else if(l.addRequest(p.getUUID(),b,draft.filter(),draft.batch(),draft.target(),draft.reserve(),draft.speed())){core.setChanged();draft=msg.action==15?draft.filter("*"):RouteDraft.EMPTY;status=msg.action==15?"Route added; configure another":"Route created";}
-                        else status="Invalid request or route limit";}
-                }
-                else if(draft.source()==null||draft.output()==null)status="Select input and output first";
+                else if(draft.output()==null||(!draft.request()&&draft.source()==null))status="Select the required inventories first";
+                else if(draft.request()&&(draft.target()<=0||draft.filter().equals("*")))status="Request needs an item sample and positive target amount";
                 else{
-                    var a=new CoreLogistics.Endpoint(draft.source(),draft.sourceFace(),draft.sourceSlot());var b=new CoreLogistics.Endpoint(draft.output(),draft.outputFace(),draft.outputSlot());
-                    if(!endpoint(p,core,a,tablet,false)||!endpoint(p,core,b,tablet,false))status="Both inventories must be loaded and in range";
-                    else if(l.add(p.getUUID(),a,b,draft.filter(),draft.batch(),draft.target(),draft.reserve(),draft.tube(),draft.speed())){core.setChanged();draft=msg.action==15?draft.filter("*"):RouteDraft.EMPTY;status=msg.action==15?"Route added; configure another":"Route created";}
-                    else status="Invalid filter, amounts or route limit";
+                    var b=new CoreLogistics.Endpoint(draft.output(),draft.outputFace(),draft.outputSlot());
+                    var a=draft.request()?b:new CoreLogistics.Endpoint(draft.source(),draft.sourceFace(),draft.sourceSlot());
+                    if(!endpoint(p,core,b,tablet,false)||(!draft.request()&&!endpoint(p,core,a,tablet,false)))status="Inventories must be loaded and in range";
+                    else if(draft.editingId()>0){
+                        if(l.queueEdit(core,p.getUUID(),draft)){draft=RouteDraft.EMPTY;status="Route edit saved";}
+                        else status="Route cannot be edited right now";
+                    }else{
+                        boolean added=draft.request()?l.addRequest(p.getUUID(),b,draft.filter(),draft.batch(),draft.target(),draft.reserve(),draft.speed()):l.add(p.getUUID(),a,b,draft.filter(),draft.batch(),draft.target(),draft.reserve(),draft.tube(),draft.speed());
+                        if(added){var route=l.lines.getLast();route.name=draft.name();route.folder=draft.folder();core.setChanged();draft=msg.action==15?draft.metadata(0,"",draft.folder()).filter("*"):RouteDraft.EMPTY;status=msg.action==15?"Route added; configure another":"Route created";}
+                        else status="Invalid route or route limit";
+                    }
                 }
                 ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();
             }
@@ -110,4 +134,5 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
         send(p,core,edit,status,draft);
     });}
 }
+
 

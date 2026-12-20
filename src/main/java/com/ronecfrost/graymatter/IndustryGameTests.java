@@ -198,7 +198,10 @@ public final class IndustryGameTests {
         test.assertTrue(ControllerItem.uninstall(tablet,ResearchProject.NANOTUBES)&&ControllerItem.storageUsed(tablet)==0,"Remove tablet file");
         var creative=new ItemStack(GrayMatter.CREATIVE_CONTROLLER.get());
         test.assertTrue(ControllerItem.allows(creative,ResearchProject.BUILD)&&ControllerItem.allows(creative,ResearchProject.REQUESTS),"Creative tablet retains all test apps");
-        test.assertTrue(Long.bitCount(ResearchProject.all())==2,"Only the two requested research projects remain");
+        test.assertTrue(Long.bitCount(ResearchProject.all())==3&&ResearchProject.FILE_MANAGEMENT.cost==200&&ResearchProject.FILE_MANAGEMENT.memory==700,"Universal file management costs 200 RU and 700 MB");
+        r.instant=true;
+        test.assertTrue(r.start(ResearchProject.FILE_MANAGEMENT,d)&&r.completedOn(ResearchProject.FILE_MANAGEMENT,d),"File management research is a normal stored program");
+        test.assertTrue(ControllerItem.install(tablet,ResearchProject.FILE_MANAGEMENT.bit())&&ControllerItem.storageUsed(tablet)==700,"File management installed on tablet requires 700 MB");
         test.succeed();
     }
     @GameTest(template="furnace_test")
@@ -275,6 +278,10 @@ public final class IndustryGameTests {
         var state=level.getBlockState(a.approach());test.assertTrue(state.is(Industry.TUBE.get())&&!state.getCollisionShape(level,a.approach()).isEmpty(),"Tube occupies a real collidable block");
         line.enabled=false;for(int i=0;i<120;i++)core.logistics.tick(core);
         test.assertTrue(tank.localNanites(2000,true)==720&&TubeNetwork.valid(core,line),"Paused tube remains physically built with no upkeep");
+        int routeId=line.id;var edit=core.logistics.editDraft(line).settings(line.filter,4,line.target,line.reserve,true,60,false).named("Steel supply");
+        test.assertTrue(core.logistics.queueEdit(core,core.logistics.owner,edit),"Queue a settings-only tube edit");
+        core.logistics.tick(core);
+        test.assertTrue(line.id==routeId&&line.batch==4&&line.speed==60&&line.displayName().equals("Steel supply")&&line.pendingEdit==null&&TubeNetwork.valid(core,line)&&tank.localNanites(2000,true)==720,"Editing tube settings preserves built tube and investment");
         line.enabled=true;test.setBlock(dst.above(),Blocks.STONE);for(int i=0;i<20;i++)core.logistics.tick(core);
         test.assertTrue(level.getBlockState(b.approach()).is(Blocks.STONE),"Rerouting must never overwrite an obstruction");
         test.setBlock(dst.above(),Blocks.AIR);for(int i=0;i<120;i++)core.logistics.tick(core);
@@ -294,6 +301,32 @@ public final class IndustryGameTests {
         var draft=RouteDraft.EMPTY.toggle(true,a.pos(),a.face()).toggle(false,b.pos(),b.face()).slot(true,a.face(),4).slot(false,b.face(),6).filter("minecraft:stone");ControllerItem.storeDraft(tablet,level,draft);
         ControllerItem.bind(tablet,level,core.getBlockPos().offset(1,0,0));test.assertTrue(ControllerItem.draft(tablet,level).source()==null,"Other networks have independent drafts");
         ControllerItem.bind(tablet,level,core.getBlockPos());test.assertTrue(ControllerItem.draft(tablet,level).equals(draft),"Draft persists after network switching");
+        test.succeed();
+    }
+    @GameTest(template="furnace_test")
+    public static void routeOrganizingAndEditing(GameTestHelper test){
+        var level=test.getLevel();BlockPos cp=new BlockPos(1,1,1),src=new BlockPos(2,1,1),dst=new BlockPos(2,1,2);
+        test.setBlock(cp,Industry.MACHINES.get(Industry.Kind.CREATIVE_CORE).get());test.setBlock(src,Blocks.BARREL);test.setBlock(dst,Blocks.BARREL);
+        var core=(MachineEntity)level.getBlockEntity(test.absolutePos(cp));
+        var source=(net.minecraft.world.Container)level.getBlockEntity(test.absolutePos(src));var output=(net.minecraft.world.Container)level.getBlockEntity(test.absolutePos(dst));
+        source.setItem(0,new ItemStack(Items.STONE,8));source.setItem(1,new ItemStack(Items.COAL,5));
+        var owner=java.util.UUID.randomUUID();var a=new CoreLogistics.Endpoint(test.absolutePos(src),Direction.UP,0);var b=new CoreLogistics.Endpoint(test.absolutePos(dst),Direction.UP,0);
+        test.assertTrue(RouteDraft.EMPTY.sourceSlot()==-1&&RouteDraft.EMPTY.outputSlot()==-1,"Default is any accessible slot");
+        int folder=core.logistics.folders.create("Smeltery");
+        test.assertTrue(folder>0&&core.logistics.folders.create("smeltery")==-1&&core.logistics.folders.rename(folder,"Furnaces"),"Named folders have stable IDs and unique names");
+        test.assertTrue(core.logistics.add(owner,a,b,"minecraft:stone",3,0,0,false,80),"Create courier");
+        var line=core.logistics.lines.getFirst();int id=line.id;
+        for(int t=0;t<80&&line.phase!=CoreLogistics.CARRYING;t++)core.logistics.tick(core);
+        test.assertTrue(line.phase==CoreLogistics.CARRYING&&line.cargo.getCount()==3,"Route is carrying old configuration cargo");
+        RouteDraft d=core.logistics.editDraft(line).slot(true,Direction.UP,1).slot(false,Direction.UP,4).settings("minecraft:coal",2,2,0,false,80,false).metadata(id,"Furnace fuel",folder);
+        test.assertTrue(core.logistics.queueEdit(core,owner,d)&&line.pendingEdit!=null&&!line.working(),"An in-flight edit queues without discarding cargo");
+        var saved=core.logistics.save(level.registryAccess());core.logistics.load(saved,level.registryAccess());line=core.logistics.lines.getFirst();
+        test.assertTrue(line.id==id&&line.pendingEdit!=null&&line.folder==folder&&core.logistics.folders.list().getFirst().name().equals("Furnaces"),"Queued edits and folder metadata persist");
+        for(int t=0;t<200;t++)core.logistics.tick(core);
+        test.assertTrue(line.pendingEdit==null&&line.id==id&&line.displayName().equals("Furnace fuel")&&line.from.slot()==1&&line.to.slot()==4,"Edit replaces same route in place");
+        test.assertTrue(source.getItem(0).getCount()==5&&output.getItem(0).getCount()==3&&output.getItem(0).is(Items.STONE),"Old cargo delivered exactly once");
+        test.assertTrue(source.getItem(1).getCount()==3&&output.getItem(4).getCount()==2&&output.getItem(4).is(Items.COAL),"Edited route uses new slot and target");
+        test.assertTrue(core.logistics.queueEdit(core,owner,core.logistics.editDraft(line).named("Fuel backup").inFolder(0))&&line.pendingEdit==null&&line.displayName().equals("Fuel backup"),"Name and folder changes do not restart a route");
         test.succeed();
     }
     @GameTest(template="furnace_test")
@@ -435,4 +468,5 @@ public final class IndustryGameTests {
         test.succeed();
     }
 }
+
 

@@ -18,10 +18,11 @@ public record TransportVisuals(BlockPos core,List<Entry> entries) implements Cus
     }
     private static void writePath(RegistryFriendlyByteBuf b,List<Vec3> path){b.writeVarInt(path.size());for(Vec3 p:path){b.writeDouble(p.x);b.writeDouble(p.y);b.writeDouble(p.z);}}
     public static final StreamCodec<RegistryFriendlyByteBuf,TransportVisuals> CODEC=new StreamCodec<>(){
-        public TransportVisuals decode(RegistryFriendlyByteBuf b){BlockPos core=b.readBlockPos();int n=b.readVarInt();if(n<0||n>48)throw new IllegalArgumentException("Invalid routes");
+        public TransportVisuals decode(RegistryFriendlyByteBuf b){BlockPos core=b.readBlockPos();int n=b.readVarInt();if(n<0||n>96)throw new IllegalArgumentException("Invalid routes");
             List<Entry> entries=new ArrayList<>(n);for(int i=0;i<n;i++)entries.add(new Entry(b.readVarInt(),b.readBoolean(),readPath(b),readPath(b),b.readFloat(),b.readFloat(),b.readVarInt(),ItemStack.OPTIONAL_STREAM_CODEC.decode(b),b.readVarInt()));return new TransportVisuals(core,entries);}
         public void encode(RegistryFriendlyByteBuf b,TransportVisuals p){b.writeBlockPos(p.core);b.writeVarInt(p.entries.size());for(var e:p.entries){b.writeVarInt(e.id);b.writeBoolean(e.tube);writePath(b,e.connection);writePath(b,e.journey);b.writeFloat(e.distance);b.writeFloat(e.speed);b.writeVarInt(e.phase);ItemStack.OPTIONAL_STREAM_CODEC.encode(b,e.cargo);b.writeVarInt(e.population);}}
     };
     public Type<TransportVisuals> type(){return TYPE;}
     public static void handle(TransportVisuals p,IPayloadContext ctx){ctx.enqueueWork(()->com.ronecfrost.graymatter.client.TransportRenderer.accept(p));}
 }
+
