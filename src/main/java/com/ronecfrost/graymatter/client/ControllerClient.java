@@ -26,7 +26,10 @@ public final class ControllerClient {
     public static final KeyMapping SELECT_TOOL=new KeyMapping("key.graymatter.select_tool",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_G,"key.categories.graymatter");
     public static final KeyMapping BLUEPRINT_ROTATE=new KeyMapping("key.graymatter.blueprint_rotate",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_H,"key.categories.graymatter");
     static boolean unlocked(ResearchProject p){return ControllerItem.allows(Minecraft.getInstance().player,held(Minecraft.getInstance()),p);}
-    static boolean toolUnlocked(){return unlocked(ResearchProject.forTool(tool,inventoryPlacement()));}
+    static boolean canUse(BuildShape shape,boolean inventory){var mc=Minecraft.getInstance();return ResearchProject.canUse(ControllerItem.accessiblePrograms(mc.player,held(mc)),shape,inventory,false);}
+    static boolean toolUnlocked(){return canUse(tool,inventoryPlacement());}
+    static boolean hollowEnabled(){return hollow&&unlocked(ResearchProject.BUILD_HOLLOW);}
+    static BuildShape[] unlockedShapes(boolean inventory){return Arrays.stream(BUILD_SHAPES).filter(s->canUse(s,inventory)).toArray(BuildShape[]::new);}
     static BuildShape tool=BuildShape.SINGLE;
     private static boolean miningHeld=false;
     private static int nextMineTick=0;
@@ -35,6 +38,7 @@ public final class ControllerClient {
     static final BuildShape[] BUILD_SHAPES={BuildShape.SINGLE,BuildShape.LINE,BuildShape.PLANE,BuildShape.SOLID,BuildShape.CIRCLE,BuildShape.CYLINDER,BuildShape.SPHERE};
     static final BuildShape[] MINE_SHAPES={BuildShape.MINE_SINGLE,BuildShape.MINE_PLANE,BuildShape.MINE_BOX};
     private static BuildShape cycle(BuildShape current,BuildShape[] choices,int delta){
+        if(choices.length==0)return current;
         int i=java.util.Arrays.asList(choices).indexOf(current);if(i<0)i=0;
         return choices[Math.floorMod(i+delta,choices.length)];
     }
@@ -43,7 +47,7 @@ public final class ControllerClient {
     static boolean inventoryMode=false;
     static net.minecraft.core.Direction inventoryFace=net.minecraft.core.Direction.UP;
     static boolean inventoryPlacement(){return inventoryMode&&tool.placement();}
-    static void selectInventoryTool(BuildShape shape){if(!unlocked(ResearchProject.PLACEMENT))return;BuildShape previous=placement;selectTool(shape);placement=previous;inventoryShape=shape;inventoryMode=true;}
+    static void selectInventoryTool(BuildShape shape){if(!canUse(shape,true))return;BuildShape previous=placement;selectTool(shape);placement=previous;inventoryShape=shape;inventoryMode=true;}
     static String inventoryLabel(){var i=InventoryPlacement.item(inventoryItem);return i==null?"Choose material":i.getDescription().getString();}
     static boolean hollow=false;
     static boolean destructive=false;
@@ -54,7 +58,7 @@ public final class ControllerClient {
         if(!ControllerItem.hasProgram(mc.player,ResearchProject.GATHER)){notifyPlayer("Carry a tablet to gather items");return;}
         PacketDistributor.sendToServer(new ControlCommand(cancel?5:4));
     }
-    static List<BlockPos> blocks(BuildShape shape,BlockPos a,BlockPos b){return shape.blocks(a,b,hollow&&shape.hollowable());}
+    static List<BlockPos> blocks(BuildShape shape,BlockPos a,BlockPos b){return shape.blocks(a,b,hollowEnabled()&&shape.hollowable());}
     static int speed=65;
     private static boolean movementSent=false;
     private static int lastInput=-1,lastInputTick=-100;
@@ -139,7 +143,7 @@ public final class ControllerClient {
     }
     static boolean hasSelection(){return AreaStore.hasSelection();}
     static void selectTool(BuildShape next){
-        if(!unlocked(ResearchProject.forTool(next,false))){notifyPlayer("Research and install this program first");return;}
+        if(!canUse(next,false)){notifyPlayer("Research and install this program first");return;}
         LogisticsScreen.cancelSelection();
         anchor=null;freeAim=false;miningHeld=false;inventoryMode=false;
         sampling=false;
@@ -202,7 +206,7 @@ public final class ControllerClient {
         Vec3 eye=mc.player.getEyePosition(),end=eye.add(mc.player.getLookAngle().scale(24));
         HitResult hit=mc.player.pick(24,1f,false);
         double limit=hit.getType()==HitResult.Type.BLOCK?eye.distanceTo(hit.getLocation()):24;
-        if(!multi&&!Screen.hasShiftDown()&&BlueprintLibrary.hit(eye,end,limit)){
+        if(unlocked(ResearchProject.BLUEPRINTS)&&!multi&&!Screen.hasShiftDown()&&BlueprintLibrary.hit(eye,end,limit)){
             if(remove){BlueprintLibrary.cancel();return;}
             mc.setScreen(new BlueprintAdjustScreen(ToolWheel.Page.ACTIONS));return;
         }
@@ -230,9 +234,9 @@ public final class ControllerClient {
         }
         if(inventoryPlacement()){
             Minecraft mc=Minecraft.getInstance();if(InventoryPlacement.count(mc.player,inventoryItem)<=0){notifyPlayer("Choose an available block in Placement");return;}
-            PacketDistributor.sendToServer(new InventoryPlaceCommand(inventoryItem,shape.ordinal(),a,b,speed,hollow&&shape.hollowable(),inventoryFace));return;
+            PacketDistributor.sendToServer(new InventoryPlaceCommand(inventoryItem,shape.ordinal(),a,b,speed,hollowEnabled()&&shape.hollowable(),inventoryFace));return;
         }
-        if(!shape.removing())noteBuild();PacketDistributor.sendToServer(new AreaCommand(shape.ordinal(),a,b,speed,hollow&&shape.hollowable(),autoGather,destructiveBuild()));
+        if(!shape.removing())noteBuild();PacketDistributor.sendToServer(new AreaCommand(shape.ordinal(),a,b,speed,hollowEnabled()&&shape.hollowable(),autoGather,destructiveBuild()));
     }
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
         Minecraft mc=Minecraft.getInstance();
@@ -264,10 +268,14 @@ public final class ControllerClient {
         }
         if(!holding)sampling=false;
         if(!unlocked(ResearchProject.GATHER))autoGather=false;
+        if(!unlocked(ResearchProject.BUILD_HOLLOW))hollow=false;
+        if(holding&&!toolUnlocked()&&canUse(BuildShape.SINGLE,false)){selectTool(BuildShape.SINGLE);captured=false;}
+        if(holding&&!canUse(placement,false))placement=BuildShape.SINGLE;
+        if(holding&&!canUse(inventoryShape,true))inventoryShape=BuildShape.SINGLE;
         LegRenderer.tick();SwarmRenderer.tick();TransportRenderer.tick();MimicVisuals.tick();OreLocatorClient.tick();
         while(BLUEPRINT_ROTATE.consumeClick())if(holding&&toolUnlocked()&&mc.screen==null&&tool==BuildShape.BLUEPRINT_PLACE)BlueprintLibrary.rotateAim(Screen.hasShiftDown()?-1:1);
         while(MOVEMENT.consumeClick())if(carrying&&mc.screen==null)toggleMovement();
-        while(SELECT_TOOL.consumeClick())if(holding&&unlocked(ResearchProject.MAPPING)&&mc.screen==null){selectTool(BuildShape.SELECT);notifyPlayer("Select tool | Ctrl+left: multi-select");}
+        while(SELECT_TOOL.consumeClick())if(holding&&unlocked(ResearchProject.BUILD)&&mc.screen==null){selectTool(BuildShape.SELECT);notifyPlayer("Select tool | Ctrl+left: multi-select");}
         while(MENU.consumeClick())if(holding&&mc.screen==null){boolean drafting=LogisticsScreen.selecting();ToolWheel.home();if(drafting)mc.setScreen(LogisticsScreen.finishSelection(mc));else{LogisticsScreen.cancelSelection();mc.setScreen(new PhoneScreen());}}
         while(DELETE.consumeClick())if(holding&&mc.screen==null)delete();
         while(CLEAR.consumeClick())if(holding&&mc.screen==null){anchor=null;sampling=false;freeAim=false;AreaStore.clear();notifyPlayer("Selection cleared (areas retained)");}
@@ -346,13 +354,13 @@ public final class ControllerClient {
         if(anchor!=null){depth=Math.clamp(depth+event.getScrollDeltaY(),2.,24.);freeAim=true;event.setCanceled(true);return;}
         if(!Screen.hasShiftDown()||miningHeld||captured)return;
         int delta=event.getScrollDeltaY()>0?-1:1;
-        if(inventoryPlacement())selectInventoryTool(cycle(inventoryShape,BUILD_SHAPES,delta));
-        else if(tool.placement())selectTool(cycle(placement,BUILD_SHAPES,delta));
+        if(inventoryPlacement())selectInventoryTool(cycle(inventoryShape,unlockedShapes(true),delta));
+        else if(tool.placement())selectTool(cycle(placement,unlockedShapes(false),delta));
         else if(tool.mining())selectTool(cycle(miningShape,MINE_SHAPES,delta));
         else if(tool==BuildShape.BLUEPRINT_PLACE){BlueprintLibrary.rotateAim(delta);event.setCanceled(true);return;}
         else return;
         event.setCanceled(true);
-        notifyPlayer((inventoryPlacement()?"Place: ":"Tool: ")+(hollow&&tool.hollowable()?"Hollow ":"")+tool.label);
+        notifyPlayer((inventoryPlacement()?"Place: ":"Tool: ")+(hollowEnabled()&&tool.hollowable()?"Hollow ":"")+tool.label);
     }
     @EventBusSubscriber(modid=GrayMatter.ID,value=Dist.CLIENT,bus=EventBusSubscriber.Bus.MOD)
     public static final class ModEvents {

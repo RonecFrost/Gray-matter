@@ -83,21 +83,22 @@ public final class ToolWheel extends Screen {
             movementPageToggle=button(ControllerClient.movementEnabled?"Disable movement":"Enable movement",mid-bw/2,top+42,bw,26,this::toggle);
         }else if(page==Page.BUILD){
             int cols=3,bw=(w-26-(cols-1)*4)/cols;
-            BuildShape[] shapes=ControllerClient.BUILD_SHAPES;
-            int bh=Math.max(15,Math.min(21,(h-107)/5));
-            int stride=bh+3;
-            // Shapes are immediate selections, while settings remain here.
-            for(int i=0;i<shapes.length;i++){
-                BuildShape shape=shapes[i];
-                button((shape==ControllerClient.placement?"> ":"")+shape.label,left+(i%cols)*(bw+4),top+(i/cols)*stride,bw,bh,()->{ControllerClient.selectTool(shape);minecraft.setScreen(null);});
+            int bh=Math.max(15,Math.min(21,(h-107)/5)),stride=bh+3;
+            record Option(String label,Runnable action){}
+            List<Option> options=new ArrayList<>();
+            for(BuildShape shape:ControllerClient.unlockedShapes(false))
+                options.add(new Option((shape==ControllerClient.placement?"> ":"")+shape.label,()->{ControllerClient.selectTool(shape);minecraft.setScreen(null);}));
+            if(ControllerClient.unlocked(ResearchProject.BUILD)){
+                options.add(new Option("Reclaim",()->{ControllerClient.selectTool(BuildShape.RECLAIM);minecraft.setScreen(null);}));
+                options.add(new Option("Select",()->{ControllerClient.selectTool(BuildShape.SELECT);minecraft.setScreen(null);}));
+                options.add(new Option("Areas >",()->go(Page.AREAS)));
             }
-            button("Shape wheel",left+(bw+4),top+2*stride,bw,bh,()->minecraft.setScreen(new PlacementWheel()));
-            button("Reclaim",left+2*(bw+4),top+2*stride,bw,bh,()->{ControllerClient.selectTool(BuildShape.RECLAIM);minecraft.setScreen(null);});
-            int half=(w-30)/2;
-            button("Hollow: "+(ControllerClient.hollow?"ON":"OFF"),left,top+3*stride,half,bh,()->{ControllerClient.hollow=!ControllerClient.hollow;rebuildWidgets();});
-            button("Replace: "+(ControllerClient.destructive?"ON":"OFF"),right-half,top+3*stride,half,bh,()->{ControllerClient.destructive=!ControllerClient.destructive;rebuildWidgets();}).active=ControllerClient.unlocked(ResearchProject.DESTRUCTIVE);
-            button("Mimic",left,top+4*stride,half,bh,()->minecraft.setScreen(new MimicPalette(null,null))).active=ControllerClient.unlocked(ResearchProject.APPEARANCE);
-            button("State brush",right-half,top+4*stride,half,bh,()->minecraft.setScreen(new PropertyPad(List.of(),Page.BUILD))).active=ControllerClient.unlocked(ResearchProject.STATE);
+            if(ControllerClient.unlockedShapes(false).length>1)options.add(new Option("Shape wheel",()->minecraft.setScreen(new PlacementWheel())));
+            if(ControllerClient.unlocked(ResearchProject.BUILD_HOLLOW))options.add(new Option("Hollow: "+(ControllerClient.hollowEnabled()?"ON":"OFF"),()->{ControllerClient.hollow=!ControllerClient.hollow;rebuildWidgets();}));
+            if(ControllerClient.unlocked(ResearchProject.APPEARANCE))options.add(new Option("Mimic",()->minecraft.setScreen(new MimicPalette(null,null))));
+            if(ControllerClient.unlocked(ResearchProject.DESTRUCTIVE))options.add(new Option("Replace: "+(ControllerClient.destructive?"ON":"OFF"),()->{ControllerClient.destructive=!ControllerClient.destructive;rebuildWidgets();}));
+            if(ControllerClient.unlocked(ResearchProject.STATE))options.add(new Option("State brush",()->minecraft.setScreen(new PropertyPad(List.of(),Page.BUILD))));
+            for(int i=0;i<options.size();i++){var option=options.get(i);button(option.label(),left+(i%cols)*(bw+4),top+(i/cols)*stride,bw,bh,option.action());}
             int sw=Math.min(230,w-26);
             var slider=addRenderableWidget(new TechUi.Slider(mid-sw/2,y+h-29,sw,20,Component.empty(),ControllerClient.speed/100.0){
                 {updateMessage();}
@@ -110,18 +111,22 @@ public final class ToolWheel extends Screen {
             boolean selected=ControllerClient.hasSelection();
             button("Select tool",left,by,w-26,bh,()->{ControllerClient.selectTool(BuildShape.SELECT);minecraft.setScreen(null);});
             button("Reclaim",left,by+step,bw,bh,()->ControllerClient.areaAction(BuildShape.DELETE)).active=selected&&ControllerClient.unlocked(ResearchProject.BUILD);
-            button("Mine",right-bw,by+step,bw,bh,()->ControllerClient.areaAction(BuildShape.MINE)).active=selected&&ControllerClient.unlocked(ResearchProject.MINING);
-            button("Mimic appearance",left,by+2*step,bw,bh,()->ControllerClient.mimic(false)).active=selected&&ControllerClient.unlocked(ResearchProject.APPEARANCE);
-            button("State brush",right-bw,by+2*step,bw,bh,()->minecraft.setScreen(new PropertyPad(AreaStore.regions(),Page.ACTIONS))).active=selected&&ControllerClient.unlocked(ResearchProject.STATE);
+            if(ControllerClient.unlocked(ResearchProject.MINING))button("Mine",right-bw,by+step,bw,bh,()->ControllerClient.areaAction(BuildShape.MINE)).active=selected&&ControllerClient.unlocked(ResearchProject.MINING);
+            if(ControllerClient.unlocked(ResearchProject.APPEARANCE))button("Mimic appearance",left,by+2*step,bw,bh,()->ControllerClient.mimic(false)).active=selected&&ControllerClient.unlocked(ResearchProject.APPEARANCE);
+            if(ControllerClient.unlocked(ResearchProject.STATE))button("State brush",right-bw,by+2*step,bw,bh,()->minecraft.setScreen(new PropertyPad(AreaStore.regions(),Page.ACTIONS))).active=selected&&ControllerClient.unlocked(ResearchProject.STATE);
             button("Deselect",left,by+3*step,bw,bh,()->{AreaStore.clear();minecraft.setScreen(null);}).active=selected;
             button("Delete area marker",right-bw,by+3*step,bw,bh,()->{ControllerClient.selectTool(BuildShape.SELECT);ControllerClient.delete();}).active=AreaStore.selected!=null;
-            button("Save as blueprint",left,by+4*step,w-26,bh,()->{var a=AreaStore.selected; if(a!=null)BlueprintScreen.capture(a.a(),a.b(),Page.ACTIONS);}).active=AreaStore.count()==1&&AreaStore.selectedBlocks.isEmpty()&&ControllerClient.unlocked(ResearchProject.BLUEPRINTS);
+            if(ControllerClient.unlocked(ResearchProject.BLUEPRINTS))button("Save as blueprint",left,by+4*step,w-26,bh,()->{var a=AreaStore.selected; if(a!=null)BlueprintScreen.capture(a.a(),a.b(),Page.ACTIONS);}).active=AreaStore.count()==1&&AreaStore.selectedBlocks.isEmpty();
+            button("Build >",left,y+h-25,bw,18,()->go(Page.BUILD));
+            button("Areas >",right-bw,y+h-25,bw,18,()->go(Page.AREAS));
         }else{
-            int rows=Math.max(1,(h-80)/22),maxPage=Math.max(0,(AreaStore.areas.size()-1)/rows);
+            button("Build >",left,top,(w-30)/2,18,()->go(Page.BUILD));
+            button("Select tool",right-(w-30)/2,top,(w-30)/2,18,()->{ControllerClient.selectTool(BuildShape.SELECT);minecraft.setScreen(null);});
+            int rows=Math.max(1,(h-103)/22),maxPage=Math.max(0,(AreaStore.areas.size()-1)/rows);
             listPage=Math.min(listPage,maxPage);
             for(int i=0;i<rows;i++){int idx=listPage*rows+i;if(idx>=AreaStore.areas.size())break;
                 AreaStore.Area a=AreaStore.areas.get(idx);
-                button((AreaStore.isSelected(a)?"> ":"")+a.name()+" | "+a.dimensions()+" ("+a.volume()+")",left,top+i*22,w-26,20,()->{if(Screen.hasControlDown()){AreaStore.toggle(a);rebuildWidgets();}else{if(!AreaStore.isSelected(a))AreaStore.select(a);ControllerClient.selectTool(BuildShape.SELECT);go(Page.ACTIONS);}});
+                button((AreaStore.isSelected(a)?"> ":"")+a.name()+" | "+a.dimensions()+" ("+a.volume()+")",left,top+23+i*22,w-26,20,()->{if(Screen.hasControlDown()){AreaStore.toggle(a);rebuildWidgets();}else{if(!AreaStore.isSelected(a))AreaStore.select(a);ControllerClient.selectTool(BuildShape.SELECT);go(Page.ACTIONS);}});
             }
             button("<",left,y+h-27,34,18,()->{if(listPage>0){listPage--;rebuildWidgets();}}).active=listPage>0;
             button("Draw area",mid-45,y+h-27,90,18,()->{ControllerClient.selectTool(BuildShape.AREA);minecraft.setScreen(null);});
@@ -167,6 +172,7 @@ public final class ToolWheel extends Screen {
         for(var widget:widgets)widget.render(g,mx,my,partial);
     }
 }
+
 
 
 

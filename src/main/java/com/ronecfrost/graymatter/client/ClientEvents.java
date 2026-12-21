@@ -67,7 +67,7 @@ public final class ClientEvents {
         }
         BuildShape shape=ControllerClient.tool;
         String mode=ControllerClient.inventoryPlacement()?"PLACE  /  ":shape.placement()?"BUILD  /  ":shape.mining()?"MINE  /  ":"";
-        String active=mode+(shape.hollowable()&&ControllerClient.hollow?"Hollow ":"")+shape.label;
+        String active=mode+(shape.hollowable()&&ControllerClient.hollowEnabled()?"Hollow ":"")+shape.label;
         TechUi.strip(g,x+7,y+44,w-14,15,true);
         hudText(g,mc,active,x+10,y+48,inner-5,TechUi.ACCENT);
         BlockPos a=ControllerClient.anchor,b=ControllerClient.target(mc);

@@ -198,7 +198,7 @@ public final class IndustryGameTests {
         test.assertTrue(ControllerItem.uninstall(tablet,ResearchProject.NANOTUBES)&&ControllerItem.storageUsed(tablet)==0,"Remove tablet file");
         var creative=new ItemStack(GrayMatter.CREATIVE_CONTROLLER.get());
         test.assertTrue(ControllerItem.allows(creative,ResearchProject.BUILD)&&ControllerItem.allows(creative,ResearchProject.REQUESTS),"Creative tablet retains all test apps");
-        test.assertTrue(Long.bitCount(ResearchProject.all())==12&&ResearchProject.FILE_MANAGEMENT.cost==200&&ResearchProject.FILE_MANAGEMENT.memory==700,"Universal file management costs 200 RU and 700 MB");
+        test.assertTrue(Long.bitCount(ResearchProject.all())==20&&ResearchProject.FILE_MANAGEMENT.cost==200&&ResearchProject.FILE_MANAGEMENT.memory==700,"Universal file management costs 200 RU and 700 MB");
         r.instant=true;
         test.assertTrue(r.start(ResearchProject.FILE_MANAGEMENT,d)&&r.completedOn(ResearchProject.FILE_MANAGEMENT,d),"File management research is a normal stored program");
         test.assertTrue(ControllerItem.install(tablet,ResearchProject.FILE_MANAGEMENT.bit())&&ControllerItem.storageUsed(tablet)==700,"File management installed on tablet requires 700 MB");
@@ -702,6 +702,35 @@ public final class IndustryGameTests {
         test.assertTrue(l.addDraft(java.util.UUID.randomUUID(),d),"Different input/output faces can share a block");
         test.assertTrue(!ResearchProject.BUNDLED_CONDUITS.hardware&&ResearchProject.NANOTUBES.hardware&&ResearchProject.POWER_CABLES.hardware&&ResearchProject.DATA_CABLES.hardware&&ResearchProject.FLUID_PUMP.hardware&&ResearchProject.LIQUID_PIPES.hardware,"Research categories");
         test.assertTrue(!ResearchProject.POWER_CABLES.prerequisites(0)&&ResearchProject.DATA_CABLES.prerequisites(ResearchProject.NANOTUBES.bit())&&!ResearchProject.BUNDLED_CONDUITS.prerequisites(0),"Conduit dependencies");
+        test.succeed();
+    }
+    @GameTest(template="furnace_test")
+    public static void buildResearchProgression(GameTestHelper test){
+        var base=ResearchProject.BUILD.bit();
+        var tablet=new ItemStack(GrayMatter.CONTROLLER.get());
+        test.assertTrue(ControllerItem.install(tablet,base)&&ControllerItem.storageUsed(tablet)==1500,"Existing base Build research is preserved");
+        long bits=ControllerItem.programs(tablet);
+        for(var shape:java.util.List.of(BuildShape.SINGLE,BuildShape.RECLAIM,BuildShape.SELECT,BuildShape.AREA,BuildShape.DELETE))
+            test.assertTrue(ResearchProject.canUse(bits,shape,false,false),"Starting tool allowed: "+shape);
+        for(var shape:java.util.List.of(BuildShape.LINE,BuildShape.PLANE,BuildShape.SOLID,BuildShape.CIRCLE,BuildShape.CYLINDER,BuildShape.SPHERE,BuildShape.HOLLOW,BuildShape.MIMIC))
+            test.assertTrue(!ResearchProject.canUse(bits,shape,false,false),"Starting tablet cannot equip: "+shape);
+        test.assertTrue(ResearchProject.BUILD_LINE.prerequisites(bits)&&!ResearchProject.BUILD_PLANE.prerequisites(bits)&&ResearchProject.APPEARANCE.prerequisites(bits),"Root research branches");
+        bits|=ResearchProject.BUILD_LINE.bit();
+        test.assertTrue(ResearchProject.canUse(bits,BuildShape.LINE,false,false)&&ResearchProject.BUILD_PLANE.prerequisites(bits)&&!ResearchProject.BUILD_CUBOID.prerequisites(bits),"Line leads to plane");
+        bits|=ResearchProject.BUILD_PLANE.bit();
+        test.assertTrue(ResearchProject.BUILD_CUBOID.prerequisites(bits)&&ResearchProject.BUILD_CIRCLE.prerequisites(bits)&&ResearchProject.BUILD_HOLLOW.prerequisites(bits)&&!ResearchProject.BUILD_CYLINDER.prerequisites(bits),"Plane splits into cuboid, circle and hollow");
+        test.assertTrue(!ResearchProject.canUse(bits,BuildShape.PLANE,false,true),"Packet hollow modifier cannot bypass research");
+        bits|=ResearchProject.BUILD_HOLLOW.bit();
+        test.assertTrue(ResearchProject.canUse(bits,BuildShape.PLANE,false,true)&&!ResearchProject.canUse(bits,BuildShape.HOLLOW,false,false),"Hollow modifier never grants cuboid construction");
+        bits|=ResearchProject.BUILD_CIRCLE.bit();
+        test.assertTrue(ResearchProject.BUILD_CYLINDER.prerequisites(bits)&&!ResearchProject.BUILD_SPHERE.prerequisites(bits),"Circle leads to cylinder, not sphere");
+        bits|=ResearchProject.BUILD_CYLINDER.bit();
+        test.assertTrue(ResearchProject.BUILD_SPHERE.prerequisites(bits)&&!ResearchProject.canUse(bits,BuildShape.SPHERE,false,false),"Cylinder unlocks sphere research, not construction");
+        test.assertTrue(!ResearchProject.canUse(bits|ResearchProject.PLACEMENT.bit(),BuildShape.SOLID,true,false),"Placement cannot bypass geometry unlock");
+        test.assertTrue(!ResearchProject.canUse(ResearchProject.BUILD_SPHERE.bit(),BuildShape.SPHERE,false,false),"Transfer of advanced program still needs Build app");
+        long creative=ControllerItem.programs(new ItemStack(GrayMatter.CREATIVE_CONTROLLER.get()));
+        for(var shape:BuildShape.values())if(shape.placement())test.assertTrue(ResearchProject.canUse(creative,shape,false,true)&&ResearchProject.canUse(creative,shape,true,true),"Creative tablet grants all shapes: "+shape);
+        test.assertTrue(ResearchProject.values().length<64,"Stable bitset has room for all projects");
         test.succeed();
     }
 }

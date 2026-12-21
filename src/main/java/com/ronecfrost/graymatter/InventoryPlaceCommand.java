@@ -26,7 +26,7 @@ public record InventoryPlaceCommand(ResourceLocation item,int shape,BlockPos a,B
         BuildShape shape=BuildShape.values()[m.shape];if(!shape.placement())return;
         InteractionHand hand=p.getMainHandItem().getItem() instanceof ControllerItem?InteractionHand.MAIN_HAND:
             p.getOffhandItem().getItem() instanceof ControllerItem?InteractionHand.OFF_HAND:null;
-        if(hand!=null&&ControllerItem.ready(p.getItemInHand(hand))&&ControllerItem.allows(p,p.getItemInHand(hand),ResearchProject.PLACEMENT))AssemblyJobs.inventoryPlacement(p,m.item,shape,m.a,m.b,hand,Math.clamp(m.speed,0,100),m.hollow,m.face);
+        if(hand!=null&&ControllerItem.ready(p.getItemInHand(hand))&&ResearchProject.canUse(ControllerItem.accessiblePrograms(p,p.getItemInHand(hand)),shape,true,m.hollow))AssemblyJobs.inventoryPlacement(p,m.item,shape,m.a,m.b,hand,Math.clamp(m.speed,0,100),m.hollow,m.face);
     });}
 }
 

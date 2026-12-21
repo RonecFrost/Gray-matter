@@ -183,6 +183,7 @@ public final class AssemblyJobs {
     }
     public static void area(ServerPlayer p,BuildShape shape,BlockPos a,BlockPos b,InteractionHand hand,int speed,boolean hollow,boolean autoGather,boolean destructive){
         destructive=destructive&&shape.placement();
+        if(!ResearchProject.canUse(ControllerItem.accessiblePrograms(p,p.getItemInHand(hand)),shape,false,hollow)){message(p,"Research and install the required construction programs first");return;}
         if(!allowed(p,a)||!allowed(p,b)||!BuildShape.validBounds(a,b)){
             message(p,"Area outside construction range");return;
         }
@@ -200,7 +201,7 @@ public final class AssemblyJobs {
         if(shape.mining()&&Supplies.total(p)<=0){message(p,"Need available nanites");return;}
         if(!remove&&Supplies.total(p)<eligible.size()){message(p,"Not enough nanites: "+eligible.size()+" required");return;}
         if(remove&&shape!=BuildShape.MINE&&Supplies.find(p,true).isEmpty()&&Supplies.find(p,false).isEmpty()){message(p,"No compatible reservoir");return;}
-        Batch batch=new Batch(p,hand,remove,eligible,speed);batch.requiredPrograms=ResearchProject.forTool(shape,false).bit()|(destructive?ResearchProject.DESTRUCTIVE.bit():0);batch.mining=shape.mining();batch.autoGather=autoGather;batch.destructive=destructive;BATCHES.put(p.getUUID(),batch);
+        Batch batch=new Batch(p,hand,remove,eligible,speed);batch.requiredPrograms=ResearchProject.toolMask(shape,false,hollow)|(destructive?ResearchProject.DESTRUCTIVE.bit():0);batch.mining=shape.mining();batch.autoGather=autoGather;batch.destructive=destructive;BATCHES.put(p.getUUID(),batch);
         message(p,(batch.mining?"Mining ":remove?"Reclaiming ":destructive?"Replacing / assembling ":"Assembling ")+eligible.size()+" blocks");
     }
     public static void tick(ServerTickEvent.Post event){
@@ -314,6 +315,7 @@ public final class AssemblyJobs {
         SwarmRoutes.flush();
     }
     public static void inventoryPlacement(ServerPlayer p,net.minecraft.resources.ResourceLocation item,BuildShape shape,BlockPos a,BlockPos b,InteractionHand hand,int speed,boolean hollow,Direction face){
+        if(!ResearchProject.canUse(ControllerItem.accessiblePrograms(p,p.getItemInHand(hand)),shape,true,hollow)){message(p,"Research and install the required placement programs first");return;}
         if(!shape.placement()||!BuildShape.validBounds(a,b)||!allowed(p,a)||!allowed(p,b)){message(p,"Selection outside placement range");return;}
         if(BATCHES.containsKey(p.getUUID())||BATCHES.size()>=MAX_BATCHES){message(p,"Nanite operation already running");return;}
         if(!InventoryPlacement.supported(InventoryPlacement.item(item))||Supplies.total(p)<=0){message(p,"Need a placeable block and available nanites");return;}
@@ -326,7 +328,7 @@ public final class AssemblyJobs {
         if(eligible.isEmpty()){message(p,"No empty placement positions");return;}
         // Base-up order for gravity blocks and supported structures.
         eligible.sort(Comparator.comparingInt(BlockPos::getY));
-        Batch batch=new Batch(p,hand,false,eligible,speed);batch.requiredPrograms=ResearchProject.PLACEMENT.bit();batch.inventoryItem=item;batch.placementFace=face;
+        Batch batch=new Batch(p,hand,false,eligible,speed);batch.requiredPrograms=ResearchProject.toolMask(shape,true,hollow);batch.inventoryItem=item;batch.placementFace=face;
         BATCHES.put(p.getUUID(),batch);
         message(p,"Placing "+eligible.size()+" positions | "+stock+" items available");
     }
@@ -516,7 +518,7 @@ public final class AssemblyJobs {
             return;
         }
         if(BATCHES.size()>=MAX_BATCHES){message(p,"Nanite operation already running");return;}
-        Batch batch=new Batch(p,hand,true,eligible,65);batch.requiredPrograms=(action>=2?ResearchProject.STATE:ResearchProject.APPEARANCE).bit();batch.mimicking=true;batch.appearance=appearance;batch.mimicAction=action;batch.property=property;BATCHES.put(p.getUUID(),batch);
+        Batch batch=new Batch(p,hand,true,eligible,65);batch.requiredPrograms=action>=2?ResearchProject.STATE.bit():ResearchProject.toolMask(BuildShape.MIMIC,false,false);batch.mimicking=true;batch.appearance=appearance;batch.mimicAction=action;batch.property=property;BATCHES.put(p.getUUID(),batch);
         message(p,"Updating "+eligible.size()+" nanomaterial appearances");
     }
     private static boolean applyMimic(ServerPlayer p,BlockPos pos,InteractionHand hand,BlockState appearance,int action,String property){

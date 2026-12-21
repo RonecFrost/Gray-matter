@@ -58,7 +58,17 @@ final class AppWheel extends Screen {
         return App.BUILD;
     }
     private void openAll(){ToolWheel.home();minecraft.setScreen(new PhoneScreen());}
+    private boolean unlocked(App app){return switch(app){
+        case BUILD,SELECT,AREAS->ControllerClient.unlocked(ResearchProject.BUILD);
+        case PLACE->ControllerClient.unlocked(ResearchProject.PLACEMENT);
+        case MINE->ControllerClient.unlocked(ResearchProject.MINING);
+        case PLANS->ControllerClient.unlocked(ResearchProject.BLUEPRINTS);
+        case GATHER->ControllerClient.unlocked(ResearchProject.GATHER);
+        case MOVE->ControllerClient.unlocked(ResearchProject.MOVEMENT);
+        case LINK->true;
+    };}
     private void choose(App app){
+        if(!unlocked(app)){ControllerClient.notifyPlayer("Research this app first");return;}
         switch(app){
             case BUILD->{ControllerClient.selectTool(ControllerClient.placement);onClose();}
             case PLACE->{if(InventoryPlacement.count(minecraft.player,ControllerClient.inventoryItem)>0){ControllerClient.selectInventoryTool(ControllerClient.inventoryShape);onClose();}else minecraft.setScreen(new InventoryPalette());}
@@ -68,6 +78,7 @@ final class AppWheel extends Screen {
         }
     }
     private void configure(App app){
+        if(!unlocked(app)){ControllerClient.notifyPlayer("Research this app first");return;}
         switch(app){
             case LINK->minecraft.setScreen(new NetworkScreen());
             case BUILD->minecraft.setScreen(new ToolWheel(ToolWheel.Page.BUILD));
@@ -99,7 +110,7 @@ final class AppWheel extends Screen {
             if(r>=64){
                 // Compact original pixel glyphs for each mode.
                 glyph(g,px-5,py-11,i,i==selected||i==current?TechUi.ACCENT:TechUi.MUTED);
-                g.drawCenteredString(font,APPS[i].label,px,py+2,i==selected?TechUi.TEXT:TechUi.MUTED);
+                g.drawCenteredString(font,APPS[i].label,px,py+2,!unlocked(APPS[i])?0xff53636a:i==selected?TechUi.TEXT:TechUi.MUTED);
             }else g.drawCenteredString(font,APPS[i].label,px,py-4,TechUi.TEXT);
         }
         g.drawCenteredString(font,APPS[selected].label.toUpperCase(Locale.ROOT),cx,cy-9,TechUi.ACCENT);
@@ -143,4 +154,5 @@ final class AppWheel extends Screen {
         return super.keyPressed(key,scan,modifiers);
     }
 }
+
 

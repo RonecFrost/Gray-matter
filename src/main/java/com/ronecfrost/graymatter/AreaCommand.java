@@ -22,7 +22,7 @@ public record AreaCommand(int tool, BlockPos first, BlockPos second, int speed,b
     };
     @Override public Type<AreaCommand> type() { return TYPE; }
     public static void register(RegisterPayloadHandlersEvent event) {
-        event.registrar("34").playToServer(TYPE,CODEC,AreaCommand::handle)
+        event.registrar("35").playToServer(TYPE,CODEC,AreaCommand::handle)
             .playToServer(ControlCommand.TYPE,ControlCommand.CODEC,ControlCommand::handle)
             .playToClient(LegPose.TYPE,LegPose.CODEC,LegPose::handle)
             .playToServer(MimicCommand.TYPE,MimicCommand.CODEC,MimicCommand::handle)
@@ -48,7 +48,7 @@ public record AreaCommand(int tool, BlockPos first, BlockPos second, int speed,b
             if(shape==BuildShape.SELECT||shape==BuildShape.MOVEMENT||shape==BuildShape.AREA||shape.appearanceTool()||shape.blueprint()) return;
             InteractionHand hand=p.getMainHandItem().getItem() instanceof ControllerItem?InteractionHand.MAIN_HAND:
                 p.getOffhandItem().getItem() instanceof ControllerItem?InteractionHand.OFF_HAND:null;
-            if(hand!=null&&ControllerItem.ready(p.getItemInHand(hand))&&ControllerItem.allows(p,p.getItemInHand(hand),ResearchProject.forTool(shape,false))) AssemblyJobs.area(p,shape,msg.first,msg.second,hand,Math.clamp(msg.speed,0,100),msg.hollow,msg.autoGather&&ControllerItem.allows(p,p.getItemInHand(hand),ResearchProject.GATHER),msg.destructive&&ControllerItem.allows(p,p.getItemInHand(hand),ResearchProject.DESTRUCTIVE));
+            if(hand!=null&&ControllerItem.ready(p.getItemInHand(hand))&&ResearchProject.canUse(ControllerItem.accessiblePrograms(p,p.getItemInHand(hand)),shape,false,msg.hollow)) AssemblyJobs.area(p,shape,msg.first,msg.second,hand,Math.clamp(msg.speed,0,100),msg.hollow,msg.autoGather&&ControllerItem.allows(p,p.getItemInHand(hand),ResearchProject.GATHER),msg.destructive&&ControllerItem.allows(p,p.getItemInHand(hand),ResearchProject.DESTRUCTIVE));
         });
     }
 }
