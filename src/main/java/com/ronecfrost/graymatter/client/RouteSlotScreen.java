@@ -19,7 +19,7 @@ public final class RouteSlotScreen extends Screen {
     private int page,x,y,w,h,gridX,gridY,cell;
     private boolean waiting;
     private String message="";
-    private Button any,prev,next;
+    private Button any,prev,next,previousEndpoint,nextEndpoint;
     private final List<Button> faces=new ArrayList<>();
     public RouteSlotScreen(RouteDraft draft,int mode){
         super(Component.literal("Route configuration"));this.draft=draft;this.mode=mode;
@@ -29,13 +29,16 @@ public final class RouteSlotScreen extends Screen {
     private void send(int action,int id,int page,int slot){
         PacketDistributor.sendToServer(new LogisticsCommand(action,id,BlockPos.ZERO,face,BlockPos.ZERO,Direction.UP,"*",1,page,slot+1));
     }
+    private void focus(int step){waiting=true;send(22,mode,step,-1);}
     private void inspect(){waiting=true;inventory=null;send(11,mode,page,-1);}
     private void choose(int slot){waiting=true;send(12,mode,0,slot);}
     public void receive(LogisticsSnapshot p){
         draft=p.draft();if(!p.status().isEmpty())message=p.status();
+        if(p.status().equals("Endpoint focused")&&mode!=0){face=mode==1?draft.sourceFace():draft.outputFace();page=0;inspect();return;}
         if(p.inspect()!=null&&p.inspect().input()==(mode==1)&&p.inspect().face()==face){
             inventory=p.inspect();page=inventory.page();waiting=false;
         }
+        if(p.status().equals("Slot selected")&&mode!=0&&draft.ports(mode==1).size()>1){waiting=false;return;}
         if(p.status().equals("Slot selected")||p.status().equals("Filter selected")){minecraft.setScreen(new LogisticsScreen(draft));return;}
         if(!p.status().isEmpty()&&!p.status().equals("Draft saved")&&p.inspect()==null)waiting=false;
     }
@@ -47,6 +50,7 @@ public final class RouteSlotScreen extends Screen {
             any=button("Clear / any item",x+w-113,y+7,105,18,()->{waiting=true;send(14,0,0,-1);});
             return;
         }
+        previousEndpoint=button("<",x+w-62,y+7,25,18,()->focus(-1));nextEndpoint=button(">",x+w-34,y+7,25,18,()->focus(1));
         faces.clear();int fw=(w-26)/6,i=0;
         for(Direction d:Direction.values()){
             faces.add(button(d.getName(),x+8+i*(fw+2),y+33,fw,18,()->{face=d;page=0;message="";inspect();}));i++;
@@ -70,12 +74,14 @@ public final class RouteSlotScreen extends Screen {
             g.drawString(font,"The sample is not consumed.",x+8,y+44,TechUi.MUTED,false);
             any.active=!waiting&&!draft.request(); // requests must have a sample
         }else{
+            previousEndpoint.active=!waiting&&draft.ports(mode==1).size()>1;nextEndpoint.active=previousEndpoint.active;
             for(int i=0;i<faces.size();i++)faces.get(i).setMessage(Component.literal(Direction.values()[i]==face?"["+face.getName()+"]":Direction.values()[i].getName()));
             int total=inventory==null?0:inventory.total();
             String name=inventory==null?(waiting?"Reading inventory...":"No item interface"):inventory.label()+" | "+total+" accessible slots";
-            g.drawString(font,font.plainSubstrByWidth(name,w-16),x+8,y+55,TechUi.TEXT,false);
+            BlockPos endpoint=mode==1?draft.source():draft.output();
+            g.drawString(font,font.plainSubstrByWidth((endpoint==null?"":endpoint.toShortString()+" | ")+name,w-16),x+8,y+55,TechUi.TEXT,false);
             int slot=mode==1?draft.sourceSlot():draft.outputSlot();Direction chosen=mode==1?draft.sourceFace():draft.outputFace();
-            g.drawString(font,"Selected: "+chosen.getName()+" / "+(slot<0?"Any slot":"Slot "+(slot+1)),x+8,y+66,TechUi.MUTED,false);
+            g.drawString(font,"Selected: "+chosen.getName()+" / "+(slot<0?"Any slot":"Slot "+(slot+1))+" | "+draft.ports(mode==1).size()+" endpoints",x+8,y+66,TechUi.MUTED,false);
             any.active=!waiting&&total>0;prev.active=!waiting&&page>0;next.active=!waiting&&(page+1)*LogisticsSnapshot.PAGE_SIZE<total;
             g.drawCenteredString(font,(page+1)+"/"+Math.max(1,(total+35)/36),x+w-92,y+h-21,TechUi.MUTED);
         }
@@ -105,3 +111,4 @@ public final class RouteSlotScreen extends Screen {
         return super.mouseClicked(mx,my,button);
     }
 }
+

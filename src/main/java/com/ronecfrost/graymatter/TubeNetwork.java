@@ -8,24 +8,28 @@ import java.util.*;
 
 /** Permanent material-backed routes. Search uses air/owned cells only and never force-loads chunks. */
 final class TubeNetwork {
-    static final int BASE_COST=200,COST=40,MAX_CELLS=193,MAX_PAID=19300;
+    static final int BASE_COST=200,COST=40,MAX_CELLS=512,MAX_PAID=20700;
     static final int READY=0,OUTBOUND=1,FORMING=2,RECLAIMING=3,RETURNING=4,STEP_TICKS=4;
     static int cost(int cells){return BASE_COST+COST*cells;}
     private record Node(BlockPos pos,int g,int f,Direction dir){}
     private static boolean own(MachineEntity core,CoreLogistics.Line line,BlockPos pos){
         var l=core.machineLevel();return l.hasChunkAt(pos)&&l.getBlockEntity(pos) instanceof TubeSegmentEntity segment&&segment.owns(core.getBlockPos(),line.tubeToken);
     }
-    private static boolean open(MachineEntity core,CoreLogistics.Line line,BlockPos pos){
-        var l=core.machineLevel();return CoreLogistics.range(core,pos)&&l.hasChunkAt(pos)&&!l.isOutsideBuildHeight(pos)&&(l.getBlockState(pos).isAir()||own(core,line,pos));
+    private static TubeSegmentEntity segment(MachineEntity core,BlockPos pos){
+        var l=core.machineLevel();return l.hasChunkAt(pos)&&l.getBlockEntity(pos) instanceof TubeSegmentEntity t?t:null;
     }
+    private static boolean open(MachineEntity core,CoreLogistics.Line line,BlockPos pos){
+        var l=core.machineLevel();if(!CoreLogistics.range(core,pos)||!l.hasChunkAt(pos)||l.isOutsideBuildHeight(pos))return false;
+        var t=segment(core,pos);return l.getBlockState(pos).isAir()||t!=null&&t.compatible(core.getBlockPos(),line.tubeToken,line.isolated);
+    }
+    private static boolean reused(MachineEntity core,CoreLogistics.Line line,BlockPos pos){var t=segment(core,pos);return t!=null&&t.compatible(core.getBlockPos(),line.tubeToken,line.isolated);}
     private static int h(BlockPos a,BlockPos b){return Math.abs(a.getX()-b.getX())+Math.abs(a.getY()-b.getY())+Math.abs(a.getZ()-b.getZ());}
-    static List<BlockPos> find(MachineEntity core,CoreLogistics.Line line){
-        BlockPos start=line.from.approach(),goal=line.to.approach();
+    private static List<BlockPos> find(MachineEntity core,CoreLogistics.Line line,BlockPos start,BlockPos goal,Set<BlockPos> planned){
         if(!open(core,line,start)||!open(core,line,goal))return List.of();
         var q=new PriorityQueue<Node>(Comparator.comparingInt(Node::f).thenComparingInt(n->-n.g()));
         Map<BlockPos,Integer> cost=new HashMap<>();Map<BlockPos,BlockPos> previous=new HashMap<>();
-        q.add(new Node(start,0,h(start,goal)*10,null));cost.put(start,0);int searched=0;
-        while(!q.isEmpty()&&searched++<10000){
+        q.add(new Node(start,0,h(start,goal)*4,null));cost.put(start,0);int searched=0;
+        while(!q.isEmpty()&&searched++<16000){
             Node n=q.poll();if(n.g()!=cost.getOrDefault(n.pos(),Integer.MAX_VALUE))continue;
             if(n.pos().equals(goal)){
                 List<BlockPos> cells=new ArrayList<>();BlockPos pos=goal;
@@ -33,12 +37,37 @@ final class TubeNetwork {
                 if(cells.size()>MAX_CELLS||!cells.getLast().equals(start))return List.of();Collections.reverse(cells);return List.copyOf(cells);
             }
             for(Direction d:Direction.values()){
-                BlockPos pos=n.pos().relative(d);int g=n.g()+10+(n.dir()!=null&&n.dir()!=d?8:0);
-                if(g>MAX_CELLS*18||g>=cost.getOrDefault(pos,Integer.MAX_VALUE)||!open(core,line,pos))continue;
-                cost.put(pos,g);previous.put(pos,n.pos());q.add(new Node(pos,g,g+h(pos,goal)*10,d));
+                BlockPos pos=n.pos().relative(d);if(!open(core,line,pos))continue;
+                int g=n.g()+(planned.contains(pos)||reused(core,line,pos)?4:10)+(n.dir()!=null&&n.dir()!=d?5:0);
+                if(g>MAX_CELLS*15||g>=cost.getOrDefault(pos,Integer.MAX_VALUE))continue;
+                cost.put(pos,g);previous.put(pos,n.pos());q.add(new Node(pos,g,g+h(pos,goal)*4,d));
             }
         }
         return List.of();
+    }
+    static List<BlockPos> find(MachineEntity core,CoreLogistics.Line line){return find(core,line,line.from.approach(),line.to.approach(),Set.of());}
+    private static Direction direction(BlockPos a,BlockPos b){return Direction.fromDelta(b.getX()-a.getX(),b.getY()-a.getY(),b.getZ()-a.getZ());}
+    private static void arm(Map<BlockPos,Integer> masks,BlockPos p,Direction d){if(d!=null)masks.merge(p,1<<d.get3DDataValue(),(a,b)->a|b);}
+    private static void addPath(Map<BlockPos,Integer> masks,List<BlockPos> cells,CoreLogistics.Endpoint a,CoreLogistics.Endpoint b){
+        if(cells.isEmpty())return;
+        for(int i=0;i<cells.size();i++){
+            BlockPos p=cells.get(i);
+            arm(masks,p,i==0?a.face().getOpposite():direction(p,cells.get(i-1)));
+            arm(masks,p,i==cells.size()-1?b.face().getOpposite():direction(p,cells.get(i+1)));
+        }
+    }
+    static Map<BlockPos,Integer> legacyMasks(CoreLogistics.Line line){
+        Map<BlockPos,Integer> masks=new LinkedHashMap<>();addPath(masks,line.tubeCells,line.from,line.to);return masks;
+    }
+    private static Map<BlockPos,Integer> plan(MachineEntity core,CoreLogistics.Line line){
+        if(line.inputs.isEmpty()||line.outputs.isEmpty())return Map.of();
+        // A connected backbone: first input -> each output, then every additional input -> first output.
+        // Existing same-core channels are inexpensive path candidates; a program owns its own paths.
+        var masks=new LinkedHashMap<BlockPos,Integer>();
+        var root=line.inputs.getFirst();var first=line.outputs.getFirst();
+        for(var out:line.outputs){var path=find(core,line,root.approach(),out.approach(),masks.keySet());if(path.isEmpty())return Map.of();addPath(masks,path,root,out);if(masks.size()>MAX_CELLS)return Map.of();}
+        for(int i=1;i<line.inputs.size();i++){var in=line.inputs.get(i);var path=find(core,line,in.approach(),first.approach(),masks.keySet());if(path.isEmpty())return Map.of();addPath(masks,path,in,first);if(masks.size()>MAX_CELLS)return Map.of();}
+        return masks;
     }
     static boolean valid(MachineEntity core,CoreLogistics.Line line){
         if(line.tubeStage!=READY||line.tubeCells.isEmpty()||!UtilityTransport.endpoints(core,line))return false;
@@ -47,7 +76,23 @@ final class TubeNetwork {
     }
     static boolean canAdvance(MachineEntity core,CoreLogistics.Line line,Vec3 a,Vec3 b){return own(core,line,BlockPos.containing(a))&&own(core,line,BlockPos.containing(b));}
     static List<Vec3> centers(List<BlockPos> cells){return cells.stream().map(Vec3::atCenterOf).toList();}
-    private static Direction direction(BlockPos a,BlockPos b){return Direction.fromDelta(b.getX()-a.getX(),b.getY()-a.getY(),b.getZ()-a.getZ());}
+    /** Server path within this program's own channel masks. Never traverse unrelated shared arms. */
+    static List<Vec3> route(CoreLogistics.Line line){
+        BlockPos start=line.from.approach(),goal=line.to.approach();var masks=line.tubeMasks;
+        if(!masks.containsKey(start)||!masks.containsKey(goal))return List.of();
+        var q=new ArrayDeque<BlockPos>();var prev=new HashMap<BlockPos,BlockPos>();q.add(start);prev.put(start,start);
+        while(!q.isEmpty()){
+            BlockPos p=q.removeFirst();if(p.equals(goal)){
+                var result=new ArrayList<BlockPos>();for(BlockPos at=goal;;at=prev.get(at)){result.add(at);if(at.equals(start))break;}Collections.reverse(result);return centers(result);
+            }
+            int mask=masks.getOrDefault(p,0);
+            for(Direction d:Direction.values())if((mask&(1<<d.get3DDataValue()))!=0){
+                BlockPos next=p.relative(d);if(!prev.containsKey(next)&&(masks.getOrDefault(next,0)&(1<<d.getOpposite().get3DDataValue()))!=0){prev.put(next,p);q.add(next);}
+            }
+        }
+        return List.of();
+    }
+    private static void release(MachineEntity core,CoreLogistics.Line line,BlockPos pos){var t=segment(core,pos);if(t!=null)t.release(core.getBlockPos(),line.tubeToken);}
     private static boolean fund(MachineEntity core,CoreLogistics.Line line,int cost){
         if(cost<=0)return true;
         if(core.creativeCore()){line.tubePaid+=cost;return true;}
@@ -61,12 +106,13 @@ final class TubeNetwork {
     }
     static boolean ensure(MachineEntity core,CoreLogistics.Line line){
         if(line.tubeStage!=READY)return false;
-        if(valid(core,line)){line.connection=centers(line.tubeCells);return true;}
+        if(valid(core,line)){line.connection=route(line);return true;}
         if(!UtilityTransport.endpoints(core,line)){line.status="Tube endpoint unavailable";return false;}
-        var cells=find(core,line);if(cells.isEmpty()){line.status="No clear tube path";return false;}
+        var masks=plan(core,line);if(masks.isEmpty()){line.status="No clear conduit path (or network too large)";return false;}
+        var cells=List.copyOf(masks.keySet());
         int additional=Math.max(0,cost(cells.size())-line.tubePaid);if(!fund(core,line,additional))return false;
-        var level=core.machineLevel();var old=line.tubeCells;Set<BlockPos> next=new HashSet<>(cells);line.tubeCells=cells;
-        for(BlockPos p:old)if(!next.contains(p)&&own(core,line,p))level.removeBlock(p,false);
+        var level=core.machineLevel();var old=line.tubeCells;Set<BlockPos> next=new HashSet<>(cells);line.tubeCells=cells;line.tubeMasks=Map.copyOf(masks);
+        for(BlockPos p:old)if(!next.contains(p))release(core,line,p);
         line.connection=List.of();line.tubeStage=OUTBOUND;line.tubeIndex=0;line.tubeStep=0;
         clearFlight(line);line.tubeEffectPosition=null;line.status="Dispatching tube construction swarm";
         core.setChanged();return false;
@@ -111,12 +157,13 @@ final class TubeNetwork {
         return next>=l.tubeFlightLength;
     }
     private static boolean place(MachineEntity core,CoreLogistics.Line l,int index){
-        var cells=l.tubeCells;BlockPos pos=cells.get(index);if(!open(core,l,pos))return false;
-        Direction a=index==0?l.from.face().getOpposite():direction(pos,cells.get(index-1));
-        Direction b=index==cells.size()-1?l.to.face().getOpposite():direction(pos,cells.get(index+1));
-        var level=core.machineLevel();var state=Industry.TUBE.get().connected(a,b,ConduitType.of(l.filter));
-        if(!level.getBlockState(pos).equals(state))level.setBlock(pos,state,Block.UPDATE_ALL);
-        if(level.getBlockEntity(pos) instanceof TubeSegmentEntity segment){segment.assign(core.getBlockPos(),l.tubeToken);return true;}
+        BlockPos pos=l.tubeCells.get(index);if(!open(core,l,pos))return false;
+        int mask=l.tubeMasks.getOrDefault(pos,0);if(mask==0)return false;
+        var level=core.machineLevel();
+        if(!(level.getBlockEntity(pos) instanceof TubeSegmentEntity)){
+            level.setBlock(pos,Industry.TUBE.get().connectedMask(mask,ConduitType.of(l.filter),false),Block.UPDATE_ALL);
+        }
+        if(level.getBlockEntity(pos) instanceof TubeSegmentEntity segment)return segment.assign(core.getBlockPos(),l.tubeToken,mask,ConduitType.of(l.filter),l.isolated);
         return false;
     }
     static void beginReclaim(MachineEntity core,CoreLogistics.Line l){
@@ -138,7 +185,7 @@ final class TubeNetwork {
                 l.tubeStage=READY;l.connection=List.of();l.status="Tube construction obstructed; replanning";core.setChanged();return true;
             }
             l.tubeIndex++;l.status="Forming tube "+l.tubeIndex+"/"+l.tubeCells.size();core.setChanged();
-            if(l.tubeIndex>=l.tubeCells.size()){l.tubeStage=READY;l.connection=centers(l.tubeCells);l.tubeEffectPosition=null;l.status="Tube ready";core.setChanged();return false;}
+            if(l.tubeIndex>=l.tubeCells.size()){l.tubeStage=READY;l.connection=route(l);l.tubeEffectPosition=null;l.status="Tube ready";core.setChanged();return false;}
             return true;
         }
         if(l.tubeStage==RECLAIMING){
@@ -151,7 +198,7 @@ final class TubeNetwork {
                 l.tubeStage=RETURNING;l.tubeStep=0;clearFlight(l);l.tubeEffectPosition=l.tubeCells.isEmpty()?null:Vec3.atCenterOf(l.tubeCells.getLast());l.status="Returning reclaimed nanites";core.setChanged();return true;
             }
             if(++l.tubeStep<STEP_TICKS)return true;l.tubeStep=0;
-            BlockPos p=l.tubeCells.get(l.tubeIndex++);if(own(core,l,p))core.machineLevel().removeBlock(p,false);
+            BlockPos p=l.tubeCells.get(l.tubeIndex++);release(core,l,p);
             l.status="Reclaiming tube "+l.tubeIndex+"/"+l.tubeCells.size();core.setChanged();return true;
         }
         if(l.tubeStage==RETURNING){
@@ -168,7 +215,7 @@ final class TubeNetwork {
             int index=l.tubeStage==FORMING?l.tubeCells.size()-1-l.tubeIndex:l.tubeIndex;
             index=Math.clamp(index,0,l.tubeCells.size()-1);
             int next=Math.clamp(index+(l.tubeStage==FORMING?-1:1),0,l.tubeCells.size()-1);
-            path=List.of(Vec3.atCenterOf(l.tubeCells.get(index)),Vec3.atCenterOf(l.tubeCells.get(next)));progress=l.tubeStep/(double)STEP_TICKS;speed=1f/STEP_TICKS;
+            BlockPos a=l.tubeCells.get(index),b=l.tubeCells.get(next);path=h(a,b)<=1?List.of(Vec3.atCenterOf(a),Vec3.atCenterOf(b)):List.of(Vec3.atCenterOf(a));progress=l.tubeStep/(double)STEP_TICKS;speed=1f/STEP_TICKS;
         }else if(path.isEmpty()&&l.tubeEffectPosition!=null){path=List.of(l.tubeEffectPosition);progress=0;}
         if(path.isEmpty())return null;
         return new TransportVisuals.Entry(-100000-l.id,false,List.of(),path,(float)progress,speed,CoreLogistics.OUTBOUND,ItemStack.EMPTY,Math.min(200,l.tubePaid));
@@ -176,8 +223,8 @@ final class TubeNetwork {
     static void dismantle(MachineEntity core,CoreLogistics.Line line){
         if(line.tubeCells.isEmpty()&&line.tubePaid==0){line.tubeStage=READY;return;}
         var level=core.machineLevel();
-        for(BlockPos p:line.tubeCells)if(own(core,line,p))level.removeBlock(p,false);
-        line.tubeCells=List.of();line.connection=List.of();
+        for(BlockPos p:line.tubeCells)release(core,line,p);
+        line.tubeCells=List.of();line.tubeMasks=Map.of();line.connection=List.of();
         int remaining=line.tubePaid;line.tubePaid=0;
         if(!core.creativeCore()&&remaining>0){
             var home=CoreLogistics.portAt(core,line.tubePort);if(home!=null)remaining-=home.returnNanites(remaining,false);

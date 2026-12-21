@@ -118,8 +118,8 @@ public final class ClientEvents {
         }
         if(holding&&ControllerItem.hasNetwork(mc.player,ControllerClient.held(mc))){
             var draft=LogisticsScreen.heldDraft(mc);var outlines=new ArrayList<SelectionXray.Outline>();
-            if(draft.source()!=null)outlines.add(new SelectionXray.Outline(new AABB(draft.source()).inflate(.012),.15f,1f,.35f,.95f,false));
-            if(draft.output()!=null)outlines.add(new SelectionXray.Outline(new AABB(draft.output()).inflate(.012),.15f,.65f,1f,.95f,false));
+            for(var endpoint:draft.inputs())outlines.add(new SelectionXray.Outline(new AABB(endpoint.pos()).inflate(.012),.15f,1f,.35f,.95f,false));
+            for(var endpoint:draft.outputs())outlines.add(new SelectionXray.Outline(new AABB(endpoint.pos()).inflate(.012),.15f,.65f,1f,.95f,false));
             SelectionXray.render(event.getPoseStack().last().pose(),event.getCamera().getPosition(),outlines);
         }
         if(!holding||!ControllerClient.toolUnlocked()||LogisticsScreen.selecting())return;

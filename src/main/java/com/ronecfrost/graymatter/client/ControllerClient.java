@@ -268,7 +268,7 @@ public final class ControllerClient {
         while(BLUEPRINT_ROTATE.consumeClick())if(holding&&toolUnlocked()&&mc.screen==null&&tool==BuildShape.BLUEPRINT_PLACE)BlueprintLibrary.rotateAim(Screen.hasShiftDown()?-1:1);
         while(MOVEMENT.consumeClick())if(carrying&&mc.screen==null)toggleMovement();
         while(SELECT_TOOL.consumeClick())if(holding&&unlocked(ResearchProject.MAPPING)&&mc.screen==null){selectTool(BuildShape.SELECT);notifyPlayer("Select tool | Ctrl+left: multi-select");}
-        while(MENU.consumeClick())if(holding&&mc.screen==null){boolean drafting=LogisticsScreen.selecting();LogisticsScreen.cancelSelection();ToolWheel.home();mc.setScreen(drafting?new LogisticsScreen(true):new PhoneScreen());}
+        while(MENU.consumeClick())if(holding&&mc.screen==null){boolean drafting=LogisticsScreen.selecting();ToolWheel.home();if(drafting)mc.setScreen(LogisticsScreen.finishSelection(mc));else{LogisticsScreen.cancelSelection();mc.setScreen(new PhoneScreen());}}
         while(DELETE.consumeClick())if(holding&&mc.screen==null)delete();
         while(CLEAR.consumeClick())if(holding&&mc.screen==null){anchor=null;sampling=false;freeAim=false;AreaStore.clear();notifyPlayer("Selection cleared (areas retained)");}
     }
@@ -359,5 +359,6 @@ public final class ControllerClient {
         @SubscribeEvent public static void keys(RegisterKeyMappingsEvent event){event.register(MENU);event.register(DELETE);event.register(CLEAR);event.register(MOVEMENT);event.register(SELECT_TOOL);event.register(BLUEPRINT_ROTATE);}
     }
 }
+
 
 

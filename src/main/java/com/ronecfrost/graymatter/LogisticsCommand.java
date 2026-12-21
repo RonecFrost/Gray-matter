@@ -9,14 +9,15 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import java.util.*;
 
-public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFace,BlockPos to,Direction toFace,String filter,int batch,int target,int reserve,boolean tube,int speed,boolean request,String name) implements CustomPacketPayload {
+public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFace,BlockPos to,Direction toFace,String filter,int batch,int target,int reserve,boolean tube,int speed,boolean request,String name,boolean isolated) implements CustomPacketPayload {
+    public LogisticsCommand(int action,int id,BlockPos from,Direction fromFace,BlockPos to,Direction toFace,String filter,int batch,int target,int reserve,boolean tube,int speed,boolean request,String name){this(action,id,from,fromFace,to,toFace,filter,batch,target,reserve,tube,speed,request,name,false);}
     public LogisticsCommand(int action,int id,BlockPos from,Direction fromFace,BlockPos to,Direction toFace,String filter,int batch,int target,int reserve,boolean tube,int speed,boolean request){this(action,id,from,fromFace,to,toFace,filter,batch,target,reserve,tube,speed,request,"");}
     public LogisticsCommand(int action,int id,BlockPos from,Direction fromFace,BlockPos to,Direction toFace,String filter,int batch,int target,int reserve){this(action,id,from,fromFace,to,toFace,filter,batch,target,reserve,false,40,false);}
     public LogisticsCommand(int action,int id,BlockPos from,Direction fromFace,BlockPos to,Direction toFace,String filter,int batch,int target,int reserve,boolean tube,int speed){this(action,id,from,fromFace,to,toFace,filter,batch,target,reserve,tube,speed,false);}
     public static final Type<LogisticsCommand> TYPE=new Type<>(ResourceLocation.fromNamespaceAndPath(GrayMatter.ID,"logistics_command"));
     public static final StreamCodec<RegistryFriendlyByteBuf,LogisticsCommand> CODEC=new StreamCodec<>(){
-        public LogisticsCommand decode(RegistryFriendlyByteBuf b){return new LogisticsCommand(b.readVarInt(),b.readVarInt(),b.readBlockPos(),Direction.from3DDataValue(b.readUnsignedByte()),b.readBlockPos(),Direction.from3DDataValue(b.readUnsignedByte()),b.readUtf(128),b.readVarInt(),b.readVarInt(),b.readVarInt(),b.readBoolean(),b.readVarInt(),b.readBoolean(),b.readUtf(40));}
-        public void encode(RegistryFriendlyByteBuf b,LogisticsCommand p){b.writeVarInt(p.action);b.writeVarInt(p.id);b.writeBlockPos(p.from);b.writeByte(p.fromFace.get3DDataValue());b.writeBlockPos(p.to);b.writeByte(p.toFace.get3DDataValue());b.writeUtf(p.filter,128);b.writeVarInt(p.batch);b.writeVarInt(p.target);b.writeVarInt(p.reserve);b.writeBoolean(p.tube);b.writeVarInt(p.speed);b.writeBoolean(p.request);b.writeUtf(p.name,40);}
+        public LogisticsCommand decode(RegistryFriendlyByteBuf b){return new LogisticsCommand(b.readVarInt(),b.readVarInt(),b.readBlockPos(),Direction.from3DDataValue(b.readUnsignedByte()),b.readBlockPos(),Direction.from3DDataValue(b.readUnsignedByte()),b.readUtf(128),b.readVarInt(),b.readVarInt(),b.readVarInt(),b.readBoolean(),b.readVarInt(),b.readBoolean(),b.readUtf(40),b.readBoolean());}
+        public void encode(RegistryFriendlyByteBuf b,LogisticsCommand p){b.writeVarInt(p.action);b.writeVarInt(p.id);b.writeBlockPos(p.from);b.writeByte(p.fromFace.get3DDataValue());b.writeBlockPos(p.to);b.writeByte(p.toFace.get3DDataValue());b.writeUtf(p.filter,128);b.writeVarInt(p.batch);b.writeVarInt(p.target);b.writeVarInt(p.reserve);b.writeBoolean(p.tube);b.writeVarInt(p.speed);b.writeBoolean(p.request);b.writeUtf(p.name,40);b.writeBoolean(p.isolated);}
     };
     public Type<LogisticsCommand> type(){return TYPE;}
     public static LogisticsCommand simple(int action,int id){return new LogisticsCommand(action,id,BlockPos.ZERO,Direction.UP,BlockPos.ZERO,Direction.UP,"*",1,0,0);}
@@ -24,7 +25,7 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
     private static void send(ServerPlayer p,MachineEntity core,boolean edit,String status,RouteDraft draft){send(p,core,edit,status,draft,null);}
     private static void send(ServerPlayer p,MachineEntity core,boolean edit,String status,RouteDraft draft,LogisticsSnapshot.Inspect inspect){
         List<LogisticsSnapshot.Entry> entries=new ArrayList<>();
-        if(core!=null)for(var line:core.logistics.lines)entries.add(new LogisticsSnapshot.Entry(line.id,line.from.pos(),line.to.pos(),line.filter,line.batch,line.target,line.reserve,line.enabled,line.pendingEdit!=null?"Edit pending":line.status,line.tube,line.speed,line.request,line.from.face(),line.from.slot(),line.to.face(),line.to.slot(),line.displayName(),line.folder,line.deleting||line.switching||line.pendingEdit!=null));
+        if(core!=null)for(var line:core.logistics.lines)entries.add(new LogisticsSnapshot.Entry(line.id,line.from.pos(),line.to.pos(),line.filter,line.batch,line.target,line.reserve,line.enabled,line.pendingEdit!=null?"Edit pending":line.status,line.tube,line.speed,line.request,line.from.face(),line.from.slot(),line.to.face(),line.to.slot(),line.displayName(),line.folder,line.deleting||line.switching||line.pendingEdit!=null,line.inputs.size(),line.outputs.size(),line.isolated));
         PacketDistributor.sendToPlayer(p,new LogisticsSnapshot(core==null?"":core.coreName(),core==null?0:core.getEnergyStored(),edit,entries,status,draft,unlocked(p,core,ResearchProject.NANOTUBES),unlocked(p,core,ResearchProject.REQUESTS),inspect,unlocked(p,core,ResearchProject.FILE_MANAGEMENT),core==null?List.of():core.logistics.folders.list(),utilityMask(p,core)));
     }
     private static int utilityMask(ServerPlayer p,MachineEntity core){int mask=0;for(var type:ConduitType.values())if(type!=ConduitType.ITEMS&&unlocked(p,core,type.research()))mask|=1<<type.ordinal();return mask;}
@@ -70,6 +71,10 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
                 else status="Folder not found";
             }else if(msg.action==20){if(!l.folders.exists(msg.id))status="Folder unavailable";else{draft=draft.inFolder(msg.id);status="Folder selected";}}
             ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();
+        }else if(msg.action==22){
+            boolean input=msg.id==1;
+            if(!edit||draft.ports(input).isEmpty())status="Select an endpoint first";
+            else{draft=draft.focus(input,msg.target<0?-1:1);ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();status="Endpoint focused";}
         }else if(msg.action==11||msg.action==12){
             boolean input=msg.id==1;
             BlockPos pos=input?draft.source():draft.output();
@@ -95,11 +100,14 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
                 draft=draft.filter(filter);ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();status="Filter selected";}
         }else if(msg.action==4||msg.action==5){
             boolean input=msg.action==4;var type=ConduitType.of(draft.filter());var e=new CoreLogistics.Endpoint(msg.from,msg.fromFace);
-            if(!endpoint(p,core,e,tablet,true,type,input))for(Direction face:Direction.values()){var candidate=new CoreLogistics.Endpoint(msg.from,face);if(endpoint(p,core,candidate,tablet,true,type,input)){e=candidate;break;}}
+            boolean selected=draft.contains(input,e.pos());
+            if(!selected&&!endpoint(p,core,e,tablet,true,type,input))for(Direction face:Direction.values()){var candidate=new CoreLogistics.Endpoint(msg.from,face);if(endpoint(p,core,candidate,tablet,true,type,input)){e=candidate;break;}}
             if(!edit)status="Only the core owner can configure routes";
-            else if(!e.pos().equals(input?draft.source():draft.output())&&!endpoint(p,core,e,tablet,true,type,input))status="Select a compatible endpoint in the core's 32-block cube";
-            else if(e.pos().equals(input?draft.output():draft.source()))status="Input and output must be different inventories";
-            else{draft=draft.toggle(input,e.pos(),e.face());ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();status=(input?"Input":"Output")+" "+((input?draft.source():draft.output())==null?"cleared":"selected");}
+            else if(input&&draft.request())status="Request mode searches for inputs automatically";
+            else if(!selected&&!endpoint(p,core,e,tablet,true,type,input))status="Select a compatible endpoint in the core's 32-block cube";
+            else if(draft.contains(!input,e.pos()))status="Input and output must be different blocks";
+            else if(!selected&&draft.ports(input).size()>=RouteDraft.MAX_PORTS)status="Endpoint limit: "+RouteDraft.MAX_PORTS+" per side";
+            else{draft=draft.toggle(input,e.pos(),e.face());ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();status=(input?"Inputs: ":"Outputs: ")+draft.ports(input).size()+"/"+RouteDraft.MAX_PORTS+(selected?" | removed":" | added");}
         }else if(msg.action==6){
             draft=RouteDraft.EMPTY;ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();status="Draft cleared";
         }else if(msg.action==7||msg.action==1||msg.action==15){
@@ -111,20 +119,21 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
             else if(msg.request&&!unlocked(p,core,ResearchProject.REQUESTS)&&(existing==null||!existing.request))status="Research and install Requesting inventories first";
             else{
                 String chosen=type!=ConduitType.ITEMS?type.token:ConduitType.of(draft.filter())!=ConduitType.ITEMS?"*":draft.filter();
-                draft=draft.settings(chosen,msg.batch,msg.target,msg.reserve,msg.tube,Math.clamp(msg.speed,0,100),msg.request).named(name);
+                draft=draft.settings(chosen,msg.batch,msg.target,msg.reserve,msg.tube,Math.clamp(msg.speed,0,100),msg.request).named(name).isolation(msg.isolated);
                 if(!l.folders.exists(draft.folder()))draft=draft.inFolder(0);
                 if(msg.action==7)status="Draft saved";
                 else if(draft.output()==null||(!draft.request()&&draft.source()==null))status="Select the required inventories first";
                 else if(draft.request()&&(draft.target()<=0||draft.filter().equals("*")))status="Request needs an item sample and positive target amount";
                 else{
-                    var b=new CoreLogistics.Endpoint(draft.output(),draft.outputFace(),draft.outputSlot());
-                    var a=draft.request()?b:new CoreLogistics.Endpoint(draft.source(),draft.sourceFace(),draft.sourceSlot());
-                    if(!endpoint(p,core,b,tablet,false,type,false)||(!draft.request()&&!endpoint(p,core,a,tablet,false,type,true)))status="Inventories must be loaded and in range";
+                    boolean accessible=true;
+                    for(var port:draft.inputs())if(!endpoint(p,core,new CoreLogistics.Endpoint(port),tablet,false,type,true))accessible=false;
+                    for(var port:draft.outputs())if(!endpoint(p,core,new CoreLogistics.Endpoint(port),tablet,false,type,false))accessible=false;
+                    if(!accessible)status="All endpoints must be compatible, loaded and in range";
                     else if(draft.editingId()>0){
                         if(l.queueEdit(core,p.getUUID(),draft)){draft=RouteDraft.EMPTY;status="Route edit saved";}
                         else status="Route cannot be edited right now";
                     }else{
-                        boolean added=draft.request()?l.addRequest(p.getUUID(),b,draft.filter(),draft.batch(),draft.target(),draft.reserve(),draft.speed()):l.add(p.getUUID(),a,b,draft.filter(),draft.batch(),draft.target(),draft.reserve(),draft.tube(),draft.speed());
+                        boolean added=l.addDraft(p.getUUID(),draft);
                         if(added){var route=l.lines.getLast();route.name=draft.name();route.folder=draft.folder();core.setChanged();draft=msg.action==15?draft.metadata(0,"",draft.folder()).filter(type==ConduitType.ITEMS?"*":type.token):RouteDraft.EMPTY;status=msg.action==15?"Route added; configure another":"Route created";}
                         else status="Invalid route or route limit";
                     }

@@ -1,26 +1,56 @@
 package com.ronecfrost.graymatter;
 import net.minecraft.core.*;
-import net.minecraft.nbt.CompoundTag;
-import java.util.Objects;
+import net.minecraft.nbt.*;
+import java.util.*;
 
-/** Saved on the physical tablet, independently for each linked core. Slots are capability-relative. */
-public record RouteDraft(BlockPos source,Direction sourceFace,BlockPos output,Direction outputFace,String filter,int batch,int target,int reserve,boolean tube,int speed,boolean request,int sourceSlot,int outputSlot,int editingId,String name,int folder){
-    public static final RouteDraft EMPTY=new RouteDraft(null,Direction.UP,null,Direction.UP,"*",16,0,0,false,40,false,-1,-1,0,"",0);
+/** One saved program has independent lists of endpoint faces and capability-relative slots. */
+public record RouteDraft(List<Port> inputs,List<Port> outputs,String filter,int batch,int target,int reserve,boolean tube,int speed,boolean request,int editingId,String name,int folder,boolean isolated){
+    public static final int MAX_PORTS=8;
+    public record Port(BlockPos pos,Direction face,int slot){}
+    public static final RouteDraft EMPTY=new RouteDraft(List.of(),List.of(),"*",16,0,0,false,40,false,0,"",0,false);
+    public RouteDraft{
+        inputs=request?List.of():List.copyOf(inputs);
+        outputs=List.copyOf(outputs);
+    }
+    public RouteDraft(BlockPos source,Direction sourceFace,BlockPos output,Direction outputFace,String filter,int batch,int target,int reserve,boolean tube,int speed,boolean request,int sourceSlot,int outputSlot,int editingId,String name,int folder){
+        this(source==null?List.of():List.of(new Port(source,sourceFace,sourceSlot)),output==null?List.of():List.of(new Port(output,outputFace,outputSlot)),filter,batch,target,reserve,tube,speed,request,editingId,name,folder,false);
+    }
+    public List<Port> ports(boolean input){return input?inputs:outputs;}
+    public BlockPos source(){return inputs.isEmpty()?null:inputs.getFirst().pos();}
+    public BlockPos output(){return outputs.isEmpty()?null:outputs.getFirst().pos();}
+    public Direction sourceFace(){return inputs.isEmpty()?Direction.UP:inputs.getFirst().face();}
+    public Direction outputFace(){return outputs.isEmpty()?Direction.UP:outputs.getFirst().face();}
+    public int sourceSlot(){return inputs.isEmpty()?-1:inputs.getFirst().slot();}
+    public int outputSlot(){return outputs.isEmpty()?-1:outputs.getFirst().slot();}
+    public boolean contains(boolean input,BlockPos pos){return ports(input).stream().anyMatch(v->v.pos().equals(pos));}
+    private RouteDraft withPorts(boolean input,List<Port> values){return new RouteDraft(input?values:inputs,input?outputs:values,filter,batch,target,reserve,tube,speed,request,editingId,name,folder,isolated);}
     public RouteDraft toggle(boolean input,BlockPos pos,Direction face){
-        if(input)return new RouteDraft(pos.equals(source)?null:pos,face,output,outputFace,filter,batch,target,reserve,tube,speed,request,-1,outputSlot,editingId,name,folder);
-        return new RouteDraft(source,sourceFace,pos.equals(output)?null:pos,face,filter,batch,target,reserve,tube,speed,request,sourceSlot,-1,editingId,name,folder);
+        var list=new ArrayList<>(ports(input));if(!list.removeIf(p->p.pos().equals(pos))&&list.size()<MAX_PORTS)list.add(new Port(pos,face,-1));
+        return withPorts(input,list);
     }
     public RouteDraft slot(boolean input,Direction face,int slot){
-        return input?new RouteDraft(source,face,output,outputFace,filter,batch,target,reserve,tube,speed,request,slot,outputSlot,editingId,name,folder):new RouteDraft(source,sourceFace,output,face,filter,batch,target,reserve,tube,speed,request,sourceSlot,slot,editingId,name,folder);
+        var list=new ArrayList<>(ports(input));if(list.isEmpty())return this;
+        list.set(0,new Port(list.getFirst().pos(),face,slot));return withPorts(input,list);
+    }
+    public RouteDraft focus(boolean input,int step){
+        var list=new ArrayList<>(ports(input));if(list.size()>1)Collections.rotate(list,-step);return withPorts(input,list);
     }
     public RouteDraft filter(String item){return settings(item,batch,target,reserve,tube,speed,request);}
-    public RouteDraft settings(String filter,int batch,int target,int reserve,boolean tube,int speed,boolean request){return new RouteDraft(request?null:source,sourceFace,output,outputFace,filter,batch,target,reserve,request?false:tube,speed,request,request?-1:sourceSlot,outputSlot,editingId,name,folder);}
+    public RouteDraft settings(String filter,int batch,int target,int reserve,boolean tube,int speed,boolean request){return new RouteDraft(inputs,outputs,filter,batch,target,reserve,request?false:tube,speed,request,editingId,name,folder,isolated);}
     public RouteDraft settings(String filter,int batch,int target,int reserve,boolean tube,int speed){return settings(filter,batch,target,reserve,tube,speed,request);}
-    public RouteDraft metadata(int editingId,String name,int folder){return new RouteDraft(source,sourceFace,output,outputFace,filter,batch,target,reserve,tube,speed,request,sourceSlot,outputSlot,editingId,name,folder);}
+    public RouteDraft metadata(int editingId,String name,int folder){return new RouteDraft(inputs,outputs,filter,batch,target,reserve,tube,speed,request,editingId,name,folder,isolated);}
     public RouteDraft named(String name){return metadata(editingId,name,folder);}
     public RouteDraft inFolder(int folder){return metadata(editingId,name,folder);}
-    public boolean hasWork(){return editingId>0||source!=null||output!=null||!filter.equals("*")||!name.isBlank();}
-    CompoundTag save(){var t=new CompoundTag();if(source!=null){t.putLong("Source",source.asLong());t.putInt("SourceFace",sourceFace.get3DDataValue());}if(output!=null){t.putLong("Output",output.asLong());t.putInt("OutputFace",outputFace.get3DDataValue());}t.putInt("EditingId",editingId);t.putString("Name",name);t.putInt("Folder",folder);t.putInt("SourceSlot",sourceSlot);t.putInt("OutputSlot",outputSlot);t.putString("Filter",filter);t.putInt("Batch",batch);t.putInt("Target",target);t.putInt("Reserve",reserve);t.putBoolean("Tube",tube);t.putInt("Speed",speed);t.putBoolean("Request",request);return t;}
-    static RouteDraft load(CompoundTag t){return new RouteDraft(t.contains("Source")?BlockPos.of(t.getLong("Source")):null,t.contains("SourceFace")?Direction.from3DDataValue(t.getInt("SourceFace")):Direction.UP,t.contains("Output")?BlockPos.of(t.getLong("Output")):null,t.contains("OutputFace")?Direction.from3DDataValue(t.getInt("OutputFace")):Direction.UP,t.contains("Filter")?t.getString("Filter"):"*",t.contains("Batch")?Math.clamp(t.getInt("Batch"),1,64):16,Math.clamp(t.getInt("Target"),0,1000000),Math.clamp(t.getInt("Reserve"),0,1000000),t.getBoolean("Tube"),t.contains("Speed")?Math.clamp(t.getInt("Speed"),0,100):40,t.getBoolean("Request"),t.contains("SourceSlot")?Math.clamp(t.getInt("SourceSlot"),-1,4095):-1,t.contains("OutputSlot")?Math.clamp(t.getInt("OutputSlot"),-1,4095):-1,Math.max(0,t.getInt("EditingId")),Objects.requireNonNullElse(ProgramFolders.clean(t.getString("Name"),40),""),Math.max(0,t.getInt("Folder")));}
+    public RouteDraft isolation(boolean isolated){return new RouteDraft(inputs,outputs,filter,batch,target,reserve,tube,speed,request,editingId,name,folder,isolated);}
+    public boolean hasWork(){return editingId>0||!inputs.isEmpty()||!outputs.isEmpty()||!filter.equals("*")||!name.isBlank();}
+    static ListTag savePorts(List<Port> ports){var list=new ListTag();for(var p:ports){var t=new CompoundTag();t.putLong("Pos",p.pos().asLong());t.putInt("Face",p.face().get3DDataValue());t.putInt("Slot",p.slot());list.add(t);}return list;}
+    static List<Port> loadPorts(CompoundTag t,String key){
+        List<Port> result=new ArrayList<>();Set<BlockPos> seen=new HashSet<>();var list=t.getList(key,Tag.TAG_COMPOUND);
+        for(int i=0;i<Math.min(MAX_PORTS,list.size());i++){var n=list.getCompound(i);if(!n.contains("Pos"))continue;var pos=BlockPos.of(n.getLong("Pos"));if(seen.add(pos))result.add(new Port(pos,Direction.from3DDataValue(n.getInt("Face")),Math.clamp(n.getInt("Slot"),-1,4095)));}
+        return List.copyOf(result);
+    }
+    private static List<Port> oldPorts(CompoundTag t,String prefix){return t.contains(prefix)?List.of(new Port(BlockPos.of(t.getLong(prefix)),t.contains(prefix+"Face")?Direction.from3DDataValue(t.getInt(prefix+"Face")):Direction.UP,t.contains(prefix+"Slot")?Math.clamp(t.getInt(prefix+"Slot"),-1,4095):-1)):List.of();}
+    CompoundTag save(){var t=new CompoundTag();t.put("Inputs",savePorts(inputs));t.put("Outputs",savePorts(outputs));
+        t.putBoolean("Isolated",isolated);t.putInt("EditingId",editingId);t.putString("Name",name);t.putInt("Folder",folder);t.putString("Filter",filter);t.putInt("Batch",batch);t.putInt("Target",target);t.putInt("Reserve",reserve);t.putBoolean("Tube",tube);t.putInt("Speed",speed);t.putBoolean("Request",request);return t;}
+    static RouteDraft load(CompoundTag t){return new RouteDraft(t.contains("Inputs")?loadPorts(t,"Inputs"):oldPorts(t,"Source"),t.contains("Outputs")?loadPorts(t,"Outputs"):oldPorts(t,"Output"),t.contains("Filter")?t.getString("Filter"):"*",t.contains("Batch")?Math.clamp(t.getInt("Batch"),1,64):16,Math.clamp(t.getInt("Target"),0,1000000),Math.clamp(t.getInt("Reserve"),0,1000000),t.getBoolean("Tube"),t.contains("Speed")?Math.clamp(t.getInt("Speed"),0,100):40,t.getBoolean("Request"),Math.max(0,t.getInt("EditingId")),Objects.requireNonNullElse(ProgramFolders.clean(t.getString("Name"),40),""),Math.max(0,t.getInt("Folder")),t.getBoolean("Isolated"));}
 }
-

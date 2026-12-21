@@ -377,16 +377,6 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
         boolean overflow=false;
         while(!queue.isEmpty()){
             BlockPos pos=queue.removeFirst();if(!seen.add(pos)||!level.hasChunkAt(pos))continue;
-            if(level.getBlockEntity(pos) instanceof TubeSegmentEntity segment){
-                if(segment.activeData())for(Direction d:TubeSegmentBlock.directions(segment.getBlockState())){
-                    BlockPos next=pos.relative(d);if(!level.hasChunkAt(next))continue;
-                    var be=level.getBlockEntity(next);
-                    if(be instanceof TubeSegmentEntity t){if(t.activeData()&&TubeSegmentBlock.directions(t.getBlockState()).contains(d.getOpposite()))queue.add(next);}
-                    else if(be instanceof MachineEntity m&&(m.kind()==Industry.Kind.RACK||m.kind()==Industry.Kind.RESEARCH||m.isCore()))queue.add(next);
-                }
-                if(seen.size()>8192){overflow=true;break;}
-                continue;
-            }
             if(!(level.getBlockEntity(pos) instanceof MachineEntity m))continue;
             if(m.kind()==Industry.Kind.RESEARCH){if(pos.compareTo(owner)<0)owner=pos;continue;}
             if(m.kind()!=Industry.Kind.RACK)continue;
@@ -410,7 +400,7 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
         for(Direction d:Direction.values()){
             BlockPos pos=m.worldPosition.relative(d);if(!m.level.hasChunkAt(pos))continue;
             if(m.level.getBlockEntity(pos) instanceof TubeSegmentEntity t){
-                if(t.activeData()&&TubeSegmentBlock.directions(t.getBlockState()).contains(d.getOpposite()))result.add(pos);
+                result.addAll(t.dataNeighbors(m.worldPosition));
             }else result.add(pos);
         }
         return result;

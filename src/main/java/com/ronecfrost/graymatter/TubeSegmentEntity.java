@@ -1,31 +1,70 @@
 package com.ronecfrost.graymatter;
-import java.util.UUID;
+import java.util.*;
 import net.minecraft.core.*;
-import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.*;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.entity.BlockEntity;
 import net.minecraft.world.level.block.state.BlockState;
 
-/** Owner token prevents one route from dismantling another route's segments. */
+/** A physical cell can hold separate channels. Its visible arms are the union, never a routing rule. */
 public final class TubeSegmentEntity extends BlockEntity {
-    private BlockPos core;
-    private UUID token;
+    private record Claim(BlockPos core,UUID token,int mask,ConduitType type,boolean isolated){}
+    private final Map<UUID,Claim> claims=new LinkedHashMap<>();
     public TubeSegmentEntity(BlockPos pos,BlockState state){super(Industry.TUBE_ENTITY.get(),pos,state);}
-    void assign(BlockPos core,UUID token){this.core=core;this.token=token;setChanged();}
-    boolean owns(BlockPos core,UUID token){return core.equals(this.core)&&token.equals(this.token);}
-    boolean activeData(){
-        if(core==null||token==null||level==null||!level.hasChunkAt(core)||getBlockState().getValue(TubeSegmentBlock.TYPE)!=ConduitType.DATA)return false;
-        if(!(level.getBlockEntity(core) instanceof MachineEntity m)||!m.isCore())return false;
-        for(var line:m.logistics.lines)if(line.tubeToken.equals(token)&&line.working()&&line.tubeStage==TubeNetwork.READY&&ConduitType.of(line.filter)==ConduitType.DATA&&line.tubeCells.contains(worldPosition))return true;
-        return false;
+    boolean owns(BlockPos core,UUID token){var c=claims.get(token);return c!=null&&core.equals(c.core);}
+    boolean compatible(BlockPos core,UUID token,boolean isolated){
+        if(owns(core,token))return true;
+        return !isolated&&!claims.isEmpty()&&claims.size()<CoreLogistics.LIMIT&&claims.values().stream().allMatch(c->c.core.equals(core)&&!c.isolated);
+    }
+    boolean assign(BlockPos core,UUID token,int mask,ConduitType type,boolean isolated){
+        if(!claims.isEmpty()&&!compatible(core,token,isolated))return false;
+        claims.put(token,new Claim(core,token,mask,type,isolated));updateState();return true;
+    }
+    void release(BlockPos core,UUID token){
+        if(!owns(core,token))return;
+        claims.remove(token);
+        if(claims.isEmpty()&&level!=null)level.removeBlock(worldPosition,false);else updateState();
+    }
+    int claimCount(){return claims.size();}
+    private void updateState(){
+        setChanged();if(level==null||level.isClientSide||claims.isEmpty())return;
+        int mask=0,types=0;ConduitType primary=ConduitType.DATA;
+        for(var c:claims.values()){mask|=c.mask;types|=1<<c.type.ordinal();if(c.type.radius>primary.radius)primary=c.type;}
+        var next=Industry.TUBE.get().connectedMask(mask,primary,Integer.bitCount(types)>1);
+        if(next!=getBlockState())level.setBlock(worldPosition,next,Block.UPDATE_ALL);
+    }
+    /** Follow logical data-program membership, not the visible union of unrelated arms. */
+    List<BlockPos> dataNeighbors(BlockPos endpoint){
+        List<BlockPos> result=new ArrayList<>();if(level==null)return result;
+        for(var c:claims.values()){
+            if(c.type!=ConduitType.DATA||!level.hasChunkAt(c.core)||!(level.getBlockEntity(c.core) instanceof MachineEntity m)||!m.isCore())continue;
+            for(var line:m.logistics.lines){
+                if(!line.tubeToken.equals(c.token)||!line.working()||line.tubeStage!=TubeNetwork.READY||ConduitType.of(line.filter)!=ConduitType.DATA)continue;
+                var ports=new ArrayList<CoreLogistics.Endpoint>(line.inputs);ports.addAll(line.outputs);
+                if(ports.stream().noneMatch(p->p.pos().equals(endpoint)&&p.approach().equals(worldPosition))||!TubeNetwork.valid(m,line))continue;
+                for(var p:ports)if(!p.pos().equals(endpoint))result.add(p.pos());
+            }
+        }
+        return result;
     }
     boolean orphaned(ServerLevel level){
-        if(core==null||token==null)return true;
-        if(!level.hasChunkAt(core))return false;
-        return !(level.getBlockEntity(core) instanceof MachineEntity m)||!m.isCore()||!m.logistics.ownsTube(token,worldPosition);
+        boolean changed=claims.values().removeIf(c->level.hasChunkAt(c.core)&&(!(level.getBlockEntity(c.core) instanceof MachineEntity m)||!m.isCore()||!m.logistics.ownsTube(c.token,worldPosition)));
+        if(changed&&!claims.isEmpty())updateState();
+        return claims.isEmpty();
     }
     @Override public void onLoad(){super.onLoad();if(level instanceof ServerLevel server)server.scheduleTick(worldPosition,getBlockState().getBlock(),100);}
-    @Override protected void saveAdditional(CompoundTag t,HolderLookup.Provider reg){super.saveAdditional(t,reg);if(core!=null)t.putLong("Core",core.asLong());if(token!=null)t.putUUID("Owner",token);}
-    @Override protected void loadAdditional(CompoundTag t,HolderLookup.Provider reg){super.loadAdditional(t,reg);core=t.contains("Core")?BlockPos.of(t.getLong("Core")):null;token=t.hasUUID("Owner")?t.getUUID("Owner"):null;}
+    @Override protected void saveAdditional(CompoundTag t,HolderLookup.Provider reg){
+        super.saveAdditional(t,reg);ListTag list=new ListTag();
+        for(var c:claims.values()){var n=new CompoundTag();n.putLong("Core",c.core.asLong());n.putUUID("Owner",c.token);n.putInt("Mask",c.mask);n.putString("Type",c.type.key);n.putBoolean("Isolated",c.isolated);list.add(n);}
+        t.put("Claims",list);
+    }
+    @Override protected void loadAdditional(CompoundTag t,HolderLookup.Provider reg){
+        super.loadAdditional(t,reg);claims.clear();
+        var list=t.getList("Claims",Tag.TAG_COMPOUND);for(int i=0;i<Math.min(CoreLogistics.LIMIT,list.size());i++){var n=list.getCompound(i);if(!n.hasUUID("Owner")||!n.contains("Core"))continue;
+            UUID token=n.getUUID("Owner");ConduitType type=ConduitType.ITEMS;for(var v:ConduitType.values())if(v.key.equals(n.getString("Type")))type=v;
+            claims.put(token,new Claim(BlockPos.of(n.getLong("Core")),token,Math.clamp(n.getInt("Mask"),1,63),type,n.getBoolean("Isolated")));
+        }
+        if(!t.contains("Claims")&&t.contains("Core")&&t.hasUUID("Owner")){UUID token=t.getUUID("Owner");claims.put(token,new Claim(BlockPos.of(t.getLong("Core")),token,TubeSegmentBlock.mask(getBlockState()),getBlockState().getValue(TubeSegmentBlock.TYPE),false));}
+    }
 }
-

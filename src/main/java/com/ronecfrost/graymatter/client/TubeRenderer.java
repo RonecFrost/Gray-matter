@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.*;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.*;
 import net.minecraft.client.renderer.blockentity.*;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
 import net.minecraft.core.Direction;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.inventory.InventoryMenu;
@@ -19,6 +20,7 @@ import java.util.*;
 /** Square extrusion with two mitered 45-degree joints at every orthogonal turn. */
 @EventBusSubscriber(modid=GrayMatter.ID,value=Dist.CLIENT,bus=EventBusSubscriber.Bus.MOD)
 public final class TubeRenderer implements BlockEntityRenderer<TubeSegmentEntity> {
+    private static final ResourceLocation SHARED=ResourceLocation.fromNamespaceAndPath(GrayMatter.ID,"block/conduit_shared");
     private static final Vec3 CENTER=new Vec3(.5,.5,.5);
     private static final Map<ConduitType,ResourceLocation> TEXTURES=new EnumMap<>(ConduitType.class);
     static{for(var t:ConduitType.values())TEXTURES.put(t,ResourceLocation.fromNamespaceAndPath(GrayMatter.ID,"block/conduit_"+t.key));}
@@ -62,16 +64,47 @@ public final class TubeRenderer implements BlockEntityRenderer<TubeSegmentEntity
         out.addVertex(mat,(float)p.x,(float)p.y,(float)p.z).setColor(red,255,blue,255).setUv(u,v).setOverlay(overlay).setLight(light).setNormal((float)normal.x,(float)normal.y,(float)normal.z);
     }
     private static double band(double lag){if(lag<-.13||lag>.81)return 0;return Math.max(0,1-Math.min(Math.abs(lag),Math.min(Math.abs(lag-.34),Math.abs(lag-.68)))/.13);}
+    private static void box(VertexConsumer out,Matrix4f mat,TextureAtlasSprite sprite,double x,double y,double z,double X,double Y,double Z,int omit,int light,int overlay,int red,int blue){
+        Vec3[] c={new Vec3(x,y,z),new Vec3(X,y,z),new Vec3(X,Y,z),new Vec3(x,Y,z),new Vec3(x,y,Z),new Vec3(X,y,Z),new Vec3(X,Y,Z),new Vec3(x,Y,Z)};
+        for(Direction face:Direction.values()){
+            if((omit&(1<<face.get3DDataValue()))!=0)continue;
+            int[] corners=switch(face){case DOWN->new int[]{0,4,5,1};case UP->new int[]{3,2,6,7};case NORTH->new int[]{0,1,2,3};case SOUTH->new int[]{4,7,6,5};case WEST->new int[]{0,3,7,4};case EAST->new int[]{1,5,6,2};};
+            Vec3 normal=vector(face);
+            for(int i=0;i<4;i++)vertex(out,mat,c[corners[i]],normal,i==0||i==3?sprite.getU0():sprite.getU1(),i<2?sprite.getV0():sprite.getV1(),light,overlay,red,blue);
+        }
+    }
+    private static void renderJunction(TubeSegmentEntity segment,List<Direction> dirs,float partial,PoseStack pose,MultiBufferSource buffers,int light,int overlay){
+        var state=segment.getBlockState();var kind=state.getValue(TubeSegmentBlock.TYPE);
+        var sprite=Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(state.getValue(TubeSegmentBlock.BUNDLED)?SHARED:TEXTURES.get(kind));
+        var out=buffers.getBuffer(RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS));var mat=pose.last().pose();
+        var pulse=TransportRenderer.tubePulse(segment.getBlockPos());double strength=pulse==null?0:band(pulse.head(partial));
+        int red=(int)(255-160*strength),blue=(int)(255-110*strength),lit=strength>.05?LightTexture.FULL_BRIGHT:light;
+        double lo=.5-kind.radius,hi=.5+kind.radius;
+        // The central hub omits connected faces. Each square arm meets it flush, with no overlapping side quads.
+        box(out,mat,sprite,lo,lo,lo,hi,hi,hi,TubeSegmentBlock.mask(state),lit,overlay,red,blue);
+        for(Direction d:dirs){
+            int omit=1<<d.getOpposite().get3DDataValue();
+            switch(d){
+                case WEST->box(out,mat,sprite,0,lo,lo,lo,hi,hi,omit,light,overlay,255,255);
+                case EAST->box(out,mat,sprite,hi,lo,lo,1,hi,hi,omit,light,overlay,255,255);
+                case DOWN->box(out,mat,sprite,lo,0,lo,hi,lo,hi,omit,light,overlay,255,255);
+                case UP->box(out,mat,sprite,lo,hi,lo,hi,1,hi,omit,light,overlay,255,255);
+                case NORTH->box(out,mat,sprite,lo,lo,0,hi,hi,lo,omit,light,overlay,255,255);
+                case SOUTH->box(out,mat,sprite,lo,lo,hi,hi,hi,1,omit,light,overlay,255,255);
+            }
+        }
+    }
     @Override public void render(TubeSegmentEntity segment,float partial,PoseStack pose,MultiBufferSource buffers,int light,int overlay){
+        var directions=TubeSegmentBlock.directions(segment.getBlockState());
+        if(directions.size()!=2){renderJunction(segment,directions,partial,pose,buffers,light,overlay);return;}
         Mesh mesh=MESHES.get(segment);
         if(mesh==null||mesh.state()!=segment.getBlockState()){
-            var dirs=TubeSegmentBlock.directions(segment.getBlockState());if(dirs.size()!=2)return;
-            mesh=build(segment,dirs);MESHES.put(segment,mesh);
+            mesh=build(segment,directions);MESHES.put(segment,mesh);
         }
-        var pulse=mesh.kind()==ConduitType.ITEMS?TransportRenderer.tubePulse(segment.getBlockPos()):null;
+        var pulse=TransportRenderer.tubePulse(segment.getBlockPos());
         double head=pulse==null?Double.NEGATIVE_INFINITY:pulse.head(partial);
         boolean reverse=pulse!=null&&pulse.reversed(TubeSegmentBlock.directions(segment.getBlockState()));
-        var sprite=Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(TEXTURES.get(mesh.kind()));
+        var sprite=Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(segment.getBlockState().getValue(TubeSegmentBlock.BUNDLED)?SHARED:TEXTURES.get(mesh.kind()));
         var out=buffers.getBuffer(RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS));var mat=pose.last().pose();
         float spanV=sprite.getV1()-sprite.getV0();
         for(int i=1;i<mesh.rings().length;i++){

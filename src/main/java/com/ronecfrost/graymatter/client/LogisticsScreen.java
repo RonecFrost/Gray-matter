@@ -16,28 +16,29 @@ import java.util.*;
 
 /** Searchable route manager and persistent, per-tablet, per-network editor. */
 public final class LogisticsScreen extends Screen {
-    private static int selecting;
+    private static int selecting;private static RouteDraft selectionDraft;
     private static String selectionNetwork="";
     private static int viewMode,folderFilter=-1;
     private static String searchText="",viewNetwork="";
     private final boolean draft;
     private LogisticsSnapshot state;
     private RouteDraft current=RouteDraft.EMPTY;
-    private boolean initialized,tube,requestMode,confirmDelete;private ConduitType conduit=ConduitType.ITEMS;private int speed;
-    private Button modeButton,inputButton,filterButton,sourceSlots,outputSlots,folderButton,newButton,editButton,pauseButton,deleteButton;
+    private boolean initialized,tube,requestMode,confirmDelete,isolated;private ConduitType conduit=ConduitType.ITEMS;private int speed;
+    private Button modeButton,inputButton,filterButton,sourceSlots,outputSlots,folderButton,newButton,editButton,pauseButton,deleteButton,isolationButton;
     private final List<Button> viewButtons=new ArrayList<>();
     private int x,y,w,h,page,clock,selected=-1;
     private EditBox batch,target,reserve,routeName,search;
     private String message="";
     public LogisticsScreen(){this(false);}
     LogisticsScreen(boolean draft){super(Component.literal("Logistics"));this.draft=draft;}
-    LogisticsScreen(RouteDraft initial){this(true);current=initial;conduit=ConduitType.of(initial.filter());tube=initial.tube();requestMode=initial.request();speed=initial.speed();initialized=true;}
+    LogisticsScreen(RouteDraft initial){this(true);current=initial;conduit=ConduitType.of(initial.filter());tube=initial.tube();requestMode=initial.request();isolated=initial.isolated();speed=initial.speed();initialized=true;}
     static boolean selecting(){
         var mc=Minecraft.getInstance();var s=ControllerClient.held(mc);
         return selecting>0&&mc.level!=null&&ControllerItem.hasNetwork(mc.player,s)&&selectionNetwork.equals(ControllerItem.linked(s));
     }
-    static void cancelSelection(){selecting=0;selectionNetwork="";}
-    static RouteDraft heldDraft(Minecraft mc){return mc.level==null?RouteDraft.EMPTY:ControllerItem.draft(ControllerClient.held(mc),mc.level);}
+    static void cancelSelection(){selecting=0;selectionNetwork="";selectionDraft=null;}
+    static Screen finishSelection(Minecraft mc){RouteDraft saved=selectionDraft!=null?selectionDraft:heldDraft(mc);cancelSelection();return new LogisticsScreen(saved);}
+    static RouteDraft heldDraft(Minecraft mc){return selecting()&&selectionDraft!=null?selectionDraft:mc.level==null?RouteDraft.EMPTY:ControllerItem.draft(ControllerClient.held(mc),mc.level);}
     static void capture(Minecraft mc){
         if(!selecting())return;
         HitResult hit=mc.player.pick(24,1f,false);
@@ -53,12 +54,12 @@ public final class LogisticsScreen extends Screen {
             s.state=p;s.current=p.draft();if(!p.status().isEmpty())s.message=p.status();
             if(!s.draft&&(p.status().equals("Edit opened")||p.status().equals("Draft ready"))){mc.setScreen(new LogisticsScreen(p.draft()));return;}
             if(s.draft&&(p.status().equals("Route created")||p.status().equals("Route edit saved"))){cancelSelection();mc.setScreen(new LogisticsScreen());return;}
-            if(s.draft&&p.status().equals("Route added; configure another")){s.conduit=ConduitType.of(s.current.filter());s.tube=s.current.tube();s.requestMode=s.current.request();s.speed=s.current.speed();s.rebuildWidgets();}
+            if(s.draft&&p.status().equals("Route added; configure another")){s.conduit=ConduitType.of(s.current.filter());s.tube=s.current.tube();s.requestMode=s.current.request();s.isolated=s.current.isolated();s.speed=s.current.speed();s.rebuildWidgets();}
             if(folderFilter>0&&p.folders().stream().noneMatch(f->f.id()==folderFilter))folderFilter=-1;
         }else if(selecting()&&!p.status().isEmpty()){
-            if(p.status().equals("Input selected")||p.status().equals("Output selected")){
-                boolean input=p.status().startsWith("Input");cancelSelection();if(ConduitType.of(p.draft().filter())!=ConduitType.ITEMS)mc.setScreen(new LogisticsScreen(p.draft()));else mc.setScreen(new RouteSlotScreen(p.draft(),input?1:2));
-            }else ControllerClient.notifyPlayer(p.status()+" | R: draft");
+            selectionDraft=p.draft();
+            // Keep picking/toggling endpoints until R returns to the saved draft.
+            ControllerClient.notifyPlayer(p.status()+" | Shift+click more | R: done");
         }
     }
     void selectFolder(int id,LogisticsSnapshot snapshot){folderFilter=id;state=snapshot;current=snapshot.draft();page=0;selected=-1;confirmDelete=false;minecraft.setScreen(this);}
@@ -70,7 +71,7 @@ public final class LogisticsScreen extends Screen {
     private boolean save(int action){
         try{int b=Integer.parseInt(batch.getValue()),t=Integer.parseInt(target.getValue()),r=Integer.parseInt(reserve.getValue());
             if(b<1||b>64||t<0||r<0||t>1000000||r>1000000){message="Invalid quantities";return false;}
-            PacketDistributor.sendToServer(new LogisticsCommand(action,0,BlockPos.ZERO,Direction.UP,BlockPos.ZERO,Direction.UP,conduit!=ConduitType.ITEMS?conduit.token:ConduitType.of(current.filter())!=ConduitType.ITEMS?"*":current.filter(),b,t,r,tube,speed,requestMode,routeName.getValue()));return true;
+            PacketDistributor.sendToServer(new LogisticsCommand(action,0,BlockPos.ZERO,Direction.UP,BlockPos.ZERO,Direction.UP,conduit!=ConduitType.ITEMS?conduit.token:ConduitType.of(current.filter())!=ConduitType.ITEMS?"*":current.filter(),b,t,r,tube,speed,requestMode,routeName.getValue(),isolated));return true;
         }catch(NumberFormatException ex){message="Enter whole numbers";return false;}
     }
     private void editor(int mode){if(save(7))minecraft.setScreen(new RouteSlotScreen(current,mode));}
@@ -81,10 +82,10 @@ public final class LogisticsScreen extends Screen {
         return new ItemStack(e.request()?Items.HOPPER:e.tube()?Items.IRON_BARS:Items.CHEST);
     }
     private static String slotName(int slot){return slot<0?"Any slot":"Slot "+(slot+1);}
-    private void begin(int mode){if(!save(7))return;selecting=mode;selectionNetwork=ControllerItem.linked(ControllerClient.held(minecraft));minecraft.setScreen(null);ControllerClient.notifyPlayer("Shift + right-click "+(mode==1?"source":"destination")+" block | R: draft");}
+    private void begin(int mode){if(!save(7))return;selecting=mode;selectionDraft=null;selectionNetwork=ControllerItem.linked(ControllerClient.held(minecraft));minecraft.setScreen(null);ControllerClient.notifyPlayer("Shift + right-click all "+(mode==1?"inputs":"outputs")+" | R: done");}
     @Override protected void init(){
         w=Math.min(410,width-8);h=Math.min(266,height-8);x=(width-w)/2;y=(height-h)/2;
-        if(!initialized){current=heldDraft(minecraft);conduit=ConduitType.of(current.filter());tube=current.tube();requestMode=current.request();speed=current.speed();initialized=true;}
+        if(!initialized){current=heldDraft(minecraft);conduit=ConduitType.of(current.filter());tube=current.tube();requestMode=current.request();isolated=current.isolated();speed=current.speed();initialized=true;}
         String network=ControllerItem.linked(ControllerClient.held(minecraft));
         if(!network.equals(viewNetwork)){viewNetwork=network;folderFilter=-1;searchText="";page=0;selected=-1;}
         button("Home",x+8,y+7,45,18,()->{if(draft&&!save(7))return;cancelSelection();minecraft.setScreen(new PhoneScreen());});
@@ -94,8 +95,8 @@ public final class LogisticsScreen extends Screen {
             routeName=field(x+8,y+29,w-fw-20,"Route name",current.name(),40);routeName.setHint(Component.literal("Route name (optional)"));
             folderButton=button("Unfiled",x+w-fw-8,y+29,fw,18,()->{if(save(7))minecraft.setScreen(new RouteFolderScreen(this,true,state,current.folder()));});
             int sw=57;
-            inputButton=button("Select",x+w-sw-8,y+50,sw,19,()->begin(1));sourceSlots=button("Slots",x+w-2*sw-12,y+50,sw,19,()->editor(1));
-            button("Select",x+w-sw-8,y+71,sw,19,()->begin(2));outputSlots=button("Slots",x+w-2*sw-12,y+71,sw,19,()->editor(2));
+            inputButton=button("Select +",x+w-sw-8,y+50,sw,19,()->begin(1));sourceSlots=button("Slots",x+w-2*sw-12,y+50,sw,19,()->editor(1));
+            button("Select +",x+w-sw-8,y+71,sw,19,()->begin(2));outputSlots=button("Slots",x+w-2*sw-12,y+71,sw,19,()->editor(2));
             filterButton=button("Choose item sample",x+31,y+104,w-39,19,()->editor(0));
             int bw=(w-24)/3;batch=field(x+8,y+141,bw,"Batch",Integer.toString(current.batch()),2);target=field(x+12+bw,y+141,bw,"Target",Integer.toString(current.target()),7);reserve=field(x+16+2*bw,y+141,bw,"Reserve",Integer.toString(current.reserve()),7);
             modeButton=button(modeLabel(),x+8,y+164,126,19,()->{cycleMode();modeButton.setMessage(Component.literal(modeLabel()));});
@@ -103,6 +104,7 @@ public final class LogisticsScreen extends Screen {
                 @Override protected void updateMessage(){setMessage(Component.literal("Speed: "+Math.round(value*100)+"%"));}
                 @Override protected void applyValue(){speed=(int)Math.round(value*100);}
             });
+            isolationButton=button(isolated?"Isolated":"Shared",x+8,y+185,91,19,()->{isolated=!isolated;});
             int footer=(w-28)/4;
             button("Clear",x+8,y+h-27,footer,19,()->{request(6,0);cancelSelection();minecraft.setScreen(new LogisticsScreen());});
             button("Save draft",x+12+footer,y+h-27,footer,19,()->{if(save(7)){cancelSelection();minecraft.setScreen(new LogisticsScreen());}});
@@ -170,12 +172,14 @@ public final class LogisticsScreen extends Screen {
             folderButton.active=filesUnlocked();folderButton.setMessage(Component.literal(font.plainSubstrByWidth(filesUnlocked()?folderName(current.folder()):"Folders locked",folderButton.getWidth()-6)));
             filterButton.setMessage(Component.literal(font.plainSubstrByWidth(utility?conduit.label+" | no item filter":"Filter: "+filterName(current.filter())+" (choose sample)",w-45)));
             modeButton.active=tube||requestMode||tubeUnlocked()||requestUnlocked()||anyUtility();
-            g.drawString(font,font.plainSubstrByWidth(requestMode?"Input: Any matching inventory":"Input: "+(current.source()==null?"Not selected":current.source().toShortString()+" / "+slotName(current.sourceSlot())),w-135),x+8,y+55,TechUi.GREEN,false);
-            g.drawString(font,font.plainSubstrByWidth("Output: "+(current.output()==null?"Not selected":current.output().toShortString()+" / "+slotName(current.outputSlot())),w-135),x+8,y+76,TechUi.BLUE,false);
+            isolationButton.active=tube;isolationButton.setMessage(Component.literal(isolated?"Isolated":"Shared network"));
+            g.drawString(font,font.plainSubstrByWidth(requestMode?"Input: Any matching inventory":"Inputs: "+current.inputs().size()+"/"+RouteDraft.MAX_PORTS+(current.source()==null?"":" | "+current.source().toShortString()),w-135),x+8,y+55,TechUi.GREEN,false);
+            g.drawString(font,font.plainSubstrByWidth("Outputs: "+current.outputs().size()+"/"+RouteDraft.MAX_PORTS+(current.output()==null?"":" | "+current.output().toShortString()),w-135),x+8,y+76,TechUi.BLUE,false);
             g.drawString(font,utility?"Utility endpoints use selected block faces":"Item filter (sample from your inventory)",x+8,y+93,TechUi.MUTED,false);
             TechUi.slot(g,x+8,y+104,19,19,false);var id=ResourceLocation.tryParse(current.filter());if(!utility&&!current.filter().equals("*")&&id!=null)g.renderItem(new ItemStack(BuiltInRegistries.ITEM.get(id)),x+9,y+105);
             int bw=(w-24)/3;g.drawString(font,"Max batch (1-64)",x+8,y+128,TechUi.MUTED,false);g.drawString(font,requestMode?"Exact target":"Keep at dest.",x+12+bw,y+128,TechUi.MUTED,false);g.drawString(font,"Source reserve",x+16+2*bw,y+128,TechUi.MUTED,false);
-            g.drawString(font,utility?(conduit==ConduitType.POWER?"80 FE/t | power source to receiver":conduit==ConduitType.DATA?"Data | links rack, core and research table":"100 mB/t | fluid source to receiver"):requestMode?"Item sample + target | network searches sources":tube?"Tube | 200 + 40/cell; 5 N per transferred stack":"Courier: 50 nanites/item | loses 5 every 2s",x+8,y+187,TechUi.MUTED,false);
+            String hint=utility?(conduit==ConduitType.POWER?"80 FE/t per program":conduit==ConduitType.DATA?"Connect data endpoints":"100 mB/t per program"):requestMode?"Requests per output":tube?"200 + 40/cell; 5 N per stack":"50 N/item | loses 5 every 2s";
+            g.drawString(font,font.plainSubstrByWidth(hint,w-114),x+106,y+191,TechUi.MUTED,false);
             g.drawString(font,font.plainSubstrByWidth(message,w-16),x+8,y+h-43,TechUi.AMBER,false);
         }else{
             var list=filtered();page=Math.clamp(page,0,lastPage());var chosen=selectedEntry();
@@ -196,7 +200,7 @@ public final class LogisticsScreen extends Screen {
                 if(viewMode==0){
                     g.renderItem(icon(e),bx+4,by+5);g.drawString(font,font.plainSubstrByWidth(e.name(),cw-30),bx+24,by+3,TechUi.TEXT,false);
                     g.drawString(font,font.plainSubstrByWidth(routeType(e)+(ConduitType.of(e.filter())!=ConduitType.ITEMS?" | "+e.status():" | "+filterName(e.filter())+" | "+e.batch()+" max | Target "+e.target()+" / Reserve "+e.reserve()),cw-30),bx+24,by+14,TechUi.MUTED,false);
-                    g.drawString(font,font.plainSubstrByWidth((e.request()?"Network":e.from().toShortString()+" "+slotName(e.fromSlot()))+" > "+e.to().toShortString()+" "+slotName(e.toSlot()),cw-30),bx+24,by+25,TechUi.MUTED,false);
+                    g.drawString(font,font.plainSubstrByWidth((e.request()?"Network":e.inputs()>1?e.inputs()+" inputs":e.from().toShortString()+" "+slotName(e.fromSlot()))+" > "+(e.outputs()>1?e.outputs()+" outputs":e.to().toShortString()+" "+slotName(e.toSlot()))+(e.tube()?(e.isolated()?" | Isolated":" | Shared"):""),cw-30),bx+24,by+25,TechUi.MUTED,false);
                     g.fill(bx+cw-5,by+3,bx+cw-3,by+rowHeight()-5,c);
                 }else if(viewMode==1){
                     g.fill(bx+3,by+4,bx+5,by+12,c);g.drawString(font,font.plainSubstrByWidth(e.name(),cw-15),bx+9,by+4,TechUi.TEXT,false);

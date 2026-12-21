@@ -358,6 +358,75 @@ public final class IndustryGameTests {
         test.succeed();
     }
     @GameTest(template="furnace_test")
+    public static void sharedMultiLiquidNetwork(GameTestHelper test){
+        var level=test.getLevel();BlockPos cp=new BlockPos(2,1,2),src=new BlockPos(1,1,1),a=new BlockPos(2,1,1),b=new BlockPos(1,1,2);
+        test.setBlock(cp,Industry.MACHINES.get(Industry.Kind.CREATIVE_CORE).get());test.setBlock(src.below(),Industry.MACHINES.get(Industry.Kind.NANITE_TANK).get());
+        test.setBlock(src,Industry.MACHINES.get(Industry.Kind.PORT).get());test.setBlock(a,Industry.MACHINES.get(Industry.Kind.RACK).get());test.setBlock(b,Industry.MACHINES.get(Industry.Kind.RACK).get());
+        var core=(MachineEntity)level.getBlockEntity(test.absolutePos(cp));var port=(MachineEntity)level.getBlockEntity(test.absolutePos(src));
+        var r1=(MachineEntity)level.getBlockEntity(test.absolutePos(a));var r2=(MachineEntity)level.getBlockEntity(test.absolutePos(b));
+        var fluid=new net.neoforged.neoforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER,1000);
+        var execute=net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE;
+        test.assertTrue(port.fluidCapability().fill(fluid,execute)==1000,"Fill source tank");
+        var draft=RouteDraft.EMPTY.toggle(true,test.absolutePos(src),Direction.UP).toggle(false,test.absolutePos(a),Direction.UP).toggle(false,test.absolutePos(b),Direction.UP).settings(ConduitType.LIQUID.token,16,0,0,true,80,false);
+        test.assertTrue(draft.outputs().size()==2&&draft.equals(RouteDraft.load(draft.save())),"Multi-selection persists");
+        test.assertTrue(draft.toggle(false,test.absolutePos(a),Direction.UP).outputs().size()==1,"Click a selected output to remove it");
+        test.assertTrue(core.logistics.addDraft(java.util.UUID.randomUUID(),draft),"One liquid program, two destinations");
+        for(int i=0;i<180;i++)core.logistics.tick(core);
+        var l=core.logistics.lines.getFirst();
+        test.assertTrue(core.logistics.lines.size()==1&&l.outputs.size()==2&&TubeNetwork.valid(core,l),"Multiple outputs share one constructed network");
+        test.assertTrue(r1.fluidCapability().getFluidInTank(0).getAmount()==500&&r2.fluidCapability().getFluidInTank(0).getAmount()==500&&port.fluidCapability().getFluidInTank(0).isEmpty(),"Water is conserved and shared across both racks");
+        BlockPos junction=test.absolutePos(src.above());
+        test.assertTrue(TubeSegmentBlock.directions(level.getBlockState(junction)).size()==3,"Source pipe forms a real three-way junction");
+        var saved=core.logistics.save(level.registryAccess());core.logistics.load(saved,level.registryAccess());l=core.logistics.lines.getFirst();
+        test.assertTrue(l.outputs.size()==2&&l.tubeMasks.get(junction)!=null&&TubeNetwork.valid(core,l),"Network topology and endpoints survive reload");
+        test.succeed();
+    }
+    @GameTest(template="furnace_test")
+    public static void sharedConduitClaims(GameTestHelper test){
+        var level=test.getLevel();BlockPos cp=new BlockPos(1,1,1),src=new BlockPos(2,1,1),dst=new BlockPos(2,1,2);
+        test.setBlock(cp,Industry.MACHINES.get(Industry.Kind.CREATIVE_CORE).get());test.setBlock(src,Industry.MACHINES.get(Industry.Kind.BURNER).get());test.setBlock(dst,Industry.MACHINES.get(Industry.Kind.RACK).get());
+        var core=(MachineEntity)level.getBlockEntity(test.absolutePos(cp));var owner=java.util.UUID.randomUUID();
+        var a=new CoreLogistics.Endpoint(test.absolutePos(src),Direction.UP);var b=new CoreLogistics.Endpoint(test.absolutePos(dst),Direction.UP);
+        test.assertTrue(core.logistics.add(owner,a,b,ConduitType.POWER.token,16,0,0,true,80),"Create power cable");
+        test.assertTrue(core.logistics.add(owner,a,b,"minecraft:coal",16,0,0,true,80),"Create separate item program on same path");
+        for(int i=0;i<200;i++)core.logistics.tick(core);
+        var power=core.logistics.lines.get(0);var item=core.logistics.lines.get(1);
+        test.assertTrue(TubeNetwork.valid(core,power)&&TubeNetwork.valid(core,item)&&new java.util.HashSet<>(power.tubeCells).equals(new java.util.HashSet<>(item.tubeCells)),"Programs share physical cells");
+        var segment=(TubeSegmentEntity)level.getBlockEntity(a.approach());
+        test.assertTrue(segment.claimCount()==2&&segment.getBlockState().getValue(TubeSegmentBlock.BUNDLED),"Two transport channels in one bundled segment");
+        test.assertTrue(!segment.compatible(core.getBlockPos(),java.util.UUID.randomUUID(),true),"Isolated routes cannot use occupied shared cells");
+        // Round-trip the segment's persisted claims with the core's existing route tokens.
+        var saved=segment.saveWithoutMetadata(level.registryAccess());segment.loadAdditional(saved,level.registryAccess());
+        test.assertTrue(segment.claimCount()==2&&TubeNetwork.valid(core,item)&&TubeNetwork.valid(core,power),"Both ownership claims persist");
+        core.logistics.remove(core,item);
+        for(int i=0;i<160;i++)core.logistics.tick(core);
+        test.assertTrue(core.logistics.lines.size()==1&&TubeNetwork.valid(core,power)&&segment.claimCount()==1&&!segment.getBlockState().getValue(TubeSegmentBlock.BUNDLED),"Removing one channel preserves the other");
+        test.succeed();
+    }
+    @GameTest(template="furnace_test")
+    public static void multiItemSlotsAndIsolation(GameTestHelper test){
+        var level=test.getLevel();BlockPos cp=new BlockPos(1,1,1),s1=new BlockPos(2,1,1),s2=new BlockPos(1,1,2),d1=new BlockPos(2,1,2),d2=new BlockPos(0,1,1);
+        test.setBlock(cp,Industry.MACHINES.get(Industry.Kind.CREATIVE_CORE).get());
+        for(var p:java.util.List.of(s1,s2,d1,d2))test.setBlock(p,Blocks.BARREL);
+        var core=(MachineEntity)level.getBlockEntity(test.absolutePos(cp));
+        var from1=(net.minecraft.world.Container)level.getBlockEntity(test.absolutePos(s1));var from2=(net.minecraft.world.Container)level.getBlockEntity(test.absolutePos(s2));
+        var to1=(net.minecraft.world.Container)level.getBlockEntity(test.absolutePos(d1));var to2=(net.minecraft.world.Container)level.getBlockEntity(test.absolutePos(d2));
+        from1.setItem(1,new ItemStack(Items.STONE,4));from2.setItem(2,new ItemStack(Items.STONE,4));from1.setItem(0,new ItemStack(Items.COAL,8));from2.setItem(0,new ItemStack(Items.STONE,8));
+        var draft=RouteDraft.EMPTY.toggle(true,test.absolutePos(s1),Direction.UP).slot(true,Direction.UP,1)
+            .toggle(true,test.absolutePos(s2),Direction.UP).focus(true,1).slot(true,Direction.UP,2)
+            .toggle(false,test.absolutePos(d1),Direction.UP).slot(false,Direction.UP,3)
+            .toggle(false,test.absolutePos(d2),Direction.UP).focus(false,1).slot(false,Direction.UP,4)
+            .settings("minecraft:stone",2,4,0,true,100,false).isolation(true);
+        var owner=java.util.UUID.randomUUID();test.assertTrue(core.logistics.addDraft(owner,draft),"Two inputs and two outputs in one isolated route");
+        for(int i=0;i<300;i++)core.logistics.tick(core);
+        var line=core.logistics.lines.getFirst();
+        test.assertTrue(TubeNetwork.valid(core,line)&&line.isolated&&line.inputs.size()==2&&line.outputs.size()==2,"Multi-input isolated network constructed");
+        test.assertTrue(to1.getItem(3).getCount()==4&&to2.getItem(4).getCount()==4&&from1.getItem(0).getCount()==8&&from2.getItem(0).getCount()==8,"Endpoint slot filters and targets remain independent");
+        var seg=(TubeSegmentEntity)level.getBlockEntity(line.tubeCells.getFirst());
+        test.assertTrue(!seg.compatible(core.getBlockPos(),java.util.UUID.randomUUID(),false),"Other shared routes must avoid an isolated channel");
+        test.succeed();
+    }
+    @GameTest(template="furnace_test")
     public static void routeOrganizingAndEditing(GameTestHelper test){
         var level=test.getLevel();BlockPos cp=new BlockPos(1,1,1),src=new BlockPos(2,1,1),dst=new BlockPos(2,1,2);
         test.setBlock(cp,Industry.MACHINES.get(Industry.Kind.CREATIVE_CORE).get());test.setBlock(src,Blocks.BARREL);test.setBlock(dst,Blocks.BARREL);

@@ -14,6 +14,7 @@ import java.util.*;
 /** Each paid tube cell has a small solid rectangular collision shape and two ports. */
 public final class TubeSegmentBlock extends Block implements EntityBlock {
     static final EnumMap<Direction,BooleanProperty> SIDES=new EnumMap<>(Direction.class);
+    public static final BooleanProperty BUNDLED=BooleanProperty.create("bundled");
     public static final EnumProperty<ConduitType> TYPE=EnumProperty.create("conduit",ConduitType.class);
     static final VoxelShape[][] SHAPES=new VoxelShape[ConduitType.values().length][64];
     static{
@@ -30,11 +31,17 @@ public final class TubeSegmentBlock extends Block implements EntityBlock {
             SHAPES[type.ordinal()][mask]=s.optimize();
         }
     }
-    TubeSegmentBlock(Properties props){super(props);BlockState s=stateDefinition.any();for(var prop:SIDES.values())s=s.setValue(prop,false);registerDefaultState(s.setValue(TYPE,ConduitType.ITEMS));}
-    @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> b){for(var prop:SIDES.values())b.add(prop);b.add(TYPE);}
+    TubeSegmentBlock(Properties props){super(props);BlockState s=stateDefinition.any();for(var prop:SIDES.values())s=s.setValue(prop,false);registerDefaultState(s.setValue(TYPE,ConduitType.ITEMS).setValue(BUNDLED,false));}
+    @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> b){for(var prop:SIDES.values())b.add(prop);b.add(TYPE,BUNDLED);}
     public static List<Direction> directions(BlockState state){List<Direction> dirs=new ArrayList<>(2);for(Direction d:Direction.values())if(state.getValue(SIDES.get(d)))dirs.add(d);return dirs;}
     BlockState connected(Direction a,Direction b){return connected(a,b,ConduitType.ITEMS);}
-    BlockState connected(Direction a,Direction b,ConduitType type){return defaultBlockState().setValue(TYPE,type).setValue(SIDES.get(a),true).setValue(SIDES.get(b),true);}
+    BlockState connected(Direction a,Direction b,ConduitType type){return connectedMask((1<<a.get3DDataValue())|(1<<b.get3DDataValue()),type,false);}
+    BlockState connectedMask(int mask,ConduitType type,boolean bundled){
+        BlockState s=defaultBlockState().setValue(TYPE,type).setValue(BUNDLED,bundled);
+        for(Direction d:Direction.values())s=s.setValue(SIDES.get(d),(mask&(1<<d.get3DDataValue()))!=0);return s;
+    }
+    public static int mask(BlockState state){int mask=0;for(Direction d:directions(state))mask|=1<<d.get3DDataValue();return mask;}
+
     @Override protected VoxelShape getShape(BlockState state,BlockGetter level,BlockPos pos,CollisionContext context){int mask=0;for(Direction d:directions(state))mask|=1<<d.get3DDataValue();return SHAPES[state.getValue(TYPE).ordinal()][mask];}
     @Override protected VoxelShape getCollisionShape(BlockState state,BlockGetter level,BlockPos pos,CollisionContext context){return getShape(state,level,pos,context);}
     @Override protected RenderShape getRenderShape(BlockState state){return RenderShape.INVISIBLE;}
