@@ -22,6 +22,8 @@ public final class GrayMatter {
     public static final DeferredRegister<CreativeModeTab> TABS = DeferredRegister.create(Registries.CREATIVE_MODE_TAB, ID);
     public static final net.neoforged.neoforge.registries.DeferredBlock<NaniteBlock> MATERIAL =
         BLOCKS.register("nanomaterial", () -> new NaniteBlock(BlockBehaviour.Properties.of().strength(2.0f, 6.0f).noLootTable()));
+    public static final net.neoforged.neoforge.registries.DeferredBlock<NanoPumpBlock> PUMP =
+        BLOCKS.register("nano_pump", () -> new NanoPumpBlock(BlockBehaviour.Properties.of().strength(2f,6f).noLootTable()));
     public static final net.neoforged.neoforge.registries.DeferredBlock<MimicBlock> MIMIC =
         BLOCKS.register("mimic_nanomaterial",()->new MimicBlock(BlockBehaviour.Properties.of().strength(2f,6f).noLootTable().noOcclusion().dynamicShape()));
     public static final net.neoforged.neoforge.registries.DeferredHolder<net.minecraft.world.level.block.entity.BlockEntityType<?>,net.minecraft.world.level.block.entity.BlockEntityType<MimicEntity>> MIMIC_ENTITY =

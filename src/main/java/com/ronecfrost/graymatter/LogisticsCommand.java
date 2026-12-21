@@ -22,8 +22,8 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
     public Type<LogisticsCommand> type(){return TYPE;}
     public static LogisticsCommand simple(int action,int id){return new LogisticsCommand(action,id,BlockPos.ZERO,Direction.UP,BlockPos.ZERO,Direction.UP,"*",1,0,0);}
     public static LogisticsCommand named(int action,int id,String name){return new LogisticsCommand(action,id,BlockPos.ZERO,Direction.UP,BlockPos.ZERO,Direction.UP,"*",1,0,0,false,40,false,name);}
-    public static LogisticsCommand endpointEdit(int action,boolean input,BlockPos pos,int editingId){
-        return new LogisticsCommand(action,input?1:2,pos,Direction.UP,BlockPos.ZERO,Direction.UP,"*",1,editingId,0);
+    public static LogisticsCommand endpointEdit(int action,boolean input,BlockPos pos,Direction face,int editingId){
+        return new LogisticsCommand(action,input?1:2,pos,face,BlockPos.ZERO,Direction.UP,"*",1,editingId,0);
     }
     private static void send(ServerPlayer p,MachineEntity core,boolean edit,String status,RouteDraft draft){send(p,core,edit,status,draft,null);}
     private static void send(ServerPlayer p,MachineEntity core,boolean edit,String status,RouteDraft draft,LogisticsSnapshot.Inspect inspect){
@@ -40,12 +40,12 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
             BlockPos pos=port.pos();boolean loaded=level.hasChunkAt(pos),range=CoreLogistics.range(core,pos);
             String label=port.pump()?"Fluid intake":loaded?level.getBlockState(pos).getBlock().getName().getString():"Saved endpoint";
             boolean valid=range&&loaded&&endpoint(p,core,new CoreLogistics.Endpoint(port),tablet,false,type,input);
-            String status=!range?"Outside core range":!loaded?"Chunk unloaded":!valid?(level.getBlockState(pos).isAir()?"Block missing":"Incompatible / inaccessible"):port.pump()&&UtilityTransport.sourceFluid(core,pos).isEmpty()?"Waiting for liquid":"Ready";
-            result.add(new LogisticsSnapshot.EndpointInfo(input,pos,label.length()>80?label.substring(0,80):label,status,valid));
+            String status=!range?"Outside core range":!loaded?"Chunk unloaded":!valid?(level.getBlockState(pos).isAir()?"Block missing":"Incompatible / inaccessible"):type==ConduitType.LIQUID&&UtilityTransport.pumpSource(core,new CoreLogistics.Endpoint(port))!=null&&UtilityTransport.sourceFluid(core,UtilityTransport.pumpSource(core,new CoreLogistics.Endpoint(port))).isEmpty()?"Waiting for liquid":"Ready";
+            result.add(new LogisticsSnapshot.EndpointInfo(input,pos,port.face(),label.length()>80?label.substring(0,80):label,status,valid));
         }
         return List.copyOf(result);
     }
-    private static int utilityMask(ServerPlayer p,MachineEntity core){int mask=0;for(var type:ConduitType.values())if(type!=ConduitType.ITEMS&&unlocked(p,core,type.research()))mask|=1<<type.ordinal();return mask;}
+    private static int utilityMask(ServerPlayer p,MachineEntity core){int mask=0;for(var type:ConduitType.values())if(type!=ConduitType.ITEMS&&unlocked(p,core,type.research()))mask|=1<<type.ordinal();if(unlocked(p,core,ResearchProject.FLUID_PUMP)&&unlocked(p,core,ResearchProject.BUILD))mask|=16;if(unlocked(p,core,ResearchProject.BUNDLED_CONDUITS))mask|=32;return mask;}
     private static boolean unlocked(ServerPlayer p,MachineEntity core,ResearchProject project){
         var tablet=p.getMainHandItem().getItem() instanceof ControllerItem?p.getMainHandItem():p.getOffhandItem();
         return core!=null&&(core.creativeCore()||ControllerItem.allows(p,tablet,project)||(core.networkPrograms()&project.bit())!=0);
@@ -88,14 +88,32 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
                 else status="Folder not found";
             }else if(msg.action==20){if(!l.folders.exists(msg.id))status="Folder unavailable";else{draft=draft.inFolder(msg.id);status="Folder selected";}}
             ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();
+        }else if(msg.action==25){
+            var level=p.serverLevel();var pos=msg.from;
+            if(!edit)status="Only the core owner can configure pumps";
+            else if(!unlocked(p,core,ResearchProject.BUILD)||!unlocked(p,core,ResearchProject.FLUID_PUMP))status="Research Nano construction and Fluid pump first";
+            else if(!CoreLogistics.range(core,pos)||!level.hasChunkAt(pos)||p.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(pos))>25*25||!p.getAbilities().mayBuild||!level.mayInteract(p,pos)||!p.mayUseItemAt(pos,msg.fromFace,tablet))status="Select a nanomaterial cube in range";
+            else{
+                var old=level.getBlockState(pos);
+                if(!old.is(GrayMatter.MATERIAL.get())&&!old.is(GrayMatter.PUMP.get()))status="Place a nanomaterial cube with Build first";
+                else{
+                    boolean revert=old.is(GrayMatter.PUMP.get());
+                    var next=revert?GrayMatter.MATERIAL.get().defaultBlockState().setValue(NaniteBlock.PAID,old.getValue(NaniteBlock.PAID)):NanoPumpBlock.form(old,msg.fromFace);
+                    var snap=net.neoforged.neoforge.common.util.BlockSnapshot.create(level.dimension(),level,pos,net.minecraft.world.level.block.Block.UPDATE_ALL);
+                    if(level.setBlock(pos,next,net.minecraft.world.level.block.Block.UPDATE_ALL)){
+                        if(net.neoforged.neoforge.event.EventHooks.onBlockPlace(p,snap,msg.fromFace)){snap.restore();status="Pump conversion denied";}
+                        else{level.sendParticles(GrayMatter.SWARM.get(),pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5,35,.3,.3,.3,.025);status=revert?"Pump restored to nanomaterial":"Pump formed | Intake: "+msg.fromFace.getName();}
+                    }else status="Pump conversion failed";
+                }
+            }
         }else if(msg.action==23||msg.action==24){
             // Address by saved coordinate, not row number or a live capability. Missing blocks are removable.
             boolean input=msg.id==1;
             if(!edit)status="Only the core owner can configure routes";
             else if(msg.id<1||msg.id>2||msg.target!=draft.editingId())status="Draft changed; reopen endpoint manager";
-            else if(!draft.contains(input,msg.from))status="Endpoint is no longer selected";
+            else if(!draft.contains(input,msg.from,msg.fromFace))status="Endpoint is no longer selected";
             else{
-                draft=msg.action==23?draft.remove(input,msg.from):draft.focusPosition(input,msg.from);
+                draft=msg.action==23?draft.remove(input,msg.from,msg.fromFace):draft.focusPosition(input,msg.from,msg.fromFace);
                 ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();
                 status=msg.action==23?(input?"Input removed":"Output removed"):"Endpoint focused";
             }
@@ -106,7 +124,7 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
         }else if(msg.action==11||msg.action==12){
             boolean input=msg.id==1;
             BlockPos pos=input?draft.source():draft.output();
-            if(!edit||pos==null){send(p,core,edit,"Select an inventory first",draft);return;}
+            if(!edit||pos==null||msg.fromFace!=(input?draft.sourceFace():draft.outputFace())){send(p,core,edit,"Select an inventory first",draft);return;}
             var e=new CoreLogistics.Endpoint(pos,msg.fromFace);
             var h=endpoint(p,core,e,tablet,false)?CoreLogistics.rawHandler(core,e):null;
             if(msg.action==11){
@@ -128,19 +146,14 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
                 draft=draft.filter(filter);ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();status="Filter selected";}
         }else if(msg.action==4||msg.action==5){
             boolean input=msg.action==4;var type=ConduitType.of(draft.filter());
-            boolean pump=input&&type==ConduitType.LIQUID&&!UtilityTransport.sourceFluid(core,msg.from).isEmpty();
-            var e=new CoreLogistics.Endpoint(msg.from,msg.fromFace,-1,pump);
-            // Existing intake heads remain selectable after the source dries up.
-            if(input)for(var port:draft.inputs())if(port.pump()&&port.pos().relative(port.face()).equals(msg.from)){e=new CoreLogistics.Endpoint(port);break;}
-            boolean selected=draft.contains(input,e.pos());
-            if(!selected&&!e.pump()&&!endpoint(p,core,e,tablet,true,type,input))for(Direction face:Direction.values()){var candidate=new CoreLogistics.Endpoint(msg.from,face);if(endpoint(p,core,candidate,tablet,true,type,input)){e=candidate;break;}}
+            var e=new CoreLogistics.Endpoint(msg.from,msg.fromFace);
+            boolean selected=draft.contains(input,e.pos(),e.face());
             if(!edit)status="Only the core owner can configure routes";
             else if(input&&draft.request())status="Request mode searches for inputs automatically";
-            else if(!selected&&e.pump()&&!unlocked(p,core,ResearchProject.FLUID_PUMP))status="Research and install Fluid pump first";
-            else if(!selected&&!endpoint(p,core,e,tablet,true,type,input))status=type==ConduitType.LIQUID&&input?"Select a fluid tank or still liquid source in range":"Select a compatible endpoint in the core's 32-block cube";
-            else if(draft.contains(!input,e.pos()))status="Input and output must be different blocks";
+            else if(!selected&&!endpoint(p,core,e,tablet,true,type,input))status=type==ConduitType.LIQUID&&input?"Select a fluid tank or pump outlet face in range":"Select a compatible endpoint in the core's 32-block cube";
+            else if(draft.contains(!input,e.pos(),e.face()))status="Input and output must be different faces";
             else if(!selected&&draft.ports(input).size()>=RouteDraft.MAX_PORTS)status="Endpoint limit: "+RouteDraft.MAX_PORTS+" per side";
-            else{draft=selected?draft.remove(input,e.pos()):draft.toggle(input,e.pos(),e.face(),e.pump());ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();status=(input?"Inputs: ":"Outputs: ")+draft.ports(input).size()+"/"+RouteDraft.MAX_PORTS+(selected?" | removed":" | added");}
+            else{draft=selected?draft.remove(input,e.pos(),e.face()):draft.toggle(input,e.pos(),e.face(),e.pump());ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();status=(input?"Inputs: ":"Outputs: ")+draft.ports(input).size()+"/"+RouteDraft.MAX_PORTS+(selected?" | removed":" | added");}
         }else if(msg.action==6){
             draft=RouteDraft.EMPTY;ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();status="Draft cleared";
         }else if(msg.action==7||msg.action==1||msg.action==15){
@@ -165,11 +178,11 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
                     for(var port:draft.outputs())if(!endpoint(p,core,new CoreLogistics.Endpoint(port),tablet,false,type,false))accessible=false;
                     if(!accessible)status="All endpoints must be compatible, loaded and in range";
                     else if(draft.editingId()>0){
-                        if(l.queueEdit(core,p.getUUID(),draft)){draft=RouteDraft.EMPTY;status="Route edit saved";}
+                        if(l.queueEdit(core,p.getUUID(),draft)){existing.bundling|=unlocked(p,core,ResearchProject.BUNDLED_CONDUITS);draft=RouteDraft.EMPTY;status="Route edit saved";}
                         else status="Route cannot be edited right now";
                     }else{
                         boolean added=l.addDraft(p.getUUID(),draft);
-                        if(added){var route=l.lines.getLast();route.name=draft.name();route.folder=draft.folder();core.setChanged();draft=msg.action==15?draft.metadata(0,"",draft.folder()).filter(type==ConduitType.ITEMS?"*":type.token):RouteDraft.EMPTY;status=msg.action==15?"Route added; configure another":"Route created";}
+                        if(added){var route=l.lines.getLast();route.bundling=unlocked(p,core,ResearchProject.BUNDLED_CONDUITS);route.name=draft.name();route.folder=draft.folder();core.setChanged();draft=msg.action==15?draft.metadata(0,"",draft.folder()).filter(type==ConduitType.ITEMS?"*":type.token):RouteDraft.EMPTY;status=msg.action==15?"Route added; configure another":"Route created";}
                         else status="Invalid route or route limit";
                     }
                 }
@@ -177,7 +190,7 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
             }
         }else if(msg.action==2||msg.action==3||msg.action==9||msg.action==10){
             if(!edit)status="Only the core owner can edit routes";
-            else{for(var line:List.copyOf(l.lines))if(line.id==msg.id){if(msg.action==2)line.enabled=!line.enabled;else if(msg.action==3)l.remove(core,line);else if(msg.action==9){if(line.request||ConduitType.of(line.filter)!=ConduitType.ITEMS)status="Use Edit route to change this transport";else if(!line.tube&&!unlocked(p,core,ResearchProject.NANOTUBES))status="Research and install Nanotubes first";else l.switchMode(core,line);}else line.speed=Math.clamp(msg.speed,0,100);core.setChanged();break;}}
+            else{for(var line:List.copyOf(l.lines))if(line.id==msg.id){if(msg.action==2)line.enabled=!line.enabled;else if(msg.action==3)l.remove(core,line);else if(msg.action==9){if(line.request||ConduitType.of(line.filter)!=ConduitType.ITEMS)status="Use Edit route to change this transport";else if(!line.tube&&!unlocked(p,core,ResearchProject.NANOTUBES))status="Research and install Nanotubes first";else {line.bundling|=unlocked(p,core,ResearchProject.BUNDLED_CONDUITS);l.switchMode(core,line);}}else line.speed=Math.clamp(msg.speed,0,100);core.setChanged();break;}}
         }else if(msg.action!=0)return;
         send(p,core,edit,status,draft);
     });}

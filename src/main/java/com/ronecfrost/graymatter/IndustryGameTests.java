@@ -175,7 +175,7 @@ public final class IndustryGameTests {
         test.assertTrue(r.rename(c,"A: Archive"),"Name drive");
         r.cpu=1;
         test.assertTrue(ResearchProject.NANOTUBES.cost==600&&ResearchProject.REQUESTS.cost==1800,"Research balance");
-        test.assertTrue(!r.start(ResearchProject.BUILD),"Retired placeholder projects cannot start");
+        test.assertTrue(!r.start(ResearchProject.MAPPING),"Retired placeholder projects cannot start");
         test.assertTrue(r.start(ResearchProject.NANOTUBES,c)&&r.start(ResearchProject.REQUESTS,d),"Parallel projects on separate drives");
         r.advance();r.advance();
         test.assertTrue(r.progress[ResearchProject.NANOTUBES.ordinal()]==1&&r.progress[ResearchProject.REQUESTS.ordinal()]==1,"One RU/s shared without duplication");
@@ -198,7 +198,7 @@ public final class IndustryGameTests {
         test.assertTrue(ControllerItem.uninstall(tablet,ResearchProject.NANOTUBES)&&ControllerItem.storageUsed(tablet)==0,"Remove tablet file");
         var creative=new ItemStack(GrayMatter.CREATIVE_CONTROLLER.get());
         test.assertTrue(ControllerItem.allows(creative,ResearchProject.BUILD)&&ControllerItem.allows(creative,ResearchProject.REQUESTS),"Creative tablet retains all test apps");
-        test.assertTrue(Long.bitCount(ResearchProject.all())==10&&ResearchProject.FILE_MANAGEMENT.cost==200&&ResearchProject.FILE_MANAGEMENT.memory==700,"Universal file management costs 200 RU and 700 MB");
+        test.assertTrue(Long.bitCount(ResearchProject.all())==12&&ResearchProject.FILE_MANAGEMENT.cost==200&&ResearchProject.FILE_MANAGEMENT.memory==700,"Universal file management costs 200 RU and 700 MB");
         r.instant=true;
         test.assertTrue(r.start(ResearchProject.FILE_MANAGEMENT,d)&&r.completedOn(ResearchProject.FILE_MANAGEMENT,d),"File management research is a normal stored program");
         test.assertTrue(ControllerItem.install(tablet,ResearchProject.FILE_MANAGEMENT.bit())&&ControllerItem.storageUsed(tablet)==700,"File management installed on tablet requires 700 MB");
@@ -400,30 +400,31 @@ public final class IndustryGameTests {
     public static void fluidPumpTransport(GameTestHelper test){
         var level=test.getLevel();BlockPos cp=new BlockPos(1,1,1),src=new BlockPos(2,1,1),dst=new BlockPos(2,1,2);
         test.setBlock(cp,Industry.MACHINES.get(Industry.Kind.CREATIVE_CORE).get());
-        test.setBlock(src,net.minecraft.world.level.block.Blocks.WATER);
+        test.setBlock(src.below(),net.minecraft.world.level.block.Blocks.WATER);
+        test.setBlock(src,NanoPumpBlock.form(GrayMatter.MATERIAL.get().defaultBlockState().setValue(NaniteBlock.PAID,true),Direction.DOWN));
         test.setBlock(dst,Industry.MACHINES.get(Industry.Kind.RACK).get());
         var core=(MachineEntity)level.getBlockEntity(test.absolutePos(cp));var rack=(MachineEntity)level.getBlockEntity(test.absolutePos(dst));
-        test.assertTrue(!ResearchProject.LIQUID_PIPES.prerequisites(0)&&ResearchProject.LIQUID_PIPES.prerequisites(ResearchProject.FLUID_PUMP.bit()),"Pump is prerequisite for liquid transport");
-        var draft=RouteDraft.EMPTY.toggle(true,test.absolutePos(src),Direction.UP,true).toggle(false,test.absolutePos(dst),Direction.UP).settings(ConduitType.LIQUID.token,16,0,0,true,80,false);
-        test.assertTrue(RouteDraft.load(draft.save()).inputs().getFirst().pump(),"Pump draft survives reload");
+        test.assertTrue(!ResearchProject.LIQUID_PIPES.prerequisites(0)&&!ResearchProject.LIQUID_PIPES.prerequisites(ResearchProject.FLUID_PUMP.bit())&&ResearchProject.LIQUID_PIPES.prerequisites(ResearchProject.FLUID_PUMP.bit()|ResearchProject.NANOTUBES.bit())&&ResearchProject.FLUID_PUMP.prerequisites(ResearchProject.BUILD.bit()),"Pump is prerequisite for liquid transport");
+        var draft=RouteDraft.EMPTY.toggle(true,test.absolutePos(src),Direction.UP).toggle(false,test.absolutePos(dst),Direction.UP).settings(ConduitType.LIQUID.token,16,0,0,true,80,false);
+        test.assertTrue(RouteDraft.load(draft.save()).equals(draft),"Pump draft survives reload");
         test.assertTrue(core.logistics.addDraft(java.util.UUID.randomUUID(),draft),"Connect source pump to rack");
         for(int i=0;i<120;i++)core.logistics.tick(core);
         var l=core.logistics.lines.getFirst();
-        test.assertTrue(TubeNetwork.valid(core,l)&&l.tubePaid==TubeNetwork.cost(l.tubeCells.size())+TubeNetwork.PUMP_COST,"Intake has funded tube and pump head");
-        test.assertTrue(level.getBlockEntity(test.absolutePos(src.above())) instanceof TubeSegmentEntity t&&(t.intakeMask()&1<<Direction.DOWN.get3DDataValue())!=0,"Intake roots face source");
-        test.assertTrue(rack.fluidCapability().getFluidInTank(0).getAmount()==1000&&UtilityTransport.sourceFluid(core,test.absolutePos(src)).isEmpty()&&l.pumpBuffer.isEmpty(),"Finite source extracted exactly once");
-        test.setBlock(src,net.minecraft.world.level.block.Blocks.WATER);
+        test.assertTrue(TubeNetwork.valid(core,l)&&l.tubePaid==TubeNetwork.cost(l.tubeCells.size()),"Intake has funded tube and pump head");
+        test.assertTrue(level.getBlockState(test.absolutePos(src)).is(GrayMatter.PUMP.get())&&level.getBlockState(test.absolutePos(src)).getValue(NaniteBlock.PAID)&&!UtilityTransport.endpoint(core,new CoreLogistics.Endpoint(test.absolutePos(src),Direction.DOWN),ConduitType.LIQUID,true),"Physical paid pump retains intake orientation");
+        test.assertTrue(rack.fluidCapability().getFluidInTank(0).getAmount()==1000&&UtilityTransport.sourceFluid(core,test.absolutePos(src.below())).isEmpty()&&l.pumpBuffer.isEmpty(),"Finite source extracted exactly once");
+        test.setBlock(src.below(),net.minecraft.world.level.block.Blocks.WATER);
         for(int i=0;i<20&&l.pumpBuffer.isEmpty();i++)core.logistics.tick(core);
         test.assertTrue(l.pumpBuffer.getFluidAmount()==500,"Partial bucket held in pump buffer");
         var save=core.logistics.save(level.registryAccess());core.logistics.load(save,level.registryAccess());l=core.logistics.lines.getFirst();
-        test.assertTrue(l.inputs.getFirst().pump()&&l.pumpBuffer.getFluidAmount()==500,"Intake and buffered liquid persist");
+        test.assertTrue(UtilityTransport.pumpSource(core,l.inputs.getFirst()).equals(test.absolutePos(src.below()))&&l.pumpBuffer.getFluidAmount()==500,"Intake and buffered liquid persist");
         for(int i=0;i<30;i++)core.logistics.tick(core);
         test.assertTrue(rack.fluidCapability().getFluidInTank(0).getAmount()==2000&&l.pumpBuffer.isEmpty(),"Reload resumes delivery without duplicating water");
         var fluid=new net.neoforged.neoforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER,2000);
         rack.fluidCapability().fill(fluid,net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE);
-        test.setBlock(src,net.minecraft.world.level.block.Blocks.WATER);
+        test.setBlock(src.below(),net.minecraft.world.level.block.Blocks.WATER);
         for(int i=0;i<30;i++)core.logistics.tick(core);
-        test.assertTrue(!UtilityTransport.sourceFluid(core,test.absolutePos(src)).isEmpty(),"Full rack does not drain another source");
+        test.assertTrue(!UtilityTransport.sourceFluid(core,test.absolutePos(src.below())).isEmpty(),"Full rack does not drain another source");
         test.succeed();
     }
     @GameTest(template="furnace_test")
@@ -467,10 +468,10 @@ public final class IndustryGameTests {
         test.setBlock(old,Blocks.AIR);
         test.assertTrue(!TubeNetwork.valid(core,line),"Destroyed destination invalidates old physical route");
         var edited=core.logistics.editDraft(line);
-        test.assertTrue(edited.focusPosition(false,missing).output().equals(missing),"Select saved endpoint by exact position even when destroyed");
-        edited=edited.remove(false,missing);
-        test.assertTrue(edited.outputs().size()==1&&edited.output().equals(retained)&&edited.remove(false,missing).equals(edited),"Remove stale output idempotently without touching retained output");
-        var incomplete=edited.remove(true,source);
+        test.assertTrue(edited.focusPosition(false,missing,Direction.UP).output().equals(missing),"Select saved endpoint by exact position even when destroyed");
+        edited=edited.remove(false,missing,Direction.UP);
+        test.assertTrue(edited.outputs().size()==1&&edited.output().equals(retained)&&edited.remove(false,missing,Direction.UP).equals(edited),"Remove stale output idempotently without touching retained output");
+        var incomplete=edited.remove(true,source,Direction.UP);
         test.assertTrue(RouteDraft.load(incomplete.save()).equals(incomplete)&&incomplete.inputs().isEmpty()&&!core.logistics.queueEdit(core,owner,incomplete),"Empty source is a saved incomplete draft, not an invalid live route");
         edited=edited.toggle(false,added,Direction.UP);
         test.assertTrue(RouteDraft.load(edited.save()).equals(edited)&&core.logistics.queueEdit(core,owner,edited),"Save replacement endpoint on existing route");
@@ -493,12 +494,14 @@ public final class IndustryGameTests {
         var segment=(TubeSegmentEntity)level.getBlockEntity(a.approach());
         test.assertTrue(segment.claimCount()==2&&segment.getBlockState().getValue(TubeSegmentBlock.BUNDLED),"Two transport channels in one bundled segment");
         test.assertTrue(!segment.compatible(core.getBlockPos(),java.util.UUID.randomUUID(),true),"Isolated routes cannot use occupied shared cells");
+        test.assertTrue(!segment.compatible(core.getBlockPos(),java.util.UUID.randomUUID(),false,ConduitType.LIQUID,false)&&segment.compatible(core.getBlockPos(),java.util.UUID.randomUUID(),false,ConduitType.LIQUID,true),"Different conduit types require bundling research");
         // Round-trip the segment's persisted claims with the core's existing route tokens.
         var saved=segment.saveWithoutMetadata(level.registryAccess());segment.loadAdditional(saved,level.registryAccess());
         test.assertTrue(segment.claimCount()==2&&TubeNetwork.valid(core,item)&&TubeNetwork.valid(core,power),"Both ownership claims persist");
         core.logistics.remove(core,item);
         for(int i=0;i<160;i++)core.logistics.tick(core);
         test.assertTrue(core.logistics.lines.size()==1&&TubeNetwork.valid(core,power)&&segment.claimCount()==1&&!segment.getBlockState().getValue(TubeSegmentBlock.BUNDLED),"Removing one channel preserves the other");
+        test.assertTrue(segment.compatible(core.getBlockPos(),java.util.UUID.randomUUID(),false,ConduitType.POWER,false)&&!segment.compatible(core.getBlockPos(),java.util.UUID.randomUUID(),false,ConduitType.DATA,false),"Same-type reuse remains available before bundling");
         test.succeed();
     }
     @GameTest(template="furnace_test")
@@ -686,6 +689,19 @@ public final class IndustryGameTests {
         test.assertTrue(core.logistics.lines.stream().allMatch(l->l.request&&l.phase==CoreLogistics.IDLE),"Satisfied request jobs dock");
         var data=core.logistics.save(level.registryAccess());core.logistics.load(data,level.registryAccess());
         test.assertTrue(core.logistics.lines.size()==2&&core.logistics.lines.stream().allMatch(l->l.request),"Request rules survive reload");
+        test.succeed();
+    }
+    @GameTest(template="furnace_test")
+    public static void faceSelectionAndResearch(GameTestHelper test){
+        BlockPos pos=test.absolutePos(new BlockPos(1,1,1));
+        var d=RouteDraft.EMPTY.toggle(true,pos,Direction.NORTH).toggle(true,pos,Direction.UP).toggle(false,pos,Direction.DOWN);
+        test.assertTrue(d.inputs().size()==2&&d.outputs().size()==1&&RouteDraft.load(d.save()).equals(d),"Distinct faces persist on one block");
+        var selected=d.focusPosition(true,pos,Direction.UP).slot(true,Direction.UP,2);
+        test.assertTrue(selected.sourceFace()==Direction.UP&&selected.sourceSlot()==2&&selected.remove(true,pos,Direction.NORTH).inputs().size()==1,"Focus and remove one exact side");
+        var l=new CoreLogistics();
+        test.assertTrue(l.addDraft(java.util.UUID.randomUUID(),d),"Different input/output faces can share a block");
+        test.assertTrue(!ResearchProject.BUNDLED_CONDUITS.hardware&&ResearchProject.NANOTUBES.hardware&&ResearchProject.POWER_CABLES.hardware&&ResearchProject.DATA_CABLES.hardware&&ResearchProject.FLUID_PUMP.hardware&&ResearchProject.LIQUID_PIPES.hardware,"Research categories");
+        test.assertTrue(!ResearchProject.POWER_CABLES.prerequisites(0)&&ResearchProject.DATA_CABLES.prerequisites(ResearchProject.NANOTUBES.bit())&&!ResearchProject.BUNDLED_CONDUITS.prerequisites(0),"Conduit dependencies");
         test.succeed();
     }
 }

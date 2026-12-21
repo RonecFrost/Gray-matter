@@ -78,7 +78,7 @@ public final class RouteSlotScreen extends Screen {
             any.active=!waiting&&!draft.request(); // requests must have a sample
         }else{
             previousEndpoint.active=!waiting&&draft.ports(mode==1).size()>1;nextEndpoint.active=previousEndpoint.active;
-            for(int i=0;i<faces.size();i++)faces.get(i).setMessage(Component.literal(Direction.values()[i]==face?"["+face.getName()+"]":Direction.values()[i].getName()));
+            for(int i=0;i<faces.size();i++){faces.get(i).active=Direction.values()[i]==face;faces.get(i).setMessage(Component.literal(Direction.values()[i]==face?"["+face.getName()+"]":Direction.values()[i].getName()));}
             int total=inventory==null?0:inventory.total();
             String name=inventory==null?(waiting?"Reading inventory...":"No item interface"):inventory.label()+" | "+total+" accessible slots";
             BlockPos endpoint=mode==1?draft.source():draft.output();

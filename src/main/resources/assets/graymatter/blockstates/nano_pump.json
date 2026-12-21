@@ -1,0 +1,27 @@
+{
+  "variants": {
+    "intake=north": {
+      "model": "graymatter:block/nano_pump"
+    },
+    "intake=east": {
+      "model": "graymatter:block/nano_pump",
+      "y": 90
+    },
+    "intake=south": {
+      "model": "graymatter:block/nano_pump",
+      "y": 180
+    },
+    "intake=west": {
+      "model": "graymatter:block/nano_pump",
+      "y": 270
+    },
+    "intake=up": {
+      "model": "graymatter:block/nano_pump",
+      "x": 270
+    },
+    "intake=down": {
+      "model": "graymatter:block/nano_pump",
+      "x": 90
+    }
+  }
+}

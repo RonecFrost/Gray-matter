@@ -20,9 +20,9 @@ final class TubeNetwork {
     }
     private static boolean open(MachineEntity core,CoreLogistics.Line line,BlockPos pos){
         var l=core.machineLevel();if(!CoreLogistics.range(core,pos)||!l.hasChunkAt(pos)||l.isOutsideBuildHeight(pos))return false;
-        var t=segment(core,pos);return l.getBlockState(pos).isAir()||t!=null&&t.compatible(core.getBlockPos(),line.tubeToken,line.isolated);
+        var t=segment(core,pos);return l.getBlockState(pos).isAir()||t!=null&&t.compatible(core.getBlockPos(),line.tubeToken,line.isolated,ConduitType.of(line.filter),core.creativeCore()||line.bundling);
     }
-    private static boolean reused(MachineEntity core,CoreLogistics.Line line,BlockPos pos){var t=segment(core,pos);return t!=null&&t.compatible(core.getBlockPos(),line.tubeToken,line.isolated);}
+    private static boolean reused(MachineEntity core,CoreLogistics.Line line,BlockPos pos){var t=segment(core,pos);return t!=null&&t.compatible(core.getBlockPos(),line.tubeToken,line.isolated,ConduitType.of(line.filter),core.creativeCore()||line.bundling);}
     private static int h(BlockPos a,BlockPos b){return Math.abs(a.getX()-b.getX())+Math.abs(a.getY()-b.getY())+Math.abs(a.getZ()-b.getZ());}
     private static List<BlockPos> find(MachineEntity core,CoreLogistics.Line line,BlockPos start,BlockPos goal,Set<BlockPos> planned){
         if(!open(core,line,start)||!open(core,line,goal))return List.of();
@@ -164,7 +164,7 @@ final class TubeNetwork {
             level.setBlock(pos,Industry.TUBE.get().connectedMask(mask,ConduitType.of(l.filter),false),Block.UPDATE_ALL);
         }
         int intake=0;for(var p:l.inputs)if(p.pump()&&p.approach().equals(pos))intake|=1<<p.face().getOpposite().get3DDataValue();
-        if(level.getBlockEntity(pos) instanceof TubeSegmentEntity segment)return segment.assign(core.getBlockPos(),l.tubeToken,mask,ConduitType.of(l.filter),l.isolated,intake);
+        if(level.getBlockEntity(pos) instanceof TubeSegmentEntity segment)return segment.assign(core.getBlockPos(),l.tubeToken,mask,ConduitType.of(l.filter),l.isolated,intake,core.creativeCore()||l.bundling);
         return false;
     }
     static void beginReclaim(MachineEntity core,CoreLogistics.Line l){

@@ -25,6 +25,13 @@ final class UtilityTransport {
         return state.getBlock() instanceof LiquidBlock&&fluid.isSource()&&fluid.getType().getBucket()!=Items.AIR
             ?new FluidStack(fluid.getType(),1000):FluidStack.EMPTY;
     }
+    static BlockPos pumpSource(MachineEntity core,CoreLogistics.Endpoint e){
+        if(e.pump())return e.pos(); // legacy direct intakes remain readable
+        if(!core.machineLevel().hasChunkAt(e.pos()))return null;
+        var state=core.machineLevel().getBlockState(e.pos());
+        if(!state.is(GrayMatter.PUMP.get())||e.face()==state.getValue(NanoPumpBlock.INTAKE))return null;
+        var source=e.pos().relative(state.getValue(NanoPumpBlock.INTAKE));return CoreLogistics.range(core,source)?source:null;
+    }
     static boolean endpoint(MachineEntity core,CoreLogistics.Endpoint e,ConduitType kind,boolean source){
         if(!CoreLogistics.range(core,e.pos())||!core.machineLevel().hasChunkAt(e.pos()))return false;
         if(e.pump())return source&&kind==ConduitType.LIQUID;
@@ -32,7 +39,7 @@ final class UtilityTransport {
             case ITEMS->CoreLogistics.handler(core,e)!=null;
             case POWER->{var h=energy(core,e);yield h!=null&&(source?h.canExtract():h.canReceive());}
             case DATA->{var be=core.machineLevel().getBlockEntity(e.pos());yield be instanceof MachineEntity m&&(m.isCore()||m.kind()==Industry.Kind.RACK||m.kind()==Industry.Kind.RESEARCH);}
-            case LIQUID->liquid(core,e)!=null;
+            case LIQUID->core.machineLevel().getBlockState(e.pos()).is(GrayMatter.PUMP.get())?source&&pumpSource(core,e)!=null:liquid(core,e)!=null;
         };
     }
     static boolean endpoints(MachineEntity core,CoreLogistics.Line line){
@@ -91,11 +98,12 @@ final class UtilityTransport {
             }
             case LIQUID->{
                 var to=liquid(core,line.to);
-                if(line.from.pump()){
-                    var sample=sourceFluid(core,line.from.pos());
+                var pumpSource=pumpSource(core,line.from);
+                if(pumpSource!=null){
+                    var sample=sourceFluid(core,pumpSource);
                     if(sample.isEmpty()){line.status="Pump waiting for liquid source";return false;}
                     if(to==null||to.fill(sample.copyWithAmount(FLUID_RATE*PERIOD),FluidAction.SIMULATE)<=0){line.status="Liquid destination full or incompatible";return false;}
-                    if(!core.machineLevel().setBlock(line.from.pos(),Blocks.AIR.defaultBlockState(),Block.UPDATE_ALL))return false;
+                    if(!core.machineLevel().setBlock(pumpSource,Blocks.AIR.defaultBlockState(),Block.UPDATE_ALL))return false;
                     line.pumpBuffer.fill(sample,FluidAction.EXECUTE);core.setChanged();
                     line.pumpOutputCursor=line.outputs.indexOf(line.to)+1;
                     sendBuffered(core,line,to);return true;

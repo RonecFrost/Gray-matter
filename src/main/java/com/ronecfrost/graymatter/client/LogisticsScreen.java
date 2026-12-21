@@ -24,7 +24,7 @@ public final class LogisticsScreen extends Screen {
     private LogisticsSnapshot state;
     private RouteDraft current=RouteDraft.EMPTY;
     private boolean initialized,tube,requestMode,confirmDelete,isolated;private ConduitType conduit=ConduitType.ITEMS;private int speed;
-    private Button modeButton,inputButton,filterButton,sourceSlots,outputSlots,folderButton,newButton,editButton,pauseButton,deleteButton,isolationButton;
+    private Button pumpButton;private Button modeButton,inputButton,filterButton,sourceSlots,outputSlots,folderButton,newButton,editButton,pauseButton,deleteButton,isolationButton;
     private final List<Button> viewButtons=new ArrayList<>();
     private int x,y,w,h,page,clock,selected=-1;
     private EditBox batch,target,reserve,routeName,search;
@@ -39,14 +39,14 @@ public final class LogisticsScreen extends Screen {
     static void cancelSelection(){selecting=0;selectingLiquid=false;selectionReturnToManager=false;selectionNetwork="";selectionDraft=null;}
     static Screen finishSelection(Minecraft mc){
         RouteDraft saved=selectionDraft!=null?selectionDraft:heldDraft(mc);boolean manager=selectionReturnToManager;int mode=selecting;cancelSelection();
-        return manager?new RouteEndpointsScreen(saved,mode==1):new LogisticsScreen(saved);
+        return mode==3?new LogisticsScreen():manager?new RouteEndpointsScreen(saved,mode==1):new LogisticsScreen(saved);
     }
     static RouteDraft heldDraft(Minecraft mc){return selecting()&&selectionDraft!=null?selectionDraft:mc.level==null?RouteDraft.EMPTY:ControllerItem.draft(ControllerClient.held(mc),mc.level);}
     static void capture(Minecraft mc){
         if(!selecting())return;
-        HitResult hit=mc.player.pick(24,1f,selectingLiquid);
-        if(!(hit instanceof BlockHitResult b)||hit.getType()!=HitResult.Type.BLOCK){ControllerClient.notifyPlayer(selectingLiquid?"Aim at a liquid source or fluid tank":"Aim at a compatible endpoint");return;}
-        PacketDistributor.sendToServer(new LogisticsCommand(selecting==1?4:5,0,b.getBlockPos(),b.getDirection(),BlockPos.ZERO,Direction.UP,"*",16,0,0));
+        HitResult hit=mc.player.pick(24,1f,false);
+        if(!(hit instanceof BlockHitResult b)||hit.getType()!=HitResult.Type.BLOCK){ControllerClient.notifyPlayer(selecting==3?"Aim at a nanomaterial cube":"Aim at a compatible block face");return;}
+        PacketDistributor.sendToServer(new LogisticsCommand(selecting==3?25:selecting==1?4:5,0,b.getBlockPos(),b.getDirection(),BlockPos.ZERO,Direction.UP,"*",16,0,0));
     }
     public static void receive(LogisticsSnapshot p){
         var mc=Minecraft.getInstance();
@@ -91,7 +91,7 @@ public final class LogisticsScreen extends Screen {
     static void beginSelection(Minecraft mc,int mode,ConduitType type,RouteDraft saved,boolean returnToManager){
         selecting=mode;selectingLiquid=mode==1&&type==ConduitType.LIQUID;selectionReturnToManager=returnToManager;
         selectionDraft=saved;selectionNetwork=ControllerItem.linked(ControllerClient.held(mc));mc.setScreen(null);
-        ControllerClient.notifyPlayer(selectingLiquid?"Shift + right-click fluid tanks or water sources | R: done":"Shift + right-click all "+(mode==1?"inputs":"outputs")+" | R: done");
+        ControllerClient.notifyPlayer(mode==3?"Shift + right-click cube intake face; click pump to revert | R: done":selectingLiquid?"Shift + right-click fluid tank or pump outlet faces | R: done":"Shift + right-click "+(mode==1?"input":"output")+" faces | R: done");
     }
     @Override protected void init(){
         w=Math.min(410,width-8);h=Math.min(266,height-8);x=(width-w)/2;y=(height-h)/2;
@@ -127,6 +127,7 @@ public final class LogisticsScreen extends Screen {
             viewButtons.clear();String[] modes={"Details","List","Icons"};
             for(int i=0;i<3;i++){final int v=i;viewButtons.add(button(modes[i],x+w-151+i*48,y+29,46,18,()->{viewMode=v;page=0;}));}
             folderButton=button("All routes",x+8,y+51,Math.min(w/2,170),18,()->minecraft.setScreen(new RouteFolderScreen(this,false,state,folderFilter)));
+            pumpButton=button("Form pump",x+w-86,y+51,78,18,()->beginSelection(minecraft,3,ConduitType.LIQUID,current,false));
             int actionW=(w-84)/3;
             editButton=button("Edit route",x+42,y+h-27,actionW,19,()->{var e=selectedEntry();if(e!=null)request(16,e.id());});
             pauseButton=button("Pause",x+46+actionW,y+h-27,actionW,19,()->{var e=selectedEntry();if(e!=null)request(2,e.id());});
@@ -183,7 +184,7 @@ public final class LogisticsScreen extends Screen {
             folderButton.active=filesUnlocked();folderButton.setMessage(Component.literal(font.plainSubstrByWidth(filesUnlocked()?folderName(current.folder()):"Folders locked",folderButton.getWidth()-6)));
             filterButton.setMessage(Component.literal(font.plainSubstrByWidth(utility?conduit.label+" | no item filter":"Filter: "+filterName(current.filter())+" (choose sample)",w-45)));
             modeButton.active=tube||requestMode||tubeUnlocked()||requestUnlocked()||anyUtility();
-            isolationButton.active=tube;isolationButton.setMessage(Component.literal(isolated?"Isolated":"Shared network"));
+            isolationButton.active=tube;isolationButton.setMessage(Component.literal(isolated?"Isolated":state!=null&&(state.utilityMask()&32)!=0?"Bundled":"Same type"));
             g.drawString(font,font.plainSubstrByWidth(requestMode?"Input: Any matching inventory":"Inputs: "+current.inputs().size()+"/"+RouteDraft.MAX_PORTS+(current.inputs().stream().anyMatch(RouteDraft.Port::pump)?" | "+current.inputs().stream().filter(RouteDraft.Port::pump).count()+" pump(s)":"")+(current.source()==null?"":" | "+current.source().toShortString()),w-135),x+8,y+55,TechUi.GREEN,false);
             g.drawString(font,font.plainSubstrByWidth("Outputs: "+current.outputs().size()+"/"+RouteDraft.MAX_PORTS+(current.output()==null?"":" | "+current.output().toShortString()),w-135),x+8,y+76,TechUi.BLUE,false);
             g.drawString(font,utility?"Utility endpoints use selected block faces":"Item filter (sample from your inventory)",x+8,y+93,TechUi.MUTED,false);
@@ -195,6 +196,8 @@ public final class LogisticsScreen extends Screen {
         }else{
             var list=filtered();page=Math.clamp(page,0,lastPage());var chosen=selectedEntry();
             boolean edit=state!=null&&state.editable()&&!state.core().isEmpty();
+            pumpButton.active=edit&&((state.utilityMask()&16)!=0||ControllerItem.allows(minecraft.player,ControllerClient.held(minecraft),ResearchProject.FLUID_PUMP));
+            pumpButton.setMessage(Component.literal(pumpButton.active?"Form pump":"Pump locked"));
             newButton.active=edit;newButton.setMessage(Component.literal(current.hasWork()?"Resume draft":"New route"));
             editButton.active=edit&&chosen!=null&&!chosen.busy();pauseButton.active=edit&&chosen!=null&&!chosen.busy();deleteButton.active=edit&&chosen!=null;
             pauseButton.setMessage(Component.literal(chosen!=null&&!chosen.enabled()?"Resume":"Pause"));deleteButton.setMessage(Component.literal(confirmDelete?"Confirm":"Delete"));
@@ -202,7 +205,7 @@ public final class LogisticsScreen extends Screen {
             folderButton.active=state!=null&&!state.core().isEmpty();
             folderButton.setMessage(Component.literal(font.plainSubstrByWidth(searchText.isBlank()?"Folder: "+folderName(folderFilter):"Search: all folders",folderButton.getWidth()-6)));
             String stat=state==null?"Connecting...":state.core().isEmpty()?state.status():list.size()+" routes | "+state.energy()+" FE";
-            g.drawString(font,font.plainSubstrByWidth(stat,w-folderButton.getWidth()-25),x+folderButton.getWidth()+15,y+57,TechUi.MUTED,false);
+            g.drawString(font,font.plainSubstrByWidth(stat,Math.max(0,w-folderButton.getWidth()-112)),x+folderButton.getWidth()+15,y+57,TechUi.MUTED,false);
             int cw=(w-16)/columns();
             if(list.isEmpty())g.drawString(font,state==null?"Contacting core...":searchText.isBlank()?"No routes in this view":"No matching routes",x+10,y+81,TechUi.MUTED,false);
             for(int n=0;n<perPage()&&page*perPage()+n<list.size();n++){

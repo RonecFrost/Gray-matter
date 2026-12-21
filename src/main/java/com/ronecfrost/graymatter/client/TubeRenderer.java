@@ -81,9 +81,8 @@ public final class TubeRenderer implements BlockEntityRenderer<TubeSegmentEntity
         int red=(int)(255-160*strength),blue=(int)(255-110*strength),lit=strength>.05?LightTexture.FULL_BRIGHT:light;
         double lo=.5-kind.radius,hi=.5+kind.radius;
         // The central hub omits connected faces. Each square arm meets it flush, with no overlapping side quads.
-        box(out,mat,sprite,lo,lo,lo,hi,hi,hi,TubeSegmentBlock.mask(state)&~segment.intakeMask(),lit,overlay,red,blue);
+        box(out,mat,sprite,lo,lo,lo,hi,hi,hi,TubeSegmentBlock.mask(state),lit,overlay,red,blue);
         for(Direction d:dirs){
-            if((segment.intakeMask()&(1<<d.get3DDataValue()))!=0)continue;
             int omit=1<<d.getOpposite().get3DDataValue();
             switch(d){
                 case WEST->box(out,mat,sprite,0,lo,lo,lo,hi,hi,omit,light,overlay,255,255);
@@ -127,7 +126,7 @@ public final class TubeRenderer implements BlockEntityRenderer<TubeSegmentEntity
     }
     @Override public void render(TubeSegmentEntity segment,float partial,PoseStack pose,MultiBufferSource buffers,int light,int overlay){
         var directions=TubeSegmentBlock.directions(segment.getBlockState());
-        if(segment.intakeMask()!=0||directions.size()!=2){renderJunction(segment,directions,partial,pose,buffers,light,overlay);if(segment.intakeMask()!=0)renderIntakes(segment,pose,buffers,light,overlay);return;}
+        if(directions.size()!=2){renderJunction(segment,directions,partial,pose,buffers,light,overlay);return;}
         Mesh mesh=MESHES.get(segment);
         if(mesh==null||mesh.state()!=segment.getBlockState()){
             mesh=build(segment,directions);MESHES.put(segment,mesh);

@@ -15,13 +15,15 @@ public final class TubeSegmentEntity extends BlockEntity {
     private final Map<UUID,Claim> claims=new LinkedHashMap<>();
     public TubeSegmentEntity(BlockPos pos,BlockState state){super(Industry.TUBE_ENTITY.get(),pos,state);}
     boolean owns(BlockPos core,UUID token){var c=claims.get(token);return c!=null&&core.equals(c.core);}
-    boolean compatible(BlockPos core,UUID token,boolean isolated){
+    boolean compatible(BlockPos core,UUID token,boolean isolated){return compatible(core,token,isolated,ConduitType.ITEMS,true);}
+    boolean compatible(BlockPos core,UUID token,boolean isolated,ConduitType type,boolean bundling){
         if(owns(core,token))return true;
-        return !isolated&&!claims.isEmpty()&&claims.size()<CoreLogistics.LIMIT&&claims.values().stream().allMatch(c->c.core.equals(core)&&!c.isolated);
+        return !isolated&&!claims.isEmpty()&&claims.size()<CoreLogistics.LIMIT&&claims.values().stream().allMatch(c->c.core.equals(core)&&!c.isolated&&(bundling||c.type==type));
     }
     boolean assign(BlockPos core,UUID token,int mask,ConduitType type,boolean isolated){return assign(core,token,mask,type,isolated,0);}
-    boolean assign(BlockPos core,UUID token,int mask,ConduitType type,boolean isolated,int intake){
-        if(!claims.isEmpty()&&!compatible(core,token,isolated))return false;
+    boolean assign(BlockPos core,UUID token,int mask,ConduitType type,boolean isolated,int intake){return assign(core,token,mask,type,isolated,intake,true);}
+    boolean assign(BlockPos core,UUID token,int mask,ConduitType type,boolean isolated,int intake,boolean bundling){
+        if(!claims.isEmpty()&&!compatible(core,token,isolated,type,bundling))return false;
         claims.put(token,new Claim(core,token,mask,type,isolated,intake));updateState();return true;
     }
     void release(BlockPos core,UUID token){

@@ -118,8 +118,8 @@ public final class ClientEvents {
         }
         if(holding&&ControllerItem.hasNetwork(mc.player,ControllerClient.held(mc))){
             var draft=LogisticsScreen.heldDraft(mc);var outlines=new ArrayList<SelectionXray.Outline>();
-            for(var endpoint:draft.inputs())outlines.add(new SelectionXray.Outline(new AABB(endpoint.pos()).inflate(.012),.15f,1f,.35f,.95f,false));
-            for(var endpoint:draft.outputs())outlines.add(new SelectionXray.Outline(new AABB(endpoint.pos()).inflate(.012),.15f,.65f,1f,.95f,false));
+            for(var endpoint:draft.inputs())outlines.add(new SelectionXray.Outline(faceBox(endpoint.pos(),endpoint.face()),.15f,1f,.35f,.95f,false));
+            for(var endpoint:draft.outputs())outlines.add(new SelectionXray.Outline(faceBox(endpoint.pos(),endpoint.face()),.15f,.65f,1f,.95f,false));
             SelectionXray.render(event.getPoseStack().last().pose(),event.getCamera().getPosition(),outlines);
         }
         if(!holding||!ControllerClient.toolUnlocked()||LogisticsScreen.selecting())return;
@@ -191,6 +191,17 @@ public final class ClientEvents {
             },GrayMatter.MIMIC.get());
         }
         @SubscribeEvent public static void particles(RegisterParticleProvidersEvent event){event.registerSpriteSet(GrayMatter.SWARM.get(),NaniteParticle.Provider::new);event.registerSpriteSet(GrayMatter.FAST_SWARM.get(),NaniteParticle.Provider::new);event.registerSpriteSet(GrayMatter.TENDRIL.get(),NaniteParticle.Provider::new);}
+    }
+    private static AABB faceBox(net.minecraft.core.BlockPos p,net.minecraft.core.Direction d){
+        double x=p.getX(),y=p.getY(),z=p.getZ(),t=.018;
+        return switch(d){
+            case DOWN->new AABB(x,y-t,z,x+1,y+t,z+1);
+            case UP->new AABB(x,y+1-t,z,x+1,y+1+t,z+1);
+            case NORTH->new AABB(x,y,z-t,x+1,y+1,z+t);
+            case SOUTH->new AABB(x,y,z+1-t,x+1,y+1,z+1+t);
+            case WEST->new AABB(x-t,y,z,x+t,y+1,z+1);
+            case EAST->new AABB(x+1-t,y,z,x+1+t,y+1,z+1);
+        };
     }
 }
 

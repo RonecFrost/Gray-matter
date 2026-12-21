@@ -29,14 +29,14 @@ public final class RouteEndpointsScreen extends Screen {
     private int lastPage(){return Math.max(0,(ports().size()-1)/Math.max(1,rows));}
     private RouteDraft.Port row(int i){int n=page*rows+i;return n<ports().size()?ports().get(n):null;}
     private LogisticsSnapshot.EndpointInfo info(RouteDraft.Port port){
-        if(state!=null)for(var e:state.endpoints())if(e.input()==input&&e.pos().equals(port.pos()))return e;
+        if(state!=null)for(var e:state.endpoints())if(e.input()==input&&e.pos().equals(port.pos())&&e.face()==port.face())return e;
         return null;
     }
     private void switchSide(boolean value){input=value;page=0;message="";}
     private void edit(int action,int i){
         var port=row(i);if(port==null||waiting||state==null||!state.editable())return;
         waiting=true;openingSlots=action==24;message=openingSlots?"Opening slots...":"Removing endpoint...";
-        PacketDistributor.sendToServer(LogisticsCommand.endpointEdit(action,input,port.pos(),draft.editingId()));
+        PacketDistributor.sendToServer(LogisticsCommand.endpointEdit(action,input,port.pos(),port.face(),draft.editingId()));
     }
     void receive(LogisticsSnapshot response){
         state=response;draft=response.draft();page=Math.clamp(page,0,lastPage());

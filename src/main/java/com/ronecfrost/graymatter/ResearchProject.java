@@ -15,7 +15,7 @@ public enum ResearchProject {
     NETWORK_2("Long-range relays",true,0,0,2,2,"nanite_core",true,INTERCONNECT),
     MAPPING("Spatial mapping",false,2500,64,0,0,"compass",false),
     GATHER("Item collection",false,5000,96,0,1,"hopper",false,INTERCONNECT),
-    BUILD("Nano construction",false,8000,128,1,0,"nanomaterial",false,MAPPING,FABRICATION),
+    BUILD("Nano construction",false,900,1500,0,0,"bricks",false),
     MINING("Personal mining",false,10000,128,1,1,"iron_pickaxe",false,MAPPING,FABRICATION),
     PLACEMENT("Inventory placement",false,12000,128,2,0,"bricks",false,BUILD,INTERCONNECT),
     APPEARANCE("Mimicry",false,25000,192,2,1,"glass",false,BUILD),
@@ -26,16 +26,17 @@ public enum ResearchProject {
     DISASSEMBLY("Disassembly",false,0,0,3,2,"diamond_pickaxe",true,MINING),
     HARVEST("Environmental harvesting",false,0,0,4,2,"coal",true,DISASSEMBLY),
     LOGISTICS_2("Advanced logistics",false,0,0,4,0,"minecart",true,INTERCONNECT),
-    NANOTUBES("Nanotubes",false,600,1000,0,0,"nano_port",false),
+    NANOTUBES("Nanotubes",true,600,1000,0,1,"nano_port",false),
     REQUESTS("Requesting inventories",false,1800,4000,0,1,"hopper",false),
     FILE_MANAGEMENT("File management",false,200,700,0,2,"book",false),
-    POWER_CABLES("Power cabling",false,800,1000,1,0,"redstone",false),
-    DATA_CABLES("Data cabling",false,1000,1500,1,1,"tier1_memory",false),
-    LIQUID_PIPES("Liquid transport",false,1200,1500,2,2,"water_bucket",false),
-    FLUID_PUMP("Fluid pump",false,600,1000,1,2,"bucket",false),
-    TABLET_MEMORY_2("Tablet: 16 GB",true,600,0,0,0,"tier1_memory",false),
-    TABLET_MEMORY_3("Tablet: 32 GB",true,2400,0,1,0,"tier1_memory",false,TABLET_MEMORY_2),
-    TABLET_MEMORY_4("Tablet: 64 GB",true,9600,0,2,0,"tier1_memory",false,TABLET_MEMORY_3);
+    POWER_CABLES("Power cabling",true,800,1000,1,0,"redstone",false,NANOTUBES),
+    DATA_CABLES("Data cabling",true,1000,1500,1,1,"tier1_memory",false,NANOTUBES),
+    LIQUID_PIPES("Liquid transport",true,1200,1500,2,2,"water_bucket",false),
+    FLUID_PUMP("Fluid pump",true,600,1000,1,2,"bucket",false,BUILD),
+    TABLET_MEMORY_2("Tablet: 16 GB",true,600,0,0,3,"tier1_memory",false),
+    TABLET_MEMORY_3("Tablet: 32 GB",true,2400,0,1,3,"tier1_memory",false,TABLET_MEMORY_2),
+    TABLET_MEMORY_4("Tablet: 64 GB",true,9600,0,2,3,"tier1_memory",false,TABLET_MEMORY_3),
+    BUNDLED_CONDUITS("Bundled conduits",false,600,1000,1,3,"iron_bars",false,NANOTUBES);
 
     public final String label,icon; public final boolean hardware,planned;public final int cost,memory,column,row;
     public final ResearchProject[] requires;
@@ -43,9 +44,9 @@ public enum ResearchProject {
         this.label=label;this.hardware=hardware;this.cost=cost;this.memory=memory;this.column=column;this.row=row;this.icon=icon;this.planned=planned;this.requires=requires;
     }
     public long bit(){return 1L<<ordinal();}
-    public ResearchProject[] dependencies(){return this==LIQUID_PIPES?new ResearchProject[]{FLUID_PUMP}:requires;}
+    public ResearchProject[] dependencies(){return this==LIQUID_PIPES?new ResearchProject[]{NANOTUBES,FLUID_PUMP}:requires;}
     public boolean prerequisites(long bits){for(var p:dependencies())if((bits&p.bit())==0)return false;return true;}
-    public boolean available(){return this==NANOTUBES||this==REQUESTS||this==FILE_MANAGEMENT||this==POWER_CABLES||this==DATA_CABLES||this==LIQUID_PIPES||this==FLUID_PUMP||tabletTier()>0;}
+    public boolean available(){return this==BUILD||this==BUNDLED_CONDUITS||this==NANOTUBES||this==REQUESTS||this==FILE_MANAGEMENT||this==POWER_CABLES||this==DATA_CABLES||this==LIQUID_PIPES||this==FLUID_PUMP||tabletTier()>0;}
     public int tabletTier(){return switch(this){case TABLET_MEMORY_2->2;case TABLET_MEMORY_3->3;case TABLET_MEMORY_4->4;default->0;};}
     public static long upgradeMask(){return TABLET_MEMORY_2.bit()|TABLET_MEMORY_3.bit()|TABLET_MEMORY_4.bit();}
     public static long all(){long n=0;for(var p:values())if(p.available())n|=p.bit();return n;}

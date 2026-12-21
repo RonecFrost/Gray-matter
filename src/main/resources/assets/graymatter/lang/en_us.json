@@ -1,4 +1,5 @@
 {
+  "block.graymatter.nano_pump": "Nanite Fluid Pump",
   "item.graymatter.nanite_storage": "Tier 1 Portable Nanite Tank",
   "item.graymatter.creative_nanite_storage": "Creative Nanite Storage",
   "item.graymatter.nanite_controller": "Nanite Tablet",
@@ -56,3 +57,4 @@
   "block.graymatter.creative_material_tank": "Creative Material Tank",
   "block.graymatter.nanotube_segment": "Nanotube"
 }
+
