@@ -212,7 +212,7 @@ public final class IndustryGameTests {
         test.assertTrue(ControllerItem.install(tablet,ResearchProject.REQUESTS.bit()),"Install 4 GB program");
         test.assertTrue(ControllerItem.applyUpgrade(tablet,ResearchProject.TABLET_MEMORY_2)&&ControllerItem.storageCapacity(tablet)==16000&&ControllerItem.storageUsed(tablet)==4000,"Permanent 16 GB with no file footprint");
         test.assertTrue(!ControllerItem.uninstall(tablet,ResearchProject.TABLET_MEMORY_2)&&!ControllerItem.applyUpgrade(tablet,ResearchProject.TABLET_MEMORY_2),"Cannot remove or repeat installed tier");
-        var loaded=ItemStack.parseOptional(test.getLevel().registryAccess(),tablet.saveOptional(test.getLevel().registryAccess()));
+        var loaded=ItemStack.parseOptional(test.getLevel().registryAccess(),(net.minecraft.nbt.CompoundTag)tablet.saveOptional(test.getLevel().registryAccess()));
         test.assertTrue(ControllerItem.storageCapacity(loaded)==16000&&ControllerItem.allows(loaded,ResearchProject.REQUESTS),"Upgrade and local files persist");
         test.assertTrue(ControllerItem.applyUpgrade(loaded,ResearchProject.TABLET_MEMORY_3)&&ControllerItem.applyUpgrade(loaded,ResearchProject.TABLET_MEMORY_4)&&ControllerItem.storageCapacity(loaded)==64000&&ControllerItem.nextUpgrade(loaded)==null,"32 GB and 64 GB tiers are sequential");
         test.assertTrue(ResearchProject.TABLET_MEMORY_3.memory==0&&!ResearchProject.TABLET_MEMORY_3.prerequisites(0),"Research has zero storage and prerequisite");
