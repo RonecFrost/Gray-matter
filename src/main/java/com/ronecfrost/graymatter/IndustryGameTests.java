@@ -451,6 +451,35 @@ public final class IndustryGameTests {
         test.succeed();
     }
     @GameTest(template="furnace_test")
+    public static void editMissingEndpoint(GameTestHelper test){
+        var level=test.getLevel();BlockPos cp=new BlockPos(1,1,1),src=new BlockPos(2,1,1),keep=new BlockPos(2,1,2),old=new BlockPos(0,1,1),replacement=new BlockPos(1,1,2);
+        test.setBlock(cp,Industry.MACHINES.get(Industry.Kind.CREATIVE_CORE).get());
+        test.setBlock(src,Industry.MACHINES.get(Industry.Kind.BURNER).get());
+        for(var pos:java.util.List.of(keep,old,replacement))test.setBlock(pos,Industry.MACHINES.get(Industry.Kind.RACK).get());
+        var core=(MachineEntity)level.getBlockEntity(test.absolutePos(cp));var owner=java.util.UUID.randomUUID();
+        BlockPos source=test.absolutePos(src),retained=test.absolutePos(keep),missing=test.absolutePos(old),added=test.absolutePos(replacement);
+        var initial=RouteDraft.EMPTY.toggle(true,source,Direction.UP).toggle(false,retained,Direction.UP).toggle(false,missing,Direction.UP)
+            .settings(ConduitType.POWER.token,16,0,0,true,80,false).named("Power distribution");
+        test.assertTrue(core.logistics.addDraft(owner,initial),"Add route with two outputs");
+        for(int i=0;i<160;i++)core.logistics.tick(core);
+        var line=core.logistics.lines.getFirst();int id=line.id;
+        test.assertTrue(TubeNetwork.valid(core,line)&&line.tubeCells.contains(missing.above()),"Original output has a physical branch");
+        test.setBlock(old,Blocks.AIR);
+        test.assertTrue(!TubeNetwork.valid(core,line),"Destroyed destination invalidates old physical route");
+        var edited=core.logistics.editDraft(line);
+        test.assertTrue(edited.focusPosition(false,missing).output().equals(missing),"Select saved endpoint by exact position even when destroyed");
+        edited=edited.remove(false,missing);
+        test.assertTrue(edited.outputs().size()==1&&edited.output().equals(retained)&&edited.remove(false,missing).equals(edited),"Remove stale output idempotently without touching retained output");
+        var incomplete=edited.remove(true,source);
+        test.assertTrue(RouteDraft.load(incomplete.save()).equals(incomplete)&&incomplete.inputs().isEmpty()&&!core.logistics.queueEdit(core,owner,incomplete),"Empty source is a saved incomplete draft, not an invalid live route");
+        edited=edited.toggle(false,added,Direction.UP);
+        test.assertTrue(RouteDraft.load(edited.save()).equals(edited)&&core.logistics.queueEdit(core,owner,edited),"Save replacement endpoint on existing route");
+        for(int i=0;i<300;i++)core.logistics.tick(core);
+        test.assertTrue(line.id==id&&line.pendingEdit==null&&line.displayName().equals("Power distribution")&&line.outputs.size()==2&&line.outputs.stream().noneMatch(e->e.pos().equals(missing))&&line.outputs.stream().anyMatch(e->e.pos().equals(added)),"Route retains identity and replaces missing output");
+        test.assertTrue(TubeNetwork.valid(core,line)&&!line.tubeCells.contains(missing.above())&&line.tubeCells.contains(added.above()),"Stale pipe branch reclaimed; new endpoint connected");
+        test.succeed();
+    }
+    @GameTest(template="furnace_test")
     public static void sharedConduitClaims(GameTestHelper test){
         var level=test.getLevel();BlockPos cp=new BlockPos(1,1,1),src=new BlockPos(2,1,1),dst=new BlockPos(2,1,2);
         test.setBlock(cp,Industry.MACHINES.get(Industry.Kind.CREATIVE_CORE).get());test.setBlock(src,Industry.MACHINES.get(Industry.Kind.BURNER).get());test.setBlock(dst,Industry.MACHINES.get(Industry.Kind.RACK).get());

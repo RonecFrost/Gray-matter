@@ -13,6 +13,7 @@ import java.util.*;
 /** A read-only remote slot browser and a ghost filter picker. No actual inventory mutation. */
 public final class RouteSlotScreen extends Screen {
     private RouteDraft draft;
+    private final boolean returnToManager;
     private final int mode; // 0 sample filter, 1 source/extraction, 2 destination/insertion
     private Direction face;
     private LogisticsSnapshot.Inspect inventory;
@@ -21,8 +22,9 @@ public final class RouteSlotScreen extends Screen {
     private String message="";
     private Button any,prev,next,previousEndpoint,nextEndpoint;
     private final List<Button> faces=new ArrayList<>();
-    public RouteSlotScreen(RouteDraft draft,int mode){
-        super(Component.literal("Route configuration"));this.draft=draft;this.mode=mode;
+    public RouteSlotScreen(RouteDraft draft,int mode){this(draft,mode,false);}
+    public RouteSlotScreen(RouteDraft draft,int mode,boolean returnToManager){
+        super(Component.literal("Route configuration"));this.draft=draft;this.mode=mode;this.returnToManager=returnToManager;
         face=mode==1?draft.sourceFace():draft.outputFace();
     }
     private Button button(String text,int bx,int by,int bw,int bh,Runnable r){return addRenderableWidget(TechUi.button(Component.literal(text),b->r.run()).bounds(bx,by,bw,bh).build());}
@@ -39,7 +41,7 @@ public final class RouteSlotScreen extends Screen {
             inventory=p.inspect();page=inventory.page();waiting=false;
         }
         if(p.status().equals("Slot selected")&&mode!=0&&draft.ports(mode==1).size()>1){waiting=false;return;}
-        if(p.status().equals("Slot selected")||p.status().equals("Filter selected")){minecraft.setScreen(new LogisticsScreen(draft));return;}
+        if(p.status().equals("Slot selected")||p.status().equals("Filter selected")){returnToEditor();return;}
         if(!p.status().isEmpty()&&!p.status().equals("Draft saved")&&p.inspect()==null)waiting=false;
     }
     @Override protected void init(){
@@ -62,7 +64,8 @@ public final class RouteSlotScreen extends Screen {
     }
     @Override public boolean isPauseScreen(){return false;}
     @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial){}
-    @Override public void onClose(){minecraft.setScreen(new LogisticsScreen(draft));}
+    private void returnToEditor(){minecraft.setScreen(returnToManager?new RouteEndpointsScreen(draft,mode==1):new LogisticsScreen(draft));}
+    @Override public void onClose(){returnToEditor();}
     private int playerSlot(int index){return index<27?index+9:index-27;}
     private String title(){return mode==0?"ITEM SAMPLE":mode==1?"EXTRACT FROM SLOT":"INSERT INTO SLOT";}
     @Override public void render(GuiGraphics g,int mx,int my,float partial){

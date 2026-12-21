@@ -29,6 +29,16 @@ public record RouteDraft(List<Port> inputs,List<Port> outputs,String filter,int 
         var list=new ArrayList<>(ports(input));if(!list.removeIf(p->p.pos().equals(pos))&&list.size()<MAX_PORTS)list.add(new Port(pos,face,-1,input&&pump));
         return withPorts(input,list);
     }
+    /** Deleting an endpoint never adds it back, and requires no block at its saved location. */
+    public RouteDraft remove(boolean input,BlockPos pos){
+        var list=new ArrayList<>(ports(input));
+        return list.removeIf(port->port.pos().equals(pos))?withPorts(input,list):this;
+    }
+    public RouteDraft focusPosition(boolean input,BlockPos pos){
+        var list=new ArrayList<>(ports(input));
+        for(int i=0;i<list.size();i++)if(list.get(i).pos().equals(pos)){Collections.rotate(list,-i);return withPorts(input,list);}
+        return this;
+    }
     public RouteDraft slot(boolean input,Direction face,int slot){
         var list=new ArrayList<>(ports(input));if(list.isEmpty())return this;
         list.set(0,new Port(list.getFirst().pos(),face,slot,list.getFirst().pump()));return withPorts(input,list);

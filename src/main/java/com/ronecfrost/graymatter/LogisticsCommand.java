@@ -22,11 +22,28 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
     public Type<LogisticsCommand> type(){return TYPE;}
     public static LogisticsCommand simple(int action,int id){return new LogisticsCommand(action,id,BlockPos.ZERO,Direction.UP,BlockPos.ZERO,Direction.UP,"*",1,0,0);}
     public static LogisticsCommand named(int action,int id,String name){return new LogisticsCommand(action,id,BlockPos.ZERO,Direction.UP,BlockPos.ZERO,Direction.UP,"*",1,0,0,false,40,false,name);}
+    public static LogisticsCommand endpointEdit(int action,boolean input,BlockPos pos,int editingId){
+        return new LogisticsCommand(action,input?1:2,pos,Direction.UP,BlockPos.ZERO,Direction.UP,"*",1,editingId,0);
+    }
     private static void send(ServerPlayer p,MachineEntity core,boolean edit,String status,RouteDraft draft){send(p,core,edit,status,draft,null);}
     private static void send(ServerPlayer p,MachineEntity core,boolean edit,String status,RouteDraft draft,LogisticsSnapshot.Inspect inspect){
         List<LogisticsSnapshot.Entry> entries=new ArrayList<>();
         if(core!=null)for(var line:core.logistics.lines)entries.add(new LogisticsSnapshot.Entry(line.id,line.from.pos(),line.to.pos(),line.filter,line.batch,line.target,line.reserve,line.enabled,line.pendingEdit!=null?"Edit pending":line.status,line.tube,line.speed,line.request,line.from.face(),line.from.slot(),line.to.face(),line.to.slot(),line.displayName(),line.folder,line.deleting||line.switching||line.pendingEdit!=null,line.inputs.size(),line.outputs.size(),line.isolated));
-        PacketDistributor.sendToPlayer(p,new LogisticsSnapshot(core==null?"":core.coreName(),core==null?0:core.getEnergyStored(),edit,entries,status,draft,unlocked(p,core,ResearchProject.NANOTUBES),unlocked(p,core,ResearchProject.REQUESTS),inspect,unlocked(p,core,ResearchProject.FILE_MANAGEMENT),core==null?List.of():core.logistics.folders.list(),utilityMask(p,core)));
+        PacketDistributor.sendToPlayer(p,new LogisticsSnapshot(core==null?"":core.coreName(),core==null?0:core.getEnergyStored(),edit,entries,status,draft,unlocked(p,core,ResearchProject.NANOTUBES),unlocked(p,core,ResearchProject.REQUESTS),inspect,unlocked(p,core,ResearchProject.FILE_MANAGEMENT),core==null?List.of():core.logistics.folders.list(),utilityMask(p,core),describeEndpoints(p,core,draft)));
+    }
+    private static List<LogisticsSnapshot.EndpointInfo> describeEndpoints(ServerPlayer p,MachineEntity core,RouteDraft draft){
+        if(core==null)return List.of();
+        List<LogisticsSnapshot.EndpointInfo> result=new ArrayList<>();
+        var level=core.machineLevel();var type=ConduitType.of(draft.filter());
+        var tablet=p.getMainHandItem().getItem() instanceof ControllerItem?p.getMainHandItem():p.getOffhandItem();
+        for(boolean input:new boolean[]{true,false})for(var port:draft.ports(input)){
+            BlockPos pos=port.pos();boolean loaded=level.hasChunkAt(pos),range=CoreLogistics.range(core,pos);
+            String label=port.pump()?"Fluid intake":loaded?level.getBlockState(pos).getBlock().getName().getString():"Saved endpoint";
+            boolean valid=range&&loaded&&endpoint(p,core,new CoreLogistics.Endpoint(port),tablet,false,type,input);
+            String status=!range?"Outside core range":!loaded?"Chunk unloaded":!valid?(level.getBlockState(pos).isAir()?"Block missing":"Incompatible / inaccessible"):port.pump()&&UtilityTransport.sourceFluid(core,pos).isEmpty()?"Waiting for liquid":"Ready";
+            result.add(new LogisticsSnapshot.EndpointInfo(input,pos,label.length()>80?label.substring(0,80):label,status,valid));
+        }
+        return List.copyOf(result);
     }
     private static int utilityMask(ServerPlayer p,MachineEntity core){int mask=0;for(var type:ConduitType.values())if(type!=ConduitType.ITEMS&&unlocked(p,core,type.research()))mask|=1<<type.ordinal();return mask;}
     private static boolean unlocked(ServerPlayer p,MachineEntity core,ResearchProject project){
@@ -71,6 +88,17 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
                 else status="Folder not found";
             }else if(msg.action==20){if(!l.folders.exists(msg.id))status="Folder unavailable";else{draft=draft.inFolder(msg.id);status="Folder selected";}}
             ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();
+        }else if(msg.action==23||msg.action==24){
+            // Address by saved coordinate, not row number or a live capability. Missing blocks are removable.
+            boolean input=msg.id==1;
+            if(!edit)status="Only the core owner can configure routes";
+            else if(msg.id<1||msg.id>2||msg.target!=draft.editingId())status="Draft changed; reopen endpoint manager";
+            else if(!draft.contains(input,msg.from))status="Endpoint is no longer selected";
+            else{
+                draft=msg.action==23?draft.remove(input,msg.from):draft.focusPosition(input,msg.from);
+                ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();
+                status=msg.action==23?(input?"Input removed":"Output removed"):"Endpoint focused";
+            }
         }else if(msg.action==22){
             boolean input=msg.id==1;
             if(!edit||draft.ports(input).isEmpty())status="Select an endpoint first";
@@ -112,7 +140,7 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
             else if(!selected&&!endpoint(p,core,e,tablet,true,type,input))status=type==ConduitType.LIQUID&&input?"Select a fluid tank or still liquid source in range":"Select a compatible endpoint in the core's 32-block cube";
             else if(draft.contains(!input,e.pos()))status="Input and output must be different blocks";
             else if(!selected&&draft.ports(input).size()>=RouteDraft.MAX_PORTS)status="Endpoint limit: "+RouteDraft.MAX_PORTS+" per side";
-            else{draft=draft.toggle(input,e.pos(),e.face(),e.pump());ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();status=(input?"Inputs: ":"Outputs: ")+draft.ports(input).size()+"/"+RouteDraft.MAX_PORTS+(selected?" | removed":" | added");}
+            else{draft=selected?draft.remove(input,e.pos()):draft.toggle(input,e.pos(),e.face(),e.pump());ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();status=(input?"Inputs: ":"Outputs: ")+draft.ports(input).size()+"/"+RouteDraft.MAX_PORTS+(selected?" | removed":" | added");}
         }else if(msg.action==6){
             draft=RouteDraft.EMPTY;ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();status="Draft cleared";
         }else if(msg.action==7||msg.action==1||msg.action==15){
