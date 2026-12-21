@@ -103,12 +103,12 @@ public final class RouteEndpointsScreen extends Screen {
         if(ports().isEmpty())text(g,input&&draft.request()?"Requests search inventories automatically.":"No endpoints. Use Add + to select blocks.",x+12,y+64,w-24,TechUi.MUTED);
         String status=!message.isEmpty()?message:state==null?"Reading saved endpoints...":"Remove works even when the block no longer exists.";
         text(g,status,x+8,y+h-40,w-16,TechUi.AMBER);
-        text(g,"Back to edit route, then Apply changes.",x+8,y+h-20,w-82,TechUi.MUTED);
+        text(g,draft.editingId()>0?"Back, then Apply changes.":"Back, then Activate.",x+8,y+h-20,w-82,TechUi.MUTED);
         g.drawCenteredString(font,(page+1)+"/"+(lastPage()+1),x+w-78,y+h-20,TechUi.MUTED);
         super.render(g,mx,my,partial);
         if(mx>=x+8&&mx<x+w-(item?122:70)&&my>=y+56&&my<y+56+rows*ROW){
             var port=row((my-y-56)/ROW);if(port!=null){var detail=info(port);
-                var tooltip=List.of(Component.literal(detail==null?"Saved endpoint":detail.label()),Component.literal(port.pos().toShortString()+" | "+port.face().getName()),Component.literal(detail==null?"Checking...":detail.status()));
+                List<Component> tooltip=List.of(Component.literal(detail==null?"Saved endpoint":detail.label()),Component.literal(port.pos().toShortString()+" | "+port.face().getName()),Component.literal(detail==null?"Checking...":detail.status()));
                 g.renderComponentTooltip(font,tooltip,mx,my);
             }
         }
