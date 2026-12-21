@@ -785,6 +785,43 @@ public final class IndustryGameTests {
         test.assertTrue(core.logistics.queueEdit(core,owner,core.logistics.editDraft(line).withWaypoints(java.util.List.of()))&&line.pendingEdit!=null,"Removing waypoints schedules a geometry edit");
         test.succeed();
     }
+    @GameTest(template="furnace_test")
+    public static void directMachinePlacement(GameTestHelper test){
+        var level=test.getLevel();var cp=new BlockPos(1,1,1);var wp=new BlockPos(2,1,1);var dp=new BlockPos(2,1,2);
+        test.setBlock(cp,Industry.MACHINES.get(Industry.Kind.CREATIVE_CORE).get());test.setBlock(dp,Industry.MACHINES.get(Industry.Kind.RACK).get());
+        var core=(MachineEntity)level.getBlockEntity(test.absolutePos(cp));var rack=(MachineEntity)level.getBlockEntity(test.absolutePos(dp));
+        var water=test.absolutePos(wp);var pump=water.above();var manual=test.absolutePos(new BlockPos(1,2,2));var blocked=test.absolutePos(new BlockPos(1,1,2));
+        level.setBlockAndUpdate(water,Blocks.WATER.defaultBlockState());level.setBlockAndUpdate(pump,Blocks.AIR.defaultBlockState());
+        level.setBlockAndUpdate(pump.above(),Blocks.AIR.defaultBlockState());level.setBlockAndUpdate(manual,Blocks.AIR.defaultBlockState());level.setBlockAndUpdate(blocked,Blocks.STONE.defaultBlockState());
+        var player=new net.minecraft.server.level.ServerPlayer(level.getServer(),level,new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(),"MachinePlacementTest"),net.minecraft.server.level.ClientInformation.createDefault());
+        player.setPos(water.getX()+.5,water.getY()+6,water.getZ()+.5);
+        var hand=net.minecraft.world.InteractionHand.MAIN_HAND;var tablet=new ItemStack(GrayMatter.CONTROLLER.get());ControllerItem.charge(tablet,10);player.setItemInHand(hand,tablet);
+        var supply=new ItemStack(GrayMatter.STORAGE.get());ReservoirItem.set(supply,1);player.getInventory().setItem(1,supply);
+        test.assertTrue(!PumpPlacement.form(player,hand,null,manual,Direction.DOWN,false).success()&&ReservoirItem.amount(supply)==1,"Unresearched machine placement denied without payment");
+        test.assertTrue(ControllerItem.install(tablet,ResearchProject.BUILD.bit()|ResearchProject.FLUID_PUMP.bit()),"Install pump blueprint locally");
+        test.assertTrue(!PumpPlacement.form(player,hand,null,blocked,Direction.DOWN,false).success()&&level.getBlockState(blocked).is(Blocks.STONE),"Solid blocks are not overwritten");
+        test.assertTrue(PumpPlacement.form(player,hand,null,manual,Direction.DOWN,false).success()&&level.getBlockState(manual).is(GrayMatter.PUMP.get()),"Place pump directly without a core or intermediate cube");
+        test.assertTrue(level.getBlockState(manual).getValue(NaniteBlock.PAID)&&ReservoirItem.amount(supply)==0&&ControllerItem.energy(tablet)==9,"Direct placement uses one paid nanite and one FE");
+        test.assertTrue(PumpPlacement.form(player,hand,null,manual,Direction.NORTH,false).success()&&level.getBlockState(manual).getValue(NanoPumpBlock.INTAKE)==Direction.NORTH,"Existing pump can reorient without more stock");
+        test.assertTrue(PumpPlacement.form(player,hand,null,manual,Direction.NORTH,true).success()&&level.getBlockState(manual).is(GrayMatter.MATERIAL.get())&&level.getBlockState(manual).getValue(NaniteBlock.PAID),"Reverting preserves paid material");
+        var draft=RouteDraft.EMPTY.toggle(false,test.absolutePos(dp),Direction.UP).settings(ConduitType.LIQUID.token,16,0,0,true,100,false);
+        var denied=PumpPlacement.selectWater(player,hand,core,draft,water,Direction.UP);
+        test.assertTrue(denied.draft().equals(draft)&&level.getBlockState(pump).isAir(),"Water selection with empty inventory creates nothing");
+        ReservoirItem.set(supply,1);
+        var selected=PumpPlacement.selectWater(player,hand,core,draft,water,Direction.UP);draft=selected.draft();
+        test.assertTrue(draft.source().equals(pump)&&draft.sourceFace()==Direction.UP&&!draft.inputs().getFirst().pump(),"Auto placement selects real pump top outlet");
+        test.assertTrue(level.getBlockState(pump).getValue(NanoPumpBlock.INTAKE)==Direction.DOWN&&level.getBlockState(water).is(Blocks.WATER)&&ReservoirItem.amount(supply)==0&&ControllerItem.energy(tablet)==8,"Automatic pump preserves source and pays only once");
+        var removed=PumpPlacement.selectWater(player,hand,core,draft,water,Direction.UP);
+        test.assertTrue(removed.draft().inputs().isEmpty()&&level.getBlockState(pump).is(GrayMatter.PUMP.get()),"Removing endpoint leaves paid pump");
+        draft=PumpPlacement.selectWater(player,hand,core,removed.draft(),water,Direction.UP).draft();
+        test.assertTrue(draft.source().equals(pump)&&ReservoirItem.amount(supply)==0&&ControllerItem.energy(tablet)==8,"Reuse installed pump without charging again");
+        test.assertTrue(core.logistics.addDraft(player.getUUID(),draft),"Activate physical pump route");
+        for(int i=0;i<180;i++)core.logistics.tick(core);
+        var line=core.logistics.lines.getFirst();
+        test.assertTrue(TubeNetwork.valid(core,line)&&line.tubePaid==TubeNetwork.cost(line.tubeCells.size()),"Automatic pump uses regular tube construction cost");
+        test.assertTrue(rack.fluidCapability().getFluidInTank(0).getAmount()==1000&&UtilityTransport.sourceFluid(core,water).isEmpty(),"Formed pump actually transfers the source fluid");
+        test.succeed();
+    }
 }
 
 

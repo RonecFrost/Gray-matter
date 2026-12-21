@@ -386,19 +386,27 @@ public final class AssemblyJobs {
         ControllerItem.spendAction(p,hand);ResourceTankItem.consume(p,state);Supplies.consume(p,1);return true;
     }
     static Placement finish(ServerLevel l,BlockPos pos,ServerPlayer p,InteractionHand hand){
+        var state=placePaidMaterial(l,pos,p,hand,GrayMatter.MATERIAL.get().defaultBlockState(),Direction.UP);
+        if(state==null)return null;
+        Location loc=new Location(l,pos.immutable());long id=++nextId;LIVE.put(loc,id);return new Placement(loc,state,id);
+    }
+    /** Use exactly the same paid-block accounting as ordinary Build, without an intermediate cube. */
+    static boolean placeMachine(ServerLevel l,BlockPos pos,ServerPlayer p,InteractionHand hand,BlockState blueprint,Direction face){
+        return NaniteBlock.isMaterial(blueprint)&&placePaidMaterial(l,pos,p,hand,blueprint,face)!=null;
+    }
+    private static BlockState placePaidMaterial(ServerLevel l,BlockPos pos,ServerPlayer p,InteractionHand hand,BlockState blueprint,Direction face){
         ItemStack supply=Supplies.find(p,false);
-        if(!ControllerItem.canAct(p,hand,1)||supply.isEmpty()||!canPlace(p,pos,hand))return null;
+        if(!ControllerItem.canAct(p,hand,1)||supply.isEmpty()||!canPlace(p,pos,hand)||!p.mayUseItemAt(pos,face,p.getItemInHand(hand)))return null;
         boolean paid=ReservoirItem.amount(supply)!=Long.MAX_VALUE;
         BlockSnapshot snapshot=BlockSnapshot.create(l.dimension(),l,pos,Block.UPDATE_ALL);
-        BlockState state=GrayMatter.MATERIAL.get().defaultBlockState().setValue(NaniteBlock.PAID,paid);
+        BlockState state=blueprint.setValue(NaniteBlock.PAID,paid);
         if(!l.setBlock(pos,state,Block.UPDATE_ALL))return null;
-        if(EventHooks.onBlockPlace(p,snapshot,Direction.UP)){
+        if(EventHooks.onBlockPlace(p,snapshot,face)){
             snapshot.restore();return null;
         }
         ControllerItem.spendAction(p,hand);
         if(paid)ReservoirItem.set(supply,ReservoirItem.amount(supply)-1);
-        p.getInventory().setChanged();
-        Location loc=new Location(l,pos.immutable());long id=++nextId;LIVE.put(loc,id);return new Placement(loc,state,id);
+        p.getInventory().setChanged();return state;
     }
     private static Vec3 handPosition(ServerPlayer p,InteractionHand hand){
         Vec3 look=p.getLookAngle();

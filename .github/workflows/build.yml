@@ -76,7 +76,7 @@ jobs:
           test -f "$jar"
           gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | NeoForge 1.21.1" --notes "Minecraft 1.21.1 / NeoForge / Java 21. v0.6.7 revises Tier 1 recipes, adds universal tanks with legacy storage compatibility, matches tin ingot textures and restricts steel-frame passage to the vertical opening." --latest
       - name: Publish research preview
-        if: github.ref == 'refs/heads/machine-ui-foundation' && steps.version.outputs.version == '0.7.0-beta.20'
+        if: github.ref == 'refs/heads/machine-ui-foundation' && steps.version.outputs.version == '0.7.0-beta.21'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
@@ -89,7 +89,7 @@ jobs:
           fi
           jar="build/libs/gray-matter-neoforge-1.21.1-$VERSION.jar"
           test -f "$jar"
-          gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | Machines and Manual Routing" --notes "Minecraft 1.21.1 / NeoForge 21.1.268 / Java 21. Machines app with direction-selectable fluid pump blueprints and top outlets; waterlogged tubes and submerged courier paths; manually placed, persistent route waypoints for all conduit and courier types. Back up worlds before replacing old JARs." --prerelease --latest=false
+          gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | Direct Machine Placement" --notes "Minecraft 1.21.1 / NeoForge 21.1.268 / Java 21. Place researched pumps directly using inventory nanites; selecting a water source in liquid logistics installs a correctly oriented pump beside the source. Existing pumps retain their material cost, and ordinary pipe costs are unchanged. Back up worlds before replacing old JARs." --prerelease --latest=false
 
 
 

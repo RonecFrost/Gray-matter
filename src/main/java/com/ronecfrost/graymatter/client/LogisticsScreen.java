@@ -34,7 +34,7 @@ public final class LogisticsScreen extends Screen {
     LogisticsScreen(RouteDraft initial){this(true);current=initial;conduit=ConduitType.of(initial.filter());tube=initial.tube();requestMode=initial.request();isolated=initial.isolated();speed=initial.speed();initialized=true;}
     static boolean selecting(){
         var mc=Minecraft.getInstance();var s=ControllerClient.held(mc);
-        return selecting>0&&mc.level!=null&&ControllerItem.hasNetwork(mc.player,s)&&selectionNetwork.equals(ControllerItem.linked(s));
+        return selecting>0&&mc.level!=null&&ControllerItem.ready(s)&&(machineSelectionMode()||ControllerItem.hasNetwork(mc.player,s)&&selectionNetwork.equals(ControllerItem.linked(s)));
     }
     static void cancelSelection(){selecting=0;selectingLiquid=false;selectionReturnToManager=false;selectionNetwork="";selectionDraft=null;}
     static Screen finishSelection(Minecraft mc){
@@ -42,8 +42,10 @@ public final class LogisticsScreen extends Screen {
         return mode==3||mode==5?new MachinesScreen(pumpIntake):mode==4?new RouteWaypointScreen(saved):manager?new RouteEndpointsScreen(saved,mode==1):new LogisticsScreen(saved);
     }
     static RouteDraft heldDraft(Minecraft mc){return selecting()&&selectionDraft!=null?selectionDraft:mc.level==null?RouteDraft.EMPTY:ControllerItem.draft(ControllerClient.held(mc),mc.level);}
+    private static boolean machineSelectionMode(){return selecting==3||selecting==5;}
+    static boolean machineSelection(){return selecting()&&machineSelectionMode();}
     static boolean waypointSelection(){return selecting()&&selecting==4;}
-    static String selectionHelp(){return waypointSelection()?"Right drag: node | wheel: depth | left: undo | R: confirm":"Shift+right-click | R: done";}
+    static String selectionHelp(){return waypointSelection()?"Right drag: node | wheel: depth | left: undo | R: confirm":machineSelection()?"Shift+right-click: "+(selecting==5?"revert":"place pump")+" | R: done":"Shift+right-click | R: done";}
     static void scrollWaypoint(double amount){nodeFree=true;nodeDepth=Math.clamp(nodeDepth+amount,2,24);}
     static void undoWaypoint(){PacketDistributor.sendToServer(LogisticsCommand.simple(27,-1));}
     static BlockPos waypointTarget(Minecraft mc){
@@ -52,12 +54,27 @@ public final class LogisticsScreen extends Screen {
         return BlockPos.containing(mc.player.getEyePosition().add(mc.player.getLookAngle().scale(nodeDepth)));
     }
     static void beginMachine(Minecraft mc,Direction intake,boolean revert){pumpIntake=intake;beginSelection(mc,revert?5:3,ConduitType.LIQUID,heldDraft(mc),false);}
+    static BlockPos machineTarget(Minecraft mc){
+        if(!machineSelectionMode()||mc.player==null||mc.level==null)return null;
+        var hit=mc.player.pick(24,1f,selecting==3);
+        if(hit instanceof BlockHitResult b&&hit.getType()==HitResult.Type.BLOCK){
+            var state=mc.level.getBlockState(b.getBlockPos());
+            if(selecting==5||state.is(GrayMatter.PUMP.get())||state.is(GrayMatter.MATERIAL.get()))return b.getBlockPos();
+            return b.getBlockPos().relative(b.getDirection());
+        }
+        return selecting==3?BlockPos.containing(mc.player.getEyePosition().add(mc.player.getLookAngle().scale(6))):null;
+    }
     static void capture(Minecraft mc){
         if(!selecting())return;
         if(selecting==4){PacketDistributor.sendToServer(new LogisticsCommand(26,0,waypointTarget(mc),Direction.UP,BlockPos.ZERO,Direction.UP,"*",16,0,0));return;}
-        HitResult hit=mc.player.pick(24,1f,false);
-        if(!(hit instanceof BlockHitResult b)||hit.getType()!=HitResult.Type.BLOCK){ControllerClient.notifyPlayer(selecting==3||selecting==5?"Aim at a nanomaterial cube":"Aim at a compatible block face");return;}
-        PacketDistributor.sendToServer(new LogisticsCommand(selecting==3||selecting==5?25:selecting==1?4:5,selecting==5?1:0,b.getBlockPos(),selecting==3||selecting==5?pumpIntake:b.getDirection(),BlockPos.ZERO,Direction.UP,"*",16,0,0));
+        if(machineSelectionMode()){
+            BlockPos pos=machineTarget(mc);
+            if(pos==null){ControllerClient.notifyPlayer("Aim at an existing pump");return;}
+            PacketDistributor.sendToServer(new LogisticsCommand(25,selecting==5?1:0,pos,pumpIntake,BlockPos.ZERO,Direction.UP,"*",16,0,0));return;
+        }
+        HitResult hit=mc.player.pick(24,1f,selectingLiquid);
+        if(!(hit instanceof BlockHitResult b)||hit.getType()!=HitResult.Type.BLOCK){ControllerClient.notifyPlayer("Aim at a compatible block face");return;}
+        PacketDistributor.sendToServer(new LogisticsCommand(selecting==1?4:5,0,b.getBlockPos(),b.getDirection(),BlockPos.ZERO,Direction.UP,"*",16,0,0));
     }
     public static void receive(LogisticsSnapshot p){
         var mc=Minecraft.getInstance();
@@ -105,7 +122,7 @@ public final class LogisticsScreen extends Screen {
         selecting=mode;selectingLiquid=mode==1&&type==ConduitType.LIQUID;selectionReturnToManager=returnToManager;
         if(mode==4){nodeDepth=6;nodeFree=false;}
         selectionDraft=saved;selectionNetwork=ControllerItem.linked(ControllerClient.held(mc));mc.setScreen(null);
-        ControllerClient.notifyPlayer(mode==3?"Shift + right-click cube or pump; intake "+pumpIntake.getName()+" | R: done":mode==5?"Shift + right-click pump to revert | R: done":mode==4?selectionHelp():selectingLiquid?"Shift + right-click fluid tank or pump outlet faces | R: done":"Shift + right-click "+(mode==1?"input":"output")+" faces | R: done");
+        ControllerClient.notifyPlayer(mode==3?"Shift + right-click place or reorient pump; intake "+pumpIntake.getName()+" | R: done":mode==5?"Shift + right-click pump to revert | R: done":mode==4?selectionHelp():selectingLiquid?"Shift + right-click water, tank or pump outlet | R: done":"Shift + right-click "+(mode==1?"input":"output")+" faces | R: done");
     }
     @Override protected void init(){
         w=Math.min(410,width-8);h=Math.min(266,height-8);x=(width-w)/2;y=(height-h)/2;

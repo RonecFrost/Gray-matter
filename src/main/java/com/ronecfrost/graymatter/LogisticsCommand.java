@@ -5,6 +5,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.neoforged.neoforge.network.PacketDistributor;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 import java.util.*;
@@ -45,7 +46,7 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
         }
         return List.copyOf(result);
     }
-    private static int utilityMask(ServerPlayer p,MachineEntity core){int mask=0;for(var type:ConduitType.values())if(type!=ConduitType.ITEMS&&unlocked(p,core,type.research()))mask|=1<<type.ordinal();if(unlocked(p,core,ResearchProject.FLUID_PUMP)&&unlocked(p,core,ResearchProject.BUILD))mask|=16;if(unlocked(p,core,ResearchProject.BUNDLED_CONDUITS))mask|=32;return mask;}
+    private static int utilityMask(ServerPlayer p,MachineEntity core){int mask=0;for(var type:ConduitType.values())if(type!=ConduitType.ITEMS&&unlocked(p,core,type.research()))mask|=1<<type.ordinal();if(PumpPlacement.researched(p,core,p.getMainHandItem().getItem() instanceof ControllerItem?p.getMainHandItem():p.getOffhandItem()))mask|=16;if(unlocked(p,core,ResearchProject.BUNDLED_CONDUITS))mask|=32;return mask;}
     private static boolean unlocked(ServerPlayer p,MachineEntity core,ResearchProject project){
         var tablet=p.getMainHandItem().getItem() instanceof ControllerItem?p.getMainHandItem():p.getOffhandItem();
         return core!=null&&(core.creativeCore()||ControllerItem.allows(p,tablet,project)||(core.networkPrograms()&project.bit())!=0);
@@ -62,9 +63,16 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
             if(p.containerMenu instanceof MachineMenu menu&&menu.machine!=null&&menu.machine.isCore()&&menu.stillValid(p))send(p,menu.machine,false,"",RouteDraft.EMPTY);
             return;
         }
-        var tablet=p.getMainHandItem().getItem() instanceof ControllerItem?p.getMainHandItem():p.getOffhandItem();
+        InteractionHand hand=p.getMainHandItem().getItem() instanceof ControllerItem?InteractionHand.MAIN_HAND:InteractionHand.OFF_HAND;
+        var tablet=p.getItemInHand(hand);
         if(!ControllerItem.ready(tablet)){send(p,null,false,"Hold a charged tablet",RouteDraft.EMPTY);return;}
         MachineEntity core=ControllerItem.linkedCore(p,tablet);
+        // Personal machine blueprints use physical inventory and ordinary placement permissions.
+        // Installed blueprints work offline; network-hosted programs still require their live core.
+        if(msg.action==25||msg.action==29){
+            String result=msg.action==29?"":PumpPlacement.form(p,hand,core,msg.from,msg.fromFace,msg.id==1).status();
+            send(p,core,true,result,ControllerItem.draft(tablet,p.level()));return;
+        }
         if(core==null){send(p,null,false,"Connect to an in-range core",RouteDraft.EMPTY);return;}
         var l=core.logistics;boolean edit=l.canEdit(p.getUUID());String status="";
         RouteDraft draft=ControllerItem.draft(tablet,p.level());
@@ -98,26 +106,6 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
             }else if(msg.action==27){draft=draft.removeWaypoint(msg.id);status="Waypoint removed";}
             else{draft=draft.withWaypoints(List.of());status="Automatic routing restored";}
             ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();
-        }else if(msg.action==25){
-            var level=p.serverLevel();var pos=msg.from;
-            if(!edit)status="Only the core owner can configure pumps";
-            else if(!unlocked(p,core,ResearchProject.BUILD)||!unlocked(p,core,ResearchProject.FLUID_PUMP))status="Research Nano construction and Fluid pump first";
-            else if(!CoreLogistics.range(core,pos)||!level.hasChunkAt(pos)||p.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(pos))>25*25||!p.getAbilities().mayBuild||!level.mayInteract(p,pos)||!p.mayUseItemAt(pos,msg.fromFace,tablet))status="Select a nanomaterial cube in range";
-            else{
-                var old=level.getBlockState(pos);
-                if(!old.is(GrayMatter.MATERIAL.get())&&!old.is(GrayMatter.PUMP.get()))status="Place a nanomaterial cube with Build first";
-                else{
-                    boolean revert=msg.id==1;
-                    if(revert&&!old.is(GrayMatter.PUMP.get())){send(p,core,edit,"Select a formed pump to revert",draft);return;}
-                    var next=revert?GrayMatter.MATERIAL.get().defaultBlockState().setValue(NaniteBlock.PAID,old.getValue(NaniteBlock.PAID)):NanoPumpBlock.form(old,msg.fromFace);
-                    var snap=net.neoforged.neoforge.common.util.BlockSnapshot.create(level.dimension(),level,pos,net.minecraft.world.level.block.Block.UPDATE_ALL);
-                    if(old==next){status="Pump already oriented";}
-                    else if(level.setBlock(pos,next,net.minecraft.world.level.block.Block.UPDATE_ALL)){
-                        if(net.neoforged.neoforge.event.EventHooks.onBlockPlace(p,snap,msg.fromFace)){snap.restore();status="Pump conversion denied";}
-                        else{level.sendParticles(GrayMatter.SWARM.get(),pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5,35,.3,.3,.3,.025);status=revert?"Pump restored to nanomaterial":"Pump formed | Intake: "+msg.fromFace.getName();}
-                    }else status="Pump conversion failed";
-                }
-            }
         }else if(msg.action==23||msg.action==24){
             // Address by saved coordinate, not row number or a live capability. Missing blocks are removable.
             boolean input=msg.id==1;
@@ -162,7 +150,11 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
             boolean selected=draft.contains(input,e.pos(),e.face());
             if(!edit)status="Only the core owner can configure routes";
             else if(input&&draft.request())status="Request mode searches for inputs automatically";
-            else if(!selected&&!endpoint(p,core,e,tablet,true,type,input))status=type==ConduitType.LIQUID&&input?"Select a fluid tank or pump outlet face in range":"Select a compatible endpoint in the core's 32-block cube";
+            else if(input&&type==ConduitType.LIQUID&&p.level().hasChunkAt(msg.from)&&p.level().getBlockState(msg.from).is(net.minecraft.world.level.block.Blocks.WATER)){
+                var result=PumpPlacement.selectWater(p,hand,core,draft,msg.from,msg.fromFace);
+                draft=result.draft();status=result.status();ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();
+            }
+            else if(!selected&&!endpoint(p,core,e,tablet,true,type,input))status=type==ConduitType.LIQUID&&input?"Select water, a fluid tank or pump outlet face in range":"Select a compatible endpoint in the core's 32-block cube";
             else if(draft.contains(!input,e.pos(),e.face()))status="Input and output must be different faces";
             else if(!selected&&draft.ports(input).size()>=RouteDraft.MAX_PORTS)status="Endpoint limit: "+RouteDraft.MAX_PORTS+" per side";
             else{draft=selected?draft.remove(input,e.pos(),e.face()):draft.toggle(input,e.pos(),e.face(),e.pump());ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();status=(input?"Inputs: ":"Outputs: ")+draft.ports(input).size()+"/"+RouteDraft.MAX_PORTS+(selected?" | removed":" | added");}

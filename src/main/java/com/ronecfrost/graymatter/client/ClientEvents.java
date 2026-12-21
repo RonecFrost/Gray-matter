@@ -61,7 +61,7 @@ public final class ClientEvents {
         TechUi.meter(g,x+8,y+17,inner,8,charge,ControllerItem.CAPACITY,charge>0?TechUi.BLUE:TechUi.RED,false);
         hudText(g,mc,"Nanites: "+Supplies.display(mc.player),x+8,y+32,inner,TechUi.TEXT);
         if(LogisticsScreen.selecting()||!ControllerClient.toolUnlocked()){
-            hudText(g,mc,LogisticsScreen.selecting()?"LOGISTICS / SELECT ENDPOINT":"No active fabrication program",x+8,y+50,inner,TechUi.ACCENT);
+            hudText(g,mc,LogisticsScreen.selecting()?(LogisticsScreen.machineSelection()?"MACHINES / PLACEMENT":"LOGISTICS / SELECT ENDPOINT"):"No active fabrication program",x+8,y+50,inner,TechUi.ACCENT);
             hudText(g,mc,LogisticsScreen.selecting()?LogisticsScreen.selectionHelp():menuKey+": open tablet",x+8,y+68,inner,TechUi.TEXT);
             return;
         }
@@ -130,6 +130,11 @@ public final class ClientEvents {
                 SelectionXray.path(event.getPoseStack().last().pose(),event.getCamera().getPosition(),points);
             }
             SelectionXray.render(event.getPoseStack().last().pose(),event.getCamera().getPosition(),outlines);
+        }
+        if(holding&&LogisticsScreen.machineSelection()){
+            var target=LogisticsScreen.machineTarget(mc);
+            if(target!=null){var state=mc.level.getBlockState(target);boolean valid=ConstructionSpace.open(state)||state.is(GrayMatter.PUMP.get())||state.is(GrayMatter.MATERIAL.get());
+                SelectionXray.render(event.getPoseStack().last().pose(),event.getCamera().getPosition(),List.of(new SelectionXray.Outline(new AABB(target),valid?.15f:1f,valid?1f:.25f,.4f,.9f,false)));}
         }
         if(!holding||!ControllerClient.toolUnlocked()||LogisticsScreen.selecting())return;
         var buffer=mc.renderBuffers().bufferSource();
