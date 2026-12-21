@@ -36,7 +36,7 @@ public final class TubeSegmentEntity extends BlockEntity {
         setChanged();if(level==null||level.isClientSide||claims.isEmpty())return;
         int mask=0,types=0,intake=0;ConduitType primary=ConduitType.DATA;
         for(var c:claims.values()){mask|=c.mask;intake|=c.intake;types|=1<<c.type.ordinal();if(c.type.radius>primary.radius)primary=c.type;}
-        var next=Industry.TUBE.get().connectedMask(mask,primary,Integer.bitCount(types)>1);
+        var next=Industry.TUBE.get().connectedMask(mask,primary,Integer.bitCount(types)>1).setValue(TubeSegmentBlock.WATERLOGGED,getBlockState().getValue(TubeSegmentBlock.WATERLOGGED));
         boolean visualChange=intakeMask!=intake;intakeMask=intake;
         if(next!=getBlockState())level.setBlock(worldPosition,next,Block.UPDATE_ALL);
         if(visualChange)level.sendBlockUpdated(worldPosition,getBlockState(),getBlockState(),Block.UPDATE_CLIENTS);

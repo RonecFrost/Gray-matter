@@ -88,6 +88,16 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
                 else status="Folder not found";
             }else if(msg.action==20){if(!l.folders.exists(msg.id))status="Folder unavailable";else{draft=draft.inFolder(msg.id);status="Folder selected";}}
             ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();
+        }else if(msg.action>=26&&msg.action<=28){
+            if(!edit)status="Only the core owner can edit paths";
+            else if(msg.action==26){
+                if(draft.waypoints().size()>=RouteDraft.MAX_WAYPOINTS)status="Waypoint limit reached";
+                else if(draft.waypoints().contains(msg.from))status="Waypoint already selected";
+                else if(!CoreLogistics.range(core,msg.from)||!p.level().hasChunkAt(msg.from)||p.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(msg.from))>25*25||!p.mayUseItemAt(msg.from,Direction.UP,tablet)||!ConstructionSpace.open(p.level().getBlockState(msg.from)))status="Choose an empty or liquid cell in core range";
+                else{draft=draft.addWaypoint(msg.from);status="Waypoint "+draft.waypoints().size()+" added";}
+            }else if(msg.action==27){draft=draft.removeWaypoint(msg.id);status="Waypoint removed";}
+            else{draft=draft.withWaypoints(List.of());status="Automatic routing restored";}
+            ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();
         }else if(msg.action==25){
             var level=p.serverLevel();var pos=msg.from;
             if(!edit)status="Only the core owner can configure pumps";
@@ -97,10 +107,12 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
                 var old=level.getBlockState(pos);
                 if(!old.is(GrayMatter.MATERIAL.get())&&!old.is(GrayMatter.PUMP.get()))status="Place a nanomaterial cube with Build first";
                 else{
-                    boolean revert=old.is(GrayMatter.PUMP.get());
+                    boolean revert=msg.id==1;
+                    if(revert&&!old.is(GrayMatter.PUMP.get())){send(p,core,edit,"Select a formed pump to revert",draft);return;}
                     var next=revert?GrayMatter.MATERIAL.get().defaultBlockState().setValue(NaniteBlock.PAID,old.getValue(NaniteBlock.PAID)):NanoPumpBlock.form(old,msg.fromFace);
                     var snap=net.neoforged.neoforge.common.util.BlockSnapshot.create(level.dimension(),level,pos,net.minecraft.world.level.block.Block.UPDATE_ALL);
-                    if(level.setBlock(pos,next,net.minecraft.world.level.block.Block.UPDATE_ALL)){
+                    if(old==next){status="Pump already oriented";}
+                    else if(level.setBlock(pos,next,net.minecraft.world.level.block.Block.UPDATE_ALL)){
                         if(net.neoforged.neoforge.event.EventHooks.onBlockPlace(p,snap,msg.fromFace)){snap.restore();status="Pump conversion denied";}
                         else{level.sendParticles(GrayMatter.SWARM.get(),pos.getX()+.5,pos.getY()+.5,pos.getZ()+.5,35,.3,.3,.3,.025);status=revert?"Pump restored to nanomaterial":"Pump formed | Intake: "+msg.fromFace.getName();}
                     }else status="Pump conversion failed";
@@ -176,7 +188,8 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
                     boolean accessible=true;
                     for(var port:draft.inputs())if(!endpoint(p,core,new CoreLogistics.Endpoint(port),tablet,false,type,true))accessible=false;
                     for(var port:draft.outputs())if(!endpoint(p,core,new CoreLogistics.Endpoint(port),tablet,false,type,false))accessible=false;
-                    if(!accessible)status="All endpoints must be compatible, loaded and in range";
+                    if(draft.waypoints().stream().anyMatch(node->!CoreLogistics.range(core,node)||!p.level().hasChunkAt(node)||p.level().isOutsideBuildHeight(node)))status="All waypoints must be loaded and in core range";
+                    else if(!accessible)status="All endpoints must be compatible, loaded and in range";
                     else if(draft.editingId()>0){
                         if(l.queueEdit(core,p.getUUID(),draft)){existing.bundling|=unlocked(p,core,ResearchProject.BUNDLED_CONDUITS);draft=RouteDraft.EMPTY;status="Route edit saved";}
                         else status="Route cannot be edited right now";

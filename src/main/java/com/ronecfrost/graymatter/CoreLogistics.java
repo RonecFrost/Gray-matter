@@ -26,7 +26,7 @@ final class CoreLogistics {
         BlockPos approach(){return pos.relative(face);}
     }
     static final class Line {
-        final int id; final FluidTank pumpBuffer=new FluidTank(1000);int pumpOutputCursor; Endpoint from,to; List<Endpoint> inputs,outputs;boolean isolated,bundling;int pairCursor;Map<BlockPos,Integer> tubeMasks=Map.of();String filter; int batch,target,reserve; String name="";int folder;RouteDraft pendingEdit;
+        final int id; final FluidTank pumpBuffer=new FluidTank(1000);int pumpOutputCursor; Endpoint from,to; List<Endpoint> inputs,outputs;boolean isolated,bundling;int pairCursor,waypointCursor;List<BlockPos> waypoints=List.of();Map<BlockPos,Integer> tubeMasks=Map.of();String filter; int batch,target,reserve; String name="";int folder;RouteDraft pendingEdit;
         String displayName(){return name.isBlank()?"Route #"+id:name;}
         boolean enabled=true,tube,request,deleting,switching;int speed,phase,workers,recruits,workerAge,recruitAge;String status="Waiting";
         BlockPos port,tubePort;UUID tubeToken=UUID.randomUUID();int tubePaid,tubeStage,tubeIndex,tubeStep;List<Vec3> tubeFlight=List.of();double tubeFlightDistance,tubeFlightLength;Vec3 tubeEffectPosition;List<BlockPos> tubeCells=List.of();Vec3 position,recruitPosition;ItemStack cargo=ItemStack.EMPTY;
@@ -44,7 +44,7 @@ final class CoreLogistics {
         boolean working(){return enabled&&!deleting&&!switching&&pendingEdit==null;}
         void journey(List<Vec3> p,int phase){this.path=p;this.phase=phase;distance=0;length=TransportPath.length(p);if(!p.isEmpty())position=p.getFirst();}
         void clearPath(){path=List.of();distance=length=0;}
-        void stopJourney(){phase=IDLE;clearPath();port=null;position=null;workers=0;recruits=0;workerAge=recruitAge=0;recruitPosition=null;recruitPath=List.of();recruitDistance=recruitLength=0;}
+        void stopJourney(){waypointCursor=0;phase=IDLE;clearPath();port=null;position=null;workers=0;recruits=0;workerAge=recruitAge=0;recruitPosition=null;recruitPath=List.of();recruitDistance=recruitLength=0;}
         void reinforce(List<Vec3> p,int n){recruits=n;recruitAge=0;recruitPath=p;recruitDistance=0;recruitLength=TransportPath.length(p);recruitPosition=p.getFirst();}
     }
     final List<Line> lines=new ArrayList<>();
@@ -75,13 +75,13 @@ final class CoreLogistics {
         if(!validDraft(d))return false;
         Endpoint to=new Endpoint(d.outputs().getFirst()),from=d.request()?to:new Endpoint(d.inputs().getFirst());
         boolean added=d.request()?addRequest(player,to,d.filter(),d.batch(),d.target(),d.reserve(),d.speed()):add(player,from,to,d.filter(),d.batch(),d.target(),d.reserve(),d.tube(),d.speed());
-        if(added){Line l=lines.getLast();l.inputs=endpoints(d.inputs());l.outputs=endpoints(d.outputs());l.isolated=d.isolated();l.name=d.name();l.folder=d.folder();}
+        if(added){Line l=lines.getLast();l.inputs=endpoints(d.inputs());l.outputs=endpoints(d.outputs());l.isolated=d.isolated();l.waypoints=d.waypoints();l.name=d.name();l.folder=d.folder();}
         return added;
     }
-    RouteDraft editDraft(Line l){return new RouteDraft(portDrafts(l.inputs),portDrafts(l.outputs),l.filter,l.batch,l.target,l.reserve,l.tube,l.speed,l.request,l.id,l.name,l.folder,l.isolated);}
+    RouteDraft editDraft(Line l){return new RouteDraft(portDrafts(l.inputs),portDrafts(l.outputs),l.filter,l.batch,l.target,l.reserve,l.tube,l.speed,l.request,l.id,l.name,l.folder,l.isolated,l.waypoints);}
     private record Geometry(BlockPos pos,Direction face,boolean pump){}
     private static Set<Geometry> geometry(List<Endpoint> p){var set=new HashSet<Geometry>();for(var e:p)set.add(new Geometry(e.pos(),e.face(),e.pump()));return set;}
-    private static boolean sameGeometry(Line l,RouteDraft d){return l.isolated==d.isolated()&&geometry(l.inputs).equals(geometry(endpoints(d.inputs())))&&geometry(l.outputs).equals(geometry(endpoints(d.outputs())));}
+    private static boolean sameGeometry(Line l,RouteDraft d){return l.waypoints.equals(d.waypoints())&&l.isolated==d.isolated()&&geometry(l.inputs).equals(geometry(endpoints(d.inputs())))&&geometry(l.outputs).equals(geometry(endpoints(d.outputs())));}
     private static boolean sameEndpoints(List<Endpoint> a,List<Endpoint> b){return a.size()==b.size()&&new HashSet<>(a).equals(new HashSet<>(b));}
     private static boolean reclaimForEdit(Line l){var d=l.pendingEdit;return d!=null&&l.tube&&(!d.tube()||ConduitType.of(l.filter)!=ConduitType.of(d.filter())||!sameGeometry(l,d));}
     boolean queueEdit(MachineEntity core,UUID player,RouteDraft d){
@@ -89,14 +89,14 @@ final class CoreLogistics {
         if(d.request()&&(d.target()<=0||d.filter().equals("*")))return false;
         if(ConduitType.of(d.filter())!=ConduitType.ITEMS){if(!d.tube()||d.request())return false;}else if(!d.filter().equals("*")){var id=ResourceLocation.tryParse(d.filter());if(id==null||BuiltInRegistries.ITEM.get(id)==Items.AIR)return false;}
         l.name=d.name();l.folder=d.folder();
-        boolean same=l.request==d.request()&&l.tube==d.tube()&&l.isolated==d.isolated()&&sameEndpoints(l.inputs,endpoints(d.inputs()))&&sameEndpoints(l.outputs,endpoints(d.outputs()))&&l.filter.equals(d.filter())&&l.batch==d.batch()&&l.target==d.target()&&l.reserve==d.reserve()&&l.speed==d.speed();
+        boolean same=l.waypoints.equals(d.waypoints())&&l.request==d.request()&&l.tube==d.tube()&&l.isolated==d.isolated()&&sameEndpoints(l.inputs,endpoints(d.inputs()))&&sameEndpoints(l.outputs,endpoints(d.outputs()))&&l.filter.equals(d.filter())&&l.batch==d.batch()&&l.target==d.target()&&l.reserve==d.reserve()&&l.speed==d.speed();
         if(!same){l.pendingEdit=d;l.status="Edit queued";}
         core.setChanged();return true;
     }
     private static void applyEdit(MachineEntity core,Line l){
         RouteDraft d=l.pendingEdit;
         if(ConduitType.of(d.filter())!=ConduitType.LIQUID)UtilityTransport.recoverPumpBuffer(core,l);
-        l.inputs=endpoints(d.inputs());l.outputs=endpoints(d.outputs());l.to=l.outputs.getFirst();l.from=d.request()?l.to:l.inputs.getFirst();l.isolated=d.isolated();l.pairCursor=0;
+        l.inputs=endpoints(d.inputs());l.outputs=endpoints(d.outputs());l.to=l.outputs.getFirst();l.from=d.request()?l.to:l.inputs.getFirst();l.isolated=d.isolated();l.waypoints=d.waypoints();l.pairCursor=0;
         l.filter=d.filter();l.batch=d.batch();l.target=d.target();l.reserve=d.reserve();l.tube=d.tube();l.request=d.request();l.speed=d.speed();l.name=d.name();l.folder=d.folder();
         l.stopJourney();l.connection=List.of();l.pendingEdit=null;l.status="Route updated";core.setChanged();
     }
@@ -186,7 +186,7 @@ final class CoreLogistics {
     }
     private static List<Vec3> connection(MachineEntity core,Line line){
         if(handler(core,line.from)==null||handler(core,line.to)==null)return List.of();
-        return TransportPath.find(core,line.from.approach(),line.to.approach());
+        return line.waypoints.isEmpty()?TransportPath.find(core,line.from.approach(),line.to.approach()):TransportPath.through(core,Vec3.atCenterOf(line.from.approach()),line.waypoints,line.to.approach());
     }
     // A route may be rebuilt after a chunk unload or obstacle, but always from the swarm's actual position.
     private static List<Vec3> routeFrom(MachineEntity core,Vec3 at,BlockPos dest){
@@ -234,7 +234,7 @@ final class CoreLogistics {
             if(!route.isEmpty())break;
             pick=null;
         }
-        if(pick==null||route.isEmpty())return;
+        if(pick==null||route.isEmpty()){if(!line.waypoints.isEmpty()&&route.isEmpty())line.status="Manual path waiting for endpoints or clear space";return;}
         if(line.tube){line.connection=route;if(!core.creativeCore()&&wearPort(core,line)==null){line.status="Need 5 nanites per stack";return;}pickup(core,line,pick,pick.count,route);return;}
         Dispatch d=dispatch(core,line,INITIAL_POPULATION,NANITES_PER_ITEM);
         if(d==null){line.status="Need nano port with at least "+NANITES_PER_ITEM+" nanites and clear path";return;}
@@ -246,7 +246,7 @@ final class CoreLogistics {
         ItemStack stack=from.extractItem(pick.slot,Math.min(max,pick.count),false);
         if(!matches(stack,line.filter)){if(!stack.isEmpty())returnItem(core,line,stack);finish(core,line);return;}
         if(!core.takeCoreEnergy(2*stack.getCount())){returnItem(core,line,stack);line.status="No power";finish(core,line);return;}
-        line.cargo=stack;line.journey(route,CARRYING);line.status=line.tube?"Transferring "+stack.getCount()+" through tube":"Carrying "+stack.getCount()+" | "+line.workers+" nanites";core.setChanged();
+        line.cargo=stack;line.waypointCursor=0;line.journey(!line.tube&&!line.waypoints.isEmpty()?manualLeg(core,line,route.getFirst(),false):route,CARRYING);line.status=line.tube?"Transferring "+stack.getCount()+" through tube":"Carrying "+stack.getCount()+" | "+line.workers+" nanites";core.setChanged();
     }
     private static void atSource(MachineEntity core,Line line){atSource(core,line,false);}
     private static void atSource(MachineEntity core,Line line,boolean justReinforced){
@@ -254,7 +254,7 @@ final class CoreLogistics {
         if(!line.working()){finish(core,line);return;}
         Pick pick=preview(core,line);
         if(pick==null){finish(core,line);return;}
-        var route=routeFrom(core,line.position,line.to.approach());
+        var route=line.waypoints.isEmpty()?routeFrom(core,line.position,line.to.approach()):TransportPath.through(core,line.position,line.waypoints,line.to.approach());
         if(route.isEmpty()){finish(core,line);return;}
         int available=line.carryingCapacity();
         // The route batch is a ceiling; available workers determine how many items can actually be lifted.
@@ -297,7 +297,7 @@ final class CoreLogistics {
             line.stopJourney();line.status=moved>0?"Moved "+moved+" item(s)":"Destination blocked";return;
         }
         if(!line.cargo.isEmpty()||line.working()&&!line.multi()&&preview(core,line)!=null){
-            line.journey(routeFrom(core,line.position,line.from.approach()),SHUTTLE);
+            line.waypointCursor=0;line.journey(line.waypoints.isEmpty()?routeFrom(core,line.position,line.from.approach()):manualLeg(core,line,line.position,true),SHUTTLE);
             line.status=line.cargo.isEmpty()?"Shuttling back | "+line.workers+" nanites":"Returning undelivered cargo";return;
         }
         finish(core,line);
@@ -372,6 +372,11 @@ final class CoreLogistics {
             line.workers+=line.recruits;line.recruits=0;line.recruitAge=0;line.recruitPosition=null;line.recruitPath=List.of();core.setChanged();atSource(core,line,true);
         }
     }
+    private static List<Vec3> manualLeg(MachineEntity core,Line line,Vec3 at,boolean reverse){
+        int i=line.waypointCursor,n=line.waypoints.size();
+        BlockPos target=i<n?line.waypoints.get(reverse?n-1-i:i):reverse?line.from.approach():line.to.approach();
+        return TransportPath.leg(core,at,target);
+    }
     private static void advance(MachineEntity core,Line line,int clock){
         if(line.tube){advanceTube(core,line);return;}
         if(line.phase==REINFORCING){advanceReinforcements(core,line,clock);return;}
@@ -379,7 +384,7 @@ final class CoreLogistics {
             if(line.phase==HOME){if(!planHome(core,line))return;}
             else {
                 BlockPos target=line.phase==CARRYING?line.to.approach():line.from.approach();
-                line.journey(routeFrom(core,line.position,target),line.phase);
+                line.journey(!line.waypoints.isEmpty()&&(line.phase==CARRYING||line.phase==SHUTTLE)?manualLeg(core,line,line.position,line.phase==SHUTTLE):routeFrom(core,line.position,target),line.phase);
                 if(line.path.isEmpty()){line.status="Waiting for a clear path";return;}
             }
         }
@@ -389,6 +394,7 @@ final class CoreLogistics {
         if(!TransportPath.clear(core,line.position,pos)){line.clearPath();line.connection=List.of();line.status="Re-routing";return;}
         line.distance=next;line.position=pos;
         if(next>=line.length){
+            if(!line.waypoints.isEmpty()&&(line.phase==CARRYING||line.phase==SHUTTLE)&&line.waypointCursor<line.waypoints.size()){line.waypointCursor++;line.clearPath();core.setChanged();return;}
             switch(line.phase){
                 case OUTBOUND,SHUTTLE->atSource(core,line);
                 case CARRYING->deliver(core,line);
@@ -507,7 +513,7 @@ final class CoreLogistics {
     CompoundTag save(HolderLookup.Provider reg){
         CompoundTag tag=new CompoundTag();tag.put("ProgramFolders",folders.save());if(owner!=null)tag.putUUID("Owner",owner);tag.putInt("Next",nextId);ListTag list=new ListTag();
         for(var l:lines){
-            CompoundTag n=new CompoundTag();n.putInt("Id",l.id);n.putString("Name",l.name);n.putInt("Folder",l.folder);if(l.pendingEdit!=null)n.put("PendingEdit",l.pendingEdit.save());n.putLong("From",l.from.pos.asLong());n.putInt("FromFace",l.from.face.get3DDataValue());n.putInt("FromSlot",l.from.slot);n.putBoolean("FromPump",l.from.pump);n.putLong("To",l.to.pos.asLong());n.putInt("ToFace",l.to.face.get3DDataValue());n.putInt("ToSlot",l.to.slot);n.putString("Filter",l.filter);n.putInt("Batch",l.batch);n.putInt("Target",l.target);n.putInt("Reserve",l.reserve);n.putBoolean("Enabled",l.enabled);n.putBoolean("Tube",l.tube);n.putBoolean("Request",l.request);n.putUUID("TubeToken",l.tubeToken);n.putInt("TubePaid",l.tubePaid);n.putInt("TubeStage",l.tubeStage);n.putInt("TubeIndex",l.tubeIndex);n.putInt("TubeStep",l.tubeStep);savePos(n,"TubeEffectPosition",l.tubeEffectPosition);n.putLongArray("TubeCells",l.tubeCells.stream().mapToLong(BlockPos::asLong).toArray());if(l.tubePort!=null)n.putLong("TubePort",l.tubePort.asLong());n.putInt("Speed",l.speed);n.put("Cargo",l.cargo.saveOptional(reg));
+            CompoundTag n=new CompoundTag();n.putLongArray("Waypoints",l.waypoints.stream().mapToLong(BlockPos::asLong).toArray());n.putInt("WaypointCursor",l.waypointCursor);n.putInt("Id",l.id);n.putString("Name",l.name);n.putInt("Folder",l.folder);if(l.pendingEdit!=null)n.put("PendingEdit",l.pendingEdit.save());n.putLong("From",l.from.pos.asLong());n.putInt("FromFace",l.from.face.get3DDataValue());n.putInt("FromSlot",l.from.slot);n.putBoolean("FromPump",l.from.pump);n.putLong("To",l.to.pos.asLong());n.putInt("ToFace",l.to.face.get3DDataValue());n.putInt("ToSlot",l.to.slot);n.putString("Filter",l.filter);n.putInt("Batch",l.batch);n.putInt("Target",l.target);n.putInt("Reserve",l.reserve);n.putBoolean("Enabled",l.enabled);n.putBoolean("Tube",l.tube);n.putBoolean("Request",l.request);n.putUUID("TubeToken",l.tubeToken);n.putInt("TubePaid",l.tubePaid);n.putInt("TubeStage",l.tubeStage);n.putInt("TubeIndex",l.tubeIndex);n.putInt("TubeStep",l.tubeStep);savePos(n,"TubeEffectPosition",l.tubeEffectPosition);n.putLongArray("TubeCells",l.tubeCells.stream().mapToLong(BlockPos::asLong).toArray());if(l.tubePort!=null)n.putLong("TubePort",l.tubePort.asLong());n.putInt("Speed",l.speed);n.put("Cargo",l.cargo.saveOptional(reg));
             n.put("Inputs",RouteDraft.savePorts(portDrafts(l.inputs)));n.put("Outputs",RouteDraft.savePorts(portDrafts(l.outputs)));n.putBoolean("Isolated",l.isolated);n.putBoolean("Bundling",l.bundling);n.putInt("PairCursor",l.pairCursor);n.putInt("PumpOutputCursor",l.pumpOutputCursor);n.put("PumpBuffer",l.pumpBuffer.writeToNBT(reg,new CompoundTag()));
             n.putIntArray("TubeMasks",l.tubeCells.stream().mapToInt(p->l.tubeMasks.getOrDefault(p,0)).toArray());
             n.putInt("Phase",l.phase);n.putInt("Workers",l.workers);n.putInt("Recruits",l.recruits);n.putInt("WorkerAge",l.workerAge);n.putInt("RecruitAge",l.recruitAge);n.putBoolean("Deleting",l.deleting);n.putBoolean("Switching",l.switching);
@@ -520,7 +526,7 @@ final class CoreLogistics {
         for(int i=0;i<Math.min(LIMIT,list.size());i++){
             var n=list.getCompound(i);String filter=n.getString("Filter");if(filter.length()>128)continue;
             var l=new Line(n.getInt("Id"),new Endpoint(BlockPos.of(n.getLong("From")),Direction.from3DDataValue(n.getInt("FromFace")),n.contains("FromSlot")?Math.clamp(n.getInt("FromSlot"),-1,4095):-1,n.getBoolean("FromPump")),new Endpoint(BlockPos.of(n.getLong("To")),Direction.from3DDataValue(n.getInt("ToFace")),n.contains("ToSlot")?Math.clamp(n.getInt("ToSlot"),-1,4095):-1),filter,Math.clamp(n.getInt("Batch"),1,64),Math.clamp(n.getInt("Target"),0,1000000),Math.clamp(n.getInt("Reserve"),0,1000000),n.getBoolean("Tube"),n.contains("Speed")?n.getInt("Speed"):40);
-            l.name=Objects.requireNonNullElse(ProgramFolders.clean(n.getString("Name"),40),"");l.folder=folders.exists(n.getInt("Folder"))?n.getInt("Folder"):0;if(n.contains("PendingEdit")){var d=RouteDraft.load(n.getCompound("PendingEdit"));if(d.output()!=null&&(d.request()||d.source()!=null))l.pendingEdit=d.inFolder(folders.exists(d.folder())?d.folder():0);}
+            l.waypoints=RouteDraft.loadWaypoints(n);l.waypointCursor=Math.clamp(n.getInt("WaypointCursor"),0,l.waypoints.size());l.name=Objects.requireNonNullElse(ProgramFolders.clean(n.getString("Name"),40),"");l.folder=folders.exists(n.getInt("Folder"))?n.getInt("Folder"):0;if(n.contains("PendingEdit")){var d=RouteDraft.load(n.getCompound("PendingEdit"));if(d.output()!=null&&(d.request()||d.source()!=null))l.pendingEdit=d.inFolder(folders.exists(d.folder())?d.folder():0);}
             l.request=n.getBoolean("Request");if(l.request)l.tube=false;
             if(n.contains("Inputs"))l.inputs=endpoints(RouteDraft.loadPorts(n,"Inputs"));else if(l.request)l.inputs=List.of();
             if(n.contains("Outputs"))l.outputs=endpoints(RouteDraft.loadPorts(n,"Outputs"));

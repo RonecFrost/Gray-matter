@@ -24,6 +24,17 @@ final class SelectionXray {
             RenderSystem.depthMask(true);RenderSystem.enableDepthTest();RenderSystem.disableBlend();
         }
     }
+    static void path(Matrix4f matrix,Vec3 camera,List<Vec3> points){
+        if(points.size()<2)return;
+        RenderSystem.enableBlend();RenderSystem.defaultBlendFunc();RenderSystem.disableDepthTest();RenderSystem.depthMask(false);
+        try{
+            RenderSystem.setShader(GameRenderer::getPositionColorShader);
+            BufferBuilder buf=Tesselator.getInstance().begin(VertexFormat.Mode.DEBUG_LINES,DefaultVertexFormat.POSITION_COLOR);
+            var color=new Outline(new AABB(0,0,0,0,0,0),1f,.8f,.25f,.9f,false);
+            for(int i=1;i<points.size();i++){var a=points.get(i-1).subtract(camera);var b=points.get(i).subtract(camera);line(buf,matrix,a.x,a.y,a.z,b.x,b.y,b.z,color,.9f);}
+            BufferUploader.drawWithShader(buf.buildOrThrow());
+        }finally{RenderSystem.depthMask(true);RenderSystem.enableDepthTest();RenderSystem.disableBlend();}
+    }
     private static void line(BufferBuilder b,Matrix4f m,double x,double y,double z,double xx,double yy,double zz,Outline o,float alpha){
         b.addVertex(m,(float)x,(float)y,(float)z).setColor(o.r,o.g,o.b,alpha);
         b.addVertex(m,(float)xx,(float)yy,(float)zz).setColor(o.r,o.g,o.b,alpha);
@@ -50,3 +61,4 @@ final class SelectionXray {
         }
     }
 }
+

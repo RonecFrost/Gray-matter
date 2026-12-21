@@ -2,11 +2,11 @@
   "parent": "minecraft:block/cube",
   "textures": {
     "particle": "graymatter:block/conduit_liquid",
-    "north": "graymatter:block/nano_pump_intake",
+    "north": "graymatter:block/nano_pump_side",
     "south": "graymatter:block/nano_pump_side",
     "east": "graymatter:block/nano_pump_side",
     "west": "graymatter:block/nano_pump_side",
     "up": "graymatter:block/nano_pump_side",
-    "down": "graymatter:block/nano_pump_side"
+    "down": "graymatter:block/nano_pump_intake"
   }
 }

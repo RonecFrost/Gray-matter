@@ -292,6 +292,11 @@ public final class ControllerClient {
         if(OreLocatorClient.mouse(event))return;
         Minecraft mc=Minecraft.getInstance();
         if(mc.screen==null&&!held(mc).isEmpty()&&LogisticsScreen.selecting()){
+            if(LogisticsScreen.waypointSelection()){
+                if(event.getButton()==GLFW.GLFW_MOUSE_BUTTON_RIGHT){event.setCanceled(true);if(event.getAction()==GLFW.GLFW_RELEASE)LogisticsScreen.capture(mc);}
+                if(event.getButton()==GLFW.GLFW_MOUSE_BUTTON_LEFT){event.setCanceled(true);if(event.getAction()==GLFW.GLFW_PRESS)LogisticsScreen.undoWaypoint();}
+                return;
+            }
             if(event.getButton()==GLFW.GLFW_MOUSE_BUTTON_RIGHT&&Screen.hasShiftDown()){event.setCanceled(true);if(event.getAction()==GLFW.GLFW_PRESS)LogisticsScreen.capture(mc);}return;
         }
         if(!toolUnlocked())return;
@@ -349,6 +354,7 @@ public final class ControllerClient {
     }
     @SubscribeEvent public static void scroll(InputEvent.MouseScrollingEvent event){
         Minecraft mc=Minecraft.getInstance();
+        if(mc.screen==null&&LogisticsScreen.waypointSelection()&&event.getScrollDeltaY()!=0){LogisticsScreen.scrollWaypoint(event.getScrollDeltaY());event.setCanceled(true);return;}
         if(mc.screen!=null||held(mc).isEmpty()||event.getScrollDeltaY()==0||!toolUnlocked()||LogisticsScreen.selecting())return;
         // An in-progress drag retains depth adjustment, even while sneaking.
         if(anchor!=null){depth=Math.clamp(depth+event.getScrollDeltaY(),2.,24.);freeAim=true;event.setCanceled(true);return;}

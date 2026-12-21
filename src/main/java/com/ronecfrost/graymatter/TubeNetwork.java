@@ -20,7 +20,7 @@ final class TubeNetwork {
     }
     private static boolean open(MachineEntity core,CoreLogistics.Line line,BlockPos pos){
         var l=core.machineLevel();if(!CoreLogistics.range(core,pos)||!l.hasChunkAt(pos)||l.isOutsideBuildHeight(pos))return false;
-        var t=segment(core,pos);return l.getBlockState(pos).isAir()||t!=null&&t.compatible(core.getBlockPos(),line.tubeToken,line.isolated,ConduitType.of(line.filter),core.creativeCore()||line.bundling);
+        var t=segment(core,pos);return ConstructionSpace.open(l.getBlockState(pos))||t!=null&&t.compatible(core.getBlockPos(),line.tubeToken,line.isolated,ConduitType.of(line.filter),core.creativeCore()||line.bundling);
     }
     private static boolean reused(MachineEntity core,CoreLogistics.Line line,BlockPos pos){var t=segment(core,pos);return t!=null&&t.compatible(core.getBlockPos(),line.tubeToken,line.isolated,ConduitType.of(line.filter),core.creativeCore()||line.bundling);}
     private static int h(BlockPos a,BlockPos b){return Math.abs(a.getX()-b.getX())+Math.abs(a.getY()-b.getY())+Math.abs(a.getZ()-b.getZ());}
@@ -38,14 +38,24 @@ final class TubeNetwork {
             }
             for(Direction d:Direction.values()){
                 BlockPos pos=n.pos().relative(d);if(!open(core,line,pos))continue;
-                int g=n.g()+(planned.contains(pos)||reused(core,line,pos)?4:10)+(n.dir()!=null&&n.dir()!=d?5:0);
+                if(!line.waypoints.isEmpty()&&(!inside(pos,start,goal)||!pos.equals(goal)&&segment(core,pos)!=null&&!own(core,line,pos)))continue;
+                int g=n.g()+((line.waypoints.isEmpty()&&(planned.contains(pos)||reused(core,line,pos)))?4:10)+(n.dir()!=null&&n.dir()!=d?5:0);
                 if(g>MAX_CELLS*15||g>=cost.getOrDefault(pos,Integer.MAX_VALUE))continue;
                 cost.put(pos,g);previous.put(pos,n.pos());q.add(new Node(pos,g,g+h(pos,goal)*4,d));
             }
         }
         return List.of();
     }
-    static List<BlockPos> find(MachineEntity core,CoreLogistics.Line line){return find(core,line,line.from.approach(),line.to.approach(),Set.of());}
+    private static boolean inside(BlockPos p,BlockPos a,BlockPos b){
+        return p.getX()>=Math.min(a.getX(),b.getX())&&p.getX()<=Math.max(a.getX(),b.getX())&&p.getY()>=Math.min(a.getY(),b.getY())&&p.getY()<=Math.max(a.getY(),b.getY())&&p.getZ()>=Math.min(a.getZ(),b.getZ())&&p.getZ()<=Math.max(a.getZ(),b.getZ());
+    }
+    private static List<BlockPos> through(MachineEntity core,CoreLogistics.Line line,BlockPos start,BlockPos goal,Set<BlockPos> planned){
+        if(line.waypoints.isEmpty())return find(core,line,start,goal,planned);
+        var stops=new ArrayList<>(line.waypoints);stops.add(goal);var result=new ArrayList<BlockPos>();result.add(start);
+        for(var stop:stops){var leg=find(core,line,result.getLast(),stop,planned);if(leg.isEmpty()||result.size()+leg.size()-1>MAX_CELLS)return List.of();result.addAll(leg.subList(1,leg.size()));}
+        return List.copyOf(result);
+    }
+    static List<BlockPos> find(MachineEntity core,CoreLogistics.Line line){return through(core,line,line.from.approach(),line.to.approach(),Set.of());}
     private static Direction direction(BlockPos a,BlockPos b){return Direction.fromDelta(b.getX()-a.getX(),b.getY()-a.getY(),b.getZ()-a.getZ());}
     private static void arm(Map<BlockPos,Integer> masks,BlockPos p,Direction d){if(d!=null)masks.merge(p,1<<d.get3DDataValue(),(a,b)->a|b);}
     private static void addPath(Map<BlockPos,Integer> masks,List<BlockPos> cells,CoreLogistics.Endpoint a,CoreLogistics.Endpoint b){
@@ -65,8 +75,8 @@ final class TubeNetwork {
         // Existing same-core channels are inexpensive path candidates; a program owns its own paths.
         var masks=new LinkedHashMap<BlockPos,Integer>();
         var root=line.inputs.getFirst();var first=line.outputs.getFirst();
-        for(var out:line.outputs){var path=find(core,line,root.approach(),out.approach(),masks.keySet());if(path.isEmpty())return Map.of();addPath(masks,path,root,out);if(masks.size()>MAX_CELLS)return Map.of();}
-        for(int i=1;i<line.inputs.size();i++){var in=line.inputs.get(i);var path=find(core,line,in.approach(),first.approach(),masks.keySet());if(path.isEmpty())return Map.of();addPath(masks,path,in,first);if(masks.size()>MAX_CELLS)return Map.of();}
+        for(var out:line.outputs){var path=through(core,line,root.approach(),out.approach(),masks.keySet());if(path.isEmpty())return Map.of();addPath(masks,path,root,out);if(masks.size()>MAX_CELLS)return Map.of();}
+        for(int i=1;i<line.inputs.size();i++){var in=line.inputs.get(i);var path=through(core,line,in.approach(),first.approach(),masks.keySet());if(path.isEmpty())return Map.of();addPath(masks,path,in,first);if(masks.size()>MAX_CELLS)return Map.of();}
         return masks;
     }
     static boolean valid(MachineEntity core,CoreLogistics.Line line){
@@ -78,7 +88,12 @@ final class TubeNetwork {
     static List<Vec3> centers(List<BlockPos> cells){return cells.stream().map(Vec3::atCenterOf).toList();}
     /** Server path within this program's own channel masks. Never traverse unrelated shared arms. */
     static List<Vec3> route(CoreLogistics.Line line){
-        BlockPos start=line.from.approach(),goal=line.to.approach();var masks=line.tubeMasks;
+        var result=new ArrayList<Vec3>();var stops=new ArrayList<>(line.waypoints);stops.add(line.to.approach());BlockPos start=line.from.approach();
+        result.add(Vec3.atCenterOf(start));
+        for(var stop:stops){var leg=routeBetween(line,start,stop);if(leg.isEmpty())return List.of();result.addAll(leg.subList(1,leg.size()));start=stop;}
+        return List.copyOf(result);
+    }
+    private static List<Vec3> routeBetween(CoreLogistics.Line line,BlockPos start,BlockPos goal){var masks=line.tubeMasks;
         if(!masks.containsKey(start)||!masks.containsKey(goal))return List.of();
         var q=new ArrayDeque<BlockPos>();var prev=new HashMap<BlockPos,BlockPos>();q.add(start);prev.put(start,start);
         while(!q.isEmpty()){
@@ -108,7 +123,7 @@ final class TubeNetwork {
         if(line.tubeStage!=READY)return false;
         if(valid(core,line)){line.connection=route(line);return true;}
         if(!UtilityTransport.endpoints(core,line)){line.status="Tube endpoint unavailable";return false;}
-        var masks=plan(core,line);if(masks.isEmpty()){line.status="No clear conduit path (or network too large)";return false;}
+        var masks=plan(core,line);if(masks.isEmpty()){line.status=line.waypoints.isEmpty()?"No clear conduit path (or network too large)":"Manual path blocked; edit waypoints";return false;}
         var cells=List.copyOf(masks.keySet());
         int additional=Math.max(0,cost(cells.size())+PUMP_COST*(int)line.inputs.stream().filter(CoreLogistics.Endpoint::pump).count()-line.tubePaid);if(!fund(core,line,additional))return false;
         var level=core.machineLevel();var old=line.tubeCells;Set<BlockPos> next=new HashSet<>(cells);line.tubeCells=cells;line.tubeMasks=Map.copyOf(masks);
@@ -123,7 +138,7 @@ final class TubeNetwork {
         var ports=CoreLogistics.ports(core,outbound);ports.sort(Comparator.comparingDouble(p->p.getBlockPos().distSqr(l.to.pos())));
         if(!ports.isEmpty()){l.tubePort=ports.getFirst().getBlockPos();return l.tubePort;}
         if(core.creativeCore()||!outbound)for(Direction d:Direction.values()){
-            BlockPos candidate=core.getBlockPos().relative(d);if(core.machineLevel().hasChunkAt(candidate)&&core.machineLevel().getBlockState(candidate).isAir())return candidate;
+            BlockPos candidate=core.getBlockPos().relative(d);if(core.machineLevel().hasChunkAt(candidate)&&ConstructionSpace.open(core.machineLevel().getBlockState(candidate)))return candidate;
         }
         return null;
     }
@@ -161,7 +176,8 @@ final class TubeNetwork {
         int mask=l.tubeMasks.getOrDefault(pos,0);if(mask==0)return false;
         var level=core.machineLevel();
         if(!(level.getBlockEntity(pos) instanceof TubeSegmentEntity)){
-            level.setBlock(pos,Industry.TUBE.get().connectedMask(mask,ConduitType.of(l.filter),false),Block.UPDATE_ALL);
+            var water=level.getFluidState(pos);
+            level.setBlock(pos,Industry.TUBE.get().connectedMask(mask,ConduitType.of(l.filter),false).setValue(TubeSegmentBlock.WATERLOGGED,water.isSource()&&water.getType()==net.minecraft.world.level.material.Fluids.WATER),Block.UPDATE_ALL);
         }
         int intake=0;for(var p:l.inputs)if(p.pump()&&p.approach().equals(pos))intake|=1<<p.face().getOpposite().get3DDataValue();
         if(level.getBlockEntity(pos) instanceof TubeSegmentEntity segment)return segment.assign(core.getBlockPos(),l.tubeToken,mask,ConduitType.of(l.filter),l.isolated,intake,core.creativeCore()||l.bundling);

@@ -8,11 +8,11 @@ import java.util.*;
 public final class TransportPath {
     public static final int MAX_POINTS=200,MAX_SEARCH=7000;
     private record Node(BlockPos pos,int g,int f){}
-    private static boolean open(MachineEntity core,BlockPos p){
+    static boolean open(MachineEntity core,BlockPos p){
         var l=core.machineLevel();if(l==null||!CoreLogistics.range(core,p)||!l.hasChunkAt(p)||l.isOutsideBuildHeight(p))return false;
         var s=l.getBlockState(p);
         if(s.getBlock() instanceof NanoPortBlock)return true; // thin pad leaves its central cell open
-        return s.getFluidState().isEmpty()&&s.getCollisionShape(l,p).isEmpty();
+        return ConstructionSpace.open(s)||s.getFluidState().isEmpty()&&s.getCollisionShape(l,p).isEmpty();
     }
     static boolean clear(MachineEntity core,Vec3 a,Vec3 b){
         int steps=Math.max(1,(int)Math.ceil(a.distanceTo(b)*4));
@@ -59,6 +59,16 @@ public final class TransportPath {
         }
         return List.of();
     }
+    static List<Vec3> leg(MachineEntity core,Vec3 start,BlockPos goal){
+        if(start==null)return List.of();Vec3 end=Vec3.atCenterOf(goal);
+        return clear(core,start,end)?List.of(start,end):List.of();
+    }
+    static List<Vec3> through(MachineEntity core,Vec3 start,List<BlockPos> waypoints,BlockPos goal){
+        if(start==null)return List.of();var result=new ArrayList<Vec3>();result.add(start);
+        var stops=new ArrayList<>(waypoints);stops.add(goal);
+        for(var stop:stops){var leg=leg(core,result.getLast(),stop);if(leg.isEmpty())return List.of();result.add(leg.getLast());}
+        return List.copyOf(result);
+    }
     public static double length(List<Vec3> path){double d=0;for(int i=1;i<path.size();i++)d+=path.get(i-1).distanceTo(path.get(i));return d;}
     public static Vec3 point(List<Vec3> path,double distance){
         if(path.isEmpty())return Vec3.ZERO;if(distance<=0)return path.getFirst();
@@ -66,3 +76,4 @@ public final class TransportPath {
         return path.getLast();
     }
 }
+

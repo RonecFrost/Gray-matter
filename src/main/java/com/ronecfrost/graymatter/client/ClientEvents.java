@@ -62,7 +62,7 @@ public final class ClientEvents {
         hudText(g,mc,"Nanites: "+Supplies.display(mc.player),x+8,y+32,inner,TechUi.TEXT);
         if(LogisticsScreen.selecting()||!ControllerClient.toolUnlocked()){
             hudText(g,mc,LogisticsScreen.selecting()?"LOGISTICS / SELECT ENDPOINT":"No active fabrication program",x+8,y+50,inner,TechUi.ACCENT);
-            hudText(g,mc,LogisticsScreen.selecting()?"Shift+right-click endpoint | R: draft":menuKey+": open tablet",x+8,y+68,inner,TechUi.TEXT);
+            hudText(g,mc,LogisticsScreen.selecting()?LogisticsScreen.selectionHelp():menuKey+": open tablet",x+8,y+68,inner,TechUi.TEXT);
             return;
         }
         BuildShape shape=ControllerClient.tool;
@@ -120,6 +120,15 @@ public final class ClientEvents {
             var draft=LogisticsScreen.heldDraft(mc);var outlines=new ArrayList<SelectionXray.Outline>();
             for(var endpoint:draft.inputs())outlines.add(new SelectionXray.Outline(faceBox(endpoint.pos(),endpoint.face()),.15f,1f,.35f,.95f,false));
             for(var endpoint:draft.outputs())outlines.add(new SelectionXray.Outline(faceBox(endpoint.pos(),endpoint.face()),.15f,.65f,1f,.95f,false));
+            if(!draft.waypoints().isEmpty()||LogisticsScreen.waypointSelection()){
+                var points=new ArrayList<Vec3>();if(draft.source()!=null)points.add(Vec3.atCenterOf(draft.source().relative(draft.sourceFace())));
+                for(var node:draft.waypoints()){points.add(Vec3.atCenterOf(node));outlines.add(new SelectionXray.Outline(new AABB(node).inflate(-.25),1f,.8f,.25f,.95f,false));}
+                if(LogisticsScreen.waypointSelection()){
+                    var target=LogisticsScreen.waypointTarget(mc);points.add(Vec3.atCenterOf(target));outlines.add(new SelectionXray.Outline(new AABB(target).inflate(-.12),1f,.95f,.5f,.95f,false));
+                }
+                if(draft.output()!=null)points.add(Vec3.atCenterOf(draft.output().relative(draft.outputFace())));
+                SelectionXray.path(event.getPoseStack().last().pose(),event.getCamera().getPosition(),points);
+            }
             SelectionXray.render(event.getPoseStack().last().pose(),event.getCamera().getPosition(),outlines);
         }
         if(!holding||!ControllerClient.toolUnlocked()||LogisticsScreen.selecting())return;

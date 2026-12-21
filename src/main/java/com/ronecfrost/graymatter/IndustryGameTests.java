@@ -758,6 +758,33 @@ public final class IndustryGameTests {
         test.assertTrue(ReservoirItem.amount(tank)==8&&ControllerItem.energy(tablet)==8,"One nanite and one FE per placed block, no extra excavation cost");
         test.succeed();
     }
+    @GameTest(template="furnace_test")
+    public static void manualWetRoutes(GameTestHelper test){
+        var level=test.getLevel();var cp=new BlockPos(1,1,1);var src=new BlockPos(2,1,1);var dst=new BlockPos(2,1,2);
+        test.setBlock(cp,Industry.MACHINES.get(Industry.Kind.CREATIVE_CORE).get());test.setBlock(src,Blocks.BARREL);test.setBlock(dst,Blocks.BARREL);
+        var core=(MachineEntity)level.getBlockEntity(test.absolutePos(cp));
+        var source=(net.minecraft.world.Container)level.getBlockEntity(test.absolutePos(src));var output=(net.minecraft.world.Container)level.getBlockEntity(test.absolutePos(dst));
+        var a=test.absolutePos(src.above());var b=test.absolutePos(dst.above());
+        var n1=a.above();var n2=b.above();
+        level.setBlockAndUpdate(a,Blocks.AIR.defaultBlockState());level.setBlockAndUpdate(b,Blocks.AIR.defaultBlockState());
+        level.setBlockAndUpdate(n1,Blocks.WATER.defaultBlockState());level.setBlockAndUpdate(n2,Blocks.AIR.defaultBlockState());
+        var route=RouteDraft.EMPTY.toggle(true,test.absolutePos(src),Direction.UP).toggle(false,test.absolutePos(dst),Direction.UP)
+            .settings("minecraft:stone",2,2,0,true,100,false).addWaypoint(n1).addWaypoint(n2);
+        test.assertTrue(RouteDraft.load(route.save()).equals(route)&&route.named("Wet").waypoints().equals(route.waypoints()),"Ordered waypoints survive draft storage and metadata edits");
+        var owner=java.util.UUID.randomUUID();test.assertTrue(core.logistics.addDraft(owner,route),"Create waypoint tube");
+        var line=core.logistics.lines.getFirst();var cells=TubeNetwork.find(core,line);
+        test.assertTrue(cells.equals(java.util.List.of(a,n1,n2,b)),"Tube cannot shortcut selected nodes");
+        var swim=TransportPath.through(core,net.minecraft.world.phys.Vec3.atCenterOf(a),route.waypoints(),b);
+        test.assertTrue(swim.size()==4&&swim.get(1).equals(net.minecraft.world.phys.Vec3.atCenterOf(n1)),"Courier travels through water and ordered nodes");
+        source.setItem(0,new ItemStack(Items.STONE,2));
+        for(int t=0;t<300;t++)core.logistics.tick(core);
+        test.assertTrue(TubeNetwork.valid(core,line)&&level.getBlockState(n1).getValue(TubeSegmentBlock.WATERLOGGED),"Wet tube forms and retains source water");
+        test.assertTrue(output.getItem(0).getCount()==2,"Items delivered along the manual wet tube");
+        var saved=core.logistics.save(level.registryAccess());core.logistics.load(saved,level.registryAccess());line=core.logistics.lines.getFirst();
+        test.assertTrue(line.waypoints.equals(route.waypoints()),"Completed route retains ordered nodes after reload");
+        test.assertTrue(core.logistics.queueEdit(core,owner,core.logistics.editDraft(line).withWaypoints(java.util.List.of()))&&line.pendingEdit!=null,"Removing waypoints schedules a geometry edit");
+        test.succeed();
+    }
 }
 
 

@@ -4,14 +4,15 @@ import net.minecraft.nbt.*;
 import java.util.*;
 
 /** One saved program has independent lists of endpoint faces and capability-relative slots. */
-public record RouteDraft(List<Port> inputs,List<Port> outputs,String filter,int batch,int target,int reserve,boolean tube,int speed,boolean request,int editingId,String name,int folder,boolean isolated){
-    public static final int MAX_PORTS=8;
+public record RouteDraft(List<Port> inputs,List<Port> outputs,String filter,int batch,int target,int reserve,boolean tube,int speed,boolean request,int editingId,String name,int folder,boolean isolated,List<BlockPos> waypoints){
+    public static final int MAX_PORTS=8,MAX_WAYPOINTS=16;
+    public RouteDraft(List<Port> inputs,List<Port> outputs,String filter,int batch,int target,int reserve,boolean tube,int speed,boolean request,int editingId,String name,int folder,boolean isolated){this(inputs,outputs,filter,batch,target,reserve,tube,speed,request,editingId,name,folder,isolated,List.of());}
     public record Face(BlockPos pos,Direction face){}
     public record Port(BlockPos pos,Direction face,int slot,boolean pump){public Port(BlockPos pos,Direction face,int slot){this(pos,face,slot,false);}}
     public static final RouteDraft EMPTY=new RouteDraft(List.of(),List.of(),"*",16,0,0,false,40,false,0,"",0,false);
     public RouteDraft{
         inputs=request?List.of():List.copyOf(inputs);
-        outputs=List.copyOf(outputs);
+        outputs=List.copyOf(outputs);waypoints=waypoints.stream().distinct().limit(MAX_WAYPOINTS).map(BlockPos::immutable).toList();
     }
     public RouteDraft(BlockPos source,Direction sourceFace,BlockPos output,Direction outputFace,String filter,int batch,int target,int reserve,boolean tube,int speed,boolean request,int sourceSlot,int outputSlot,int editingId,String name,int folder){
         this(source==null?List.of():List.of(new Port(source,sourceFace,sourceSlot)),output==null?List.of():List.of(new Port(output,outputFace,outputSlot)),filter,batch,target,reserve,tube,speed,request,editingId,name,folder,false);
@@ -24,7 +25,7 @@ public record RouteDraft(List<Port> inputs,List<Port> outputs,String filter,int 
     public int sourceSlot(){return inputs.isEmpty()?-1:inputs.getFirst().slot();}
     public int outputSlot(){return outputs.isEmpty()?-1:outputs.getFirst().slot();}
     public boolean contains(boolean input,BlockPos pos,Direction face){return ports(input).stream().anyMatch(v->v.pos().equals(pos)&&v.face()==face); }
-    private RouteDraft withPorts(boolean input,List<Port> values){return new RouteDraft(input?values:inputs,input?outputs:values,filter,batch,target,reserve,tube,speed,request,editingId,name,folder,isolated);}
+    private RouteDraft withPorts(boolean input,List<Port> values){return new RouteDraft(input?values:inputs,input?outputs:values,filter,batch,target,reserve,tube,speed,request,editingId,name,folder,isolated,waypoints);}
     public RouteDraft toggle(boolean input,BlockPos pos,Direction face){return toggle(input,pos,face,false);}
     public RouteDraft toggle(boolean input,BlockPos pos,Direction face,boolean pump){
         var list=new ArrayList<>(ports(input));if(!list.removeIf(p->p.pos().equals(pos)&&p.face()==face)&&list.size()<MAX_PORTS)list.add(new Port(pos,face,-1,input&&pump));
@@ -48,13 +49,17 @@ public record RouteDraft(List<Port> inputs,List<Port> outputs,String filter,int 
         var list=new ArrayList<>(ports(input));if(list.size()>1)Collections.rotate(list,-step);return withPorts(input,list);
     }
     public RouteDraft filter(String item){return settings(item,batch,target,reserve,tube,speed,request);}
-    public RouteDraft settings(String filter,int batch,int target,int reserve,boolean tube,int speed,boolean request){return new RouteDraft(inputs,outputs,filter,batch,target,reserve,request?false:tube,speed,request,editingId,name,folder,isolated);}
+    public RouteDraft settings(String filter,int batch,int target,int reserve,boolean tube,int speed,boolean request){return new RouteDraft(inputs,outputs,filter,batch,target,reserve,request?false:tube,speed,request,editingId,name,folder,isolated,waypoints);}
     public RouteDraft settings(String filter,int batch,int target,int reserve,boolean tube,int speed){return settings(filter,batch,target,reserve,tube,speed,request);}
-    public RouteDraft metadata(int editingId,String name,int folder){return new RouteDraft(inputs,outputs,filter,batch,target,reserve,tube,speed,request,editingId,name,folder,isolated);}
+    public RouteDraft metadata(int editingId,String name,int folder){return new RouteDraft(inputs,outputs,filter,batch,target,reserve,tube,speed,request,editingId,name,folder,isolated,waypoints);}
     public RouteDraft named(String name){return metadata(editingId,name,folder);}
     public RouteDraft inFolder(int folder){return metadata(editingId,name,folder);}
-    public RouteDraft isolation(boolean isolated){return new RouteDraft(inputs,outputs,filter,batch,target,reserve,tube,speed,request,editingId,name,folder,isolated);}
-    public boolean hasWork(){return editingId>0||!inputs.isEmpty()||!outputs.isEmpty()||!filter.equals("*")||!name.isBlank();}
+    public RouteDraft isolation(boolean isolated){return new RouteDraft(inputs,outputs,filter,batch,target,reserve,tube,speed,request,editingId,name,folder,isolated,waypoints);}
+    public RouteDraft withWaypoints(List<BlockPos> nodes){return new RouteDraft(inputs,outputs,filter,batch,target,reserve,tube,speed,request,editingId,name,folder,isolated,nodes);}
+    public RouteDraft addWaypoint(BlockPos p){var nodes=new ArrayList<>(waypoints);if(nodes.size()<MAX_WAYPOINTS&&!nodes.contains(p))nodes.add(p);return withWaypoints(nodes);}
+    public RouteDraft removeWaypoint(int index){var nodes=new ArrayList<>(waypoints);if(index<0)index=nodes.size()-1;if(index>=0&&index<nodes.size())nodes.remove(index);return withWaypoints(nodes);}
+    static List<BlockPos> loadWaypoints(CompoundTag t){return Arrays.stream(t.getLongArray("Waypoints")).limit(MAX_WAYPOINTS).mapToObj(BlockPos::of).distinct().toList();}
+    public boolean hasWork(){return !waypoints.isEmpty()||editingId>0||!inputs.isEmpty()||!outputs.isEmpty()||!filter.equals("*")||!name.isBlank();}
     static ListTag savePorts(List<Port> ports){var list=new ListTag();for(var p:ports){var t=new CompoundTag();t.putLong("Pos",p.pos().asLong());t.putInt("Face",p.face().get3DDataValue());t.putInt("Slot",p.slot());t.putBoolean("Pump",p.pump());list.add(t);}return list;}
     static List<Port> loadPorts(CompoundTag t,String key){
         List<Port> result=new ArrayList<>();Set<Face> seen=new HashSet<>();var list=t.getList(key,Tag.TAG_COMPOUND);
@@ -63,6 +68,6 @@ public record RouteDraft(List<Port> inputs,List<Port> outputs,String filter,int 
     }
     private static List<Port> oldPorts(CompoundTag t,String prefix){return t.contains(prefix)?List.of(new Port(BlockPos.of(t.getLong(prefix)),t.contains(prefix+"Face")?Direction.from3DDataValue(t.getInt(prefix+"Face")):Direction.UP,t.contains(prefix+"Slot")?Math.clamp(t.getInt(prefix+"Slot"),-1,4095):-1)):List.of();}
     CompoundTag save(){var t=new CompoundTag();t.put("Inputs",savePorts(inputs));t.put("Outputs",savePorts(outputs));
-        t.putBoolean("Isolated",isolated);t.putInt("EditingId",editingId);t.putString("Name",name);t.putInt("Folder",folder);t.putString("Filter",filter);t.putInt("Batch",batch);t.putInt("Target",target);t.putInt("Reserve",reserve);t.putBoolean("Tube",tube);t.putInt("Speed",speed);t.putBoolean("Request",request);return t;}
-    static RouteDraft load(CompoundTag t){return new RouteDraft(t.contains("Inputs")?loadPorts(t,"Inputs"):oldPorts(t,"Source"),t.contains("Outputs")?loadPorts(t,"Outputs"):oldPorts(t,"Output"),t.contains("Filter")?t.getString("Filter"):"*",t.contains("Batch")?Math.clamp(t.getInt("Batch"),1,64):16,Math.clamp(t.getInt("Target"),0,1000000),Math.clamp(t.getInt("Reserve"),0,1000000),t.getBoolean("Tube"),t.contains("Speed")?Math.clamp(t.getInt("Speed"),0,100):40,t.getBoolean("Request"),Math.max(0,t.getInt("EditingId")),Objects.requireNonNullElse(ProgramFolders.clean(t.getString("Name"),40),""),Math.max(0,t.getInt("Folder")),t.getBoolean("Isolated"));}
+        t.putLongArray("Waypoints",waypoints.stream().mapToLong(BlockPos::asLong).toArray());t.putBoolean("Isolated",isolated);t.putInt("EditingId",editingId);t.putString("Name",name);t.putInt("Folder",folder);t.putString("Filter",filter);t.putInt("Batch",batch);t.putInt("Target",target);t.putInt("Reserve",reserve);t.putBoolean("Tube",tube);t.putInt("Speed",speed);t.putBoolean("Request",request);return t;}
+    static RouteDraft load(CompoundTag t){return new RouteDraft(t.contains("Inputs")?loadPorts(t,"Inputs"):oldPorts(t,"Source"),t.contains("Outputs")?loadPorts(t,"Outputs"):oldPorts(t,"Output"),t.contains("Filter")?t.getString("Filter"):"*",t.contains("Batch")?Math.clamp(t.getInt("Batch"),1,64):16,Math.clamp(t.getInt("Target"),0,1000000),Math.clamp(t.getInt("Reserve"),0,1000000),t.getBoolean("Tube"),t.contains("Speed")?Math.clamp(t.getInt("Speed"),0,100):40,t.getBoolean("Request"),Math.max(0,t.getInt("EditingId")),Objects.requireNonNullElse(ProgramFolders.clean(t.getString("Name"),40),""),Math.max(0,t.getInt("Folder")),t.getBoolean("Isolated"),loadWaypoints(t));}
 }
