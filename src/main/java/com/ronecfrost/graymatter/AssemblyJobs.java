@@ -23,7 +23,7 @@ public final class AssemblyJobs {
     private static final int MAX_BATCHES=16, GLOBAL_ACTIVE=128;
     private static int particleBudget;
     private record Location(ServerLevel level,BlockPos pos){}
-    private record Placement(Location location,BlockState state,long id){}
+    record Placement(Location location,BlockState state,long id){}
     private static long nextId;
     private static final Map<Location,Long> LIVE=new HashMap<>();
     private static final Map<UUID,ArrayDeque<List<Placement>>> HISTORY=new HashMap<>();
@@ -135,7 +135,7 @@ public final class AssemblyJobs {
         return l.getEntities((net.minecraft.world.entity.Entity)null,new AABB(pos),e->!(e instanceof net.minecraft.world.entity.item.ItemEntity)&&!(e instanceof net.minecraft.world.entity.ExperienceOrb)).isEmpty();
     }
     private static boolean empty(ServerLevel l,BlockPos pos){
-        return l.getBlockState(pos).isAir()&&noBlockingEntities(l,pos);
+        return ConstructionSpace.open(l.getBlockState(pos))&&noBlockingEntities(l,pos);
     }
     private static boolean permitted(ServerPlayer p,BlockPos pos,InteractionHand hand,boolean remote){
         ServerLevel l=p.serverLevel();
@@ -152,16 +152,16 @@ public final class AssemblyJobs {
         return !state.hasBlockEntity()&&state.getFluidState().isEmpty()&&state.getDestroySpeed(l,pos)>=0
             &&!state.is(Blocks.STRUCTURE_VOID)&&!state.is(Blocks.LIGHT)&&!state.is(Blocks.BARRIER)&&!state.is(Blocks.END_PORTAL_FRAME);
     }
-    private static boolean canBuildAt(ServerPlayer p,BlockPos pos,InteractionHand hand,boolean destructive,boolean remote,BlockState desired){
+    static boolean canBuildAt(ServerPlayer p,BlockPos pos,InteractionHand hand,boolean destructive,boolean remote,BlockState desired){
         if(!permitted(p,pos,hand,remote))return false;
         BlockState state=p.serverLevel().getBlockState(pos);
         if(desired!=null&&state.equals(desired))return false;
         if(desired==null&&state.is(GrayMatter.MATERIAL.get()))return false;
-        return state.isAir()?noBlockingEntities(p.serverLevel(),pos):destructive&&mayClear(p,pos,hand,remote);
+        return ConstructionSpace.open(state)?noBlockingEntities(p.serverLevel(),pos):destructive&&mayClear(p,pos,hand,remote);
     }
     private static boolean clearForBuild(ServerPlayer p,Batch batch,BlockPos pos,boolean remote){
         ServerLevel l=p.serverLevel();BlockState state=l.getBlockState(pos);
-        if(state.isAir())return true;
+        if(ConstructionSpace.open(state))return true;
         if(!batch.destructive||!ControllerItem.canAct(p,batch.hand,1)||Supplies.total(p)<=0||!mayClear(p,pos,batch.hand,remote))return false;
         boolean ok;
         if(NaniteBlock.isMaterial(state))ok=reclaim(p,pos,batch.hand,batch.parallel>16,remote);
@@ -175,7 +175,7 @@ public final class AssemblyJobs {
             });
             if(ok){ControllerItem.spendAction(p,batch.hand);Supplies.consume(p,1);for(int n=0;n<16;n+=4)send(l,lattice(pos,n),handPosition(p,batch.hand),6);}
         }
-        if(ok&&l.getBlockState(pos).isAir()){batch.cleared++;return true;}
+        if(ok&&ConstructionSpace.open(l.getBlockState(pos))){batch.cleared++;return true;}
         return false;
     }
     private static boolean canPlace(ServerPlayer p,BlockPos pos,InteractionHand h){
@@ -228,7 +228,7 @@ public final class AssemblyJobs {
                         int mined=0;
                         for(int n=0;n<512&&mined<Math.max(2,b.parallel/4)&&b.clearance.remaining>0;n++){
                             BlockPos pos=b.clearance.take(b.level);if(pos==null){waiting=true;break;}
-                            if(!b.clearance.isAirCell(pos)||b.level.getBlockState(pos).isAir())continue;
+                            if(!b.clearance.isAirCell(pos)||ConstructionSpace.open(b.level.getBlockState(pos)))continue;
                             mined++;
                             if(!clearForBuild(p,b,pos,true))b.clearSkipped++;
                         }
@@ -258,7 +258,7 @@ public final class AssemblyJobs {
                         if(!canBuildAt(p,t.pos,b.hand,b.destructive,true,t.blueprintState)){b.skipped++;tasks.remove();globalActive--;continue;}
                         if(t.age<=Math.max(0,b.duration-5)&&t.age%Math.max(1,b.duration/5)==0)emitWave(b.level,t.pos,t.age,p,b.hand,b.parallel,b.duration);
                         if(++t.age>=b.duration){
-                            if(ControllerItem.canAct(p,b.hand,b.level.getBlockState(t.pos).isAir()?1:2)&&ResourceTankItem.has(p,t.blueprintState)&&Supplies.total(p)>(b.level.getBlockState(t.pos).isAir()?0:1)&&clearForBuild(p,b,t.pos,true)&&finishBlueprint(b.level,t.pos,p,b.hand,t.blueprintState))b.done++;else b.skipped++;
+                            if(ControllerItem.canAct(p,b.hand,ConstructionSpace.open(b.level.getBlockState(t.pos))?1:2)&&ResourceTankItem.has(p,t.blueprintState)&&Supplies.total(p)>(ConstructionSpace.open(b.level.getBlockState(t.pos))?0:1)&&clearForBuild(p,b,t.pos,true)&&finishBlueprint(b.level,t.pos,p,b.hand,t.blueprintState))b.done++;else b.skipped++;
                             tasks.remove();globalActive--;
                         }
                     }
@@ -302,7 +302,7 @@ public final class AssemblyJobs {
                     if(t.age<=Math.max(0,b.duration-5)&&t.age%Math.max(1,b.duration/5)==0)emitWave(b.level,t.pos,t.age,p,b.hand,b.parallel,b.duration);
                     if(++t.age>=b.duration){
                         if(b.inventoryItem!=null){if(finishInventory(p,b,t.pos))b.done++;else b.skipped++;}
-                        else{Placement placed=ControllerItem.canAct(p,b.hand,b.level.getBlockState(t.pos).isAir()?1:2)&&Supplies.total(p)>(b.level.getBlockState(t.pos).isAir()?0:1)&&clearForBuild(p,b,t.pos,false)?finish(b.level,t.pos,p,b.hand):null;if(placed!=null){b.done++;b.placed.add(placed);}else b.skipped++;}
+                        else{Placement placed=ControllerItem.canAct(p,b.hand,ConstructionSpace.open(b.level.getBlockState(t.pos))?1:2)&&Supplies.total(p)>(ConstructionSpace.open(b.level.getBlockState(t.pos))?0:1)&&clearForBuild(p,b,t.pos,false)?finish(b.level,t.pos,p,b.hand):null;if(placed!=null){b.done++;b.placed.add(placed);}else b.skipped++;}
                         tasks.remove();globalActive--;
                     }
                 }
@@ -344,7 +344,7 @@ public final class AssemblyJobs {
         if(!ctx.getClickedPos().equals(pos)||!ctx.canPlace())return false;
         var result=stack.useOn(ctx);
         p.getInventory().setChanged();
-        boolean placed=result.consumesAction()&&!b.level.getBlockState(pos).isAir();if(placed){ControllerItem.spendAction(p,b.hand);Supplies.consume(p,1);}return placed;
+        boolean placed=result.consumesAction()&&!ConstructionSpace.open(b.level.getBlockState(pos));if(placed){ControllerItem.spendAction(p,b.hand);Supplies.consume(p,1);}return placed;
     }
     public static void cancelInventoryPlacement(ServerPlayer p){
         Batch b=BATCHES.get(p.getUUID());if(b!=null&&b.inventoryItem!=null){BATCHES.remove(p.getUUID());message(p,"Placement cancelled; completed blocks retained");}
@@ -385,7 +385,7 @@ public final class AssemblyJobs {
         if(EventHooks.onBlockPlace(p,snap,Direction.UP)){snap.restore();return false;}
         ControllerItem.spendAction(p,hand);ResourceTankItem.consume(p,state);Supplies.consume(p,1);return true;
     }
-    private static Placement finish(ServerLevel l,BlockPos pos,ServerPlayer p,InteractionHand hand){
+    static Placement finish(ServerLevel l,BlockPos pos,ServerPlayer p,InteractionHand hand){
         ItemStack supply=Supplies.find(p,false);
         if(!ControllerItem.canAct(p,hand,1)||supply.isEmpty()||!canPlace(p,pos,hand))return null;
         boolean paid=ReservoirItem.amount(supply)!=Long.MAX_VALUE;
@@ -393,7 +393,7 @@ public final class AssemblyJobs {
         BlockState state=GrayMatter.MATERIAL.get().defaultBlockState().setValue(NaniteBlock.PAID,paid);
         if(!l.setBlock(pos,state,Block.UPDATE_ALL))return null;
         if(EventHooks.onBlockPlace(p,snapshot,Direction.UP)){
-            l.setBlock(pos,Blocks.AIR.defaultBlockState(),Block.UPDATE_ALL);return null;
+            snapshot.restore();return null;
         }
         ControllerItem.spendAction(p,hand);
         if(paid)ReservoirItem.set(supply,ReservoirItem.amount(supply)-1);

@@ -72,7 +72,7 @@ final class BlueprintLibrary {
     static int obstructed(){
         Minecraft mc=Minecraft.getInstance();if(staged==null||mc.level==null)return 0;int n=0;
         int checked=0;
-        for(BlockPos p:staged.plan.blocks().keySet()){if(checked++>=CHECK_LIMIT)break;BlockPos at=staged.origin.offset(p);if(!mc.level.hasChunkAt(at)||!mc.level.getBlockState(at).isAir())n++;}
+        for(BlockPos p:staged.plan.blocks().keySet()){if(checked++>=CHECK_LIMIT)break;BlockPos at=staged.origin.offset(p);if(!mc.level.hasChunkAt(at)||!ConstructionSpace.open(mc.level.getBlockState(at)))n++;}
         return n;
     }
     static void result(int request,boolean accepted){
@@ -179,3 +179,4 @@ final class BlueprintLibrary {
         PacketDistributor.sendToServer(new ControlCommand(7));
     }
 }
+

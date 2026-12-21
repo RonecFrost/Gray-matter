@@ -2,6 +2,7 @@ package com.ronecfrost.graymatter.client;
 
 import java.util.*;
 import com.ronecfrost.graymatter.BlueprintData;
+import com.ronecfrost.graymatter.ConstructionSpace;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.*;
@@ -110,7 +111,7 @@ final class BlueprintRenderer{
         for(var cell:cells){
             BlockPos rel=cell.getKey(),pos=origin.offset(rel);BlockState state=cell.getValue();
             if(Vec3.atCenterOf(pos).distanceToSqr(cam)>128*128)continue;
-            boolean loaded=mc.level.hasChunkAt(pos),conflict=!loaded||!mc.level.getBlockState(pos).isAir();
+            boolean loaded=mc.level.hasChunkAt(pos),conflict=!loaded||!ConstructionSpace.open(mc.level.getBlockState(pos));
             if(conflict&&blocked.size()<MAX_MARKERS)blocked.add(pos);
             List<Quad> faces=quads(mc,state);
             if(faces.isEmpty()){if(fallback.size()<MAX_MARKERS)fallback.add(pos);continue;}
@@ -145,3 +146,4 @@ final class BlueprintRenderer{
         buffer.endBatch(RenderType.lines());
     }
 }
+

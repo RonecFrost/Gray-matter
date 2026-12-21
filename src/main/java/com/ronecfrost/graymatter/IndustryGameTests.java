@@ -733,6 +733,31 @@ public final class IndustryGameTests {
         test.assertTrue(ResearchProject.values().length<64,"Stable bitset has room for all projects");
         test.succeed();
     }
+    @GameTest(template="furnace_test")
+    public static void buildInLiquids(GameTestHelper test){
+        var level=test.getLevel();
+        var water=test.absolutePos(new BlockPos(1,1,1));var lava=test.absolutePos(new BlockPos(2,2,2));
+        var solid=test.absolutePos(new BlockPos(1,1,2));var wet=test.absolutePos(new BlockPos(2,1,1));
+        level.setBlock(water,Blocks.WATER.defaultBlockState(),3);
+        level.setBlock(lava,Blocks.LAVA.defaultBlockState(),3);
+        level.setBlock(solid,Blocks.STONE.defaultBlockState(),3);
+        level.setBlock(wet,Blocks.OAK_FENCE.defaultBlockState().setValue(net.minecraft.world.level.block.state.properties.BlockStateProperties.WATERLOGGED,true),3);
+        test.assertTrue(ConstructionSpace.open(level.getBlockState(water))&&ConstructionSpace.open(level.getBlockState(lava))&&ConstructionSpace.open(Blocks.WATER.defaultBlockState().setValue(net.minecraft.world.level.block.LiquidBlock.LEVEL,4)),"Sources and flowing liquid are open");
+        test.assertTrue(!ConstructionSpace.open(level.getBlockState(solid))&&!ConstructionSpace.open(level.getBlockState(wet)),"Solid and waterlogged blocks remain obstacles");
+        var player=new net.minecraft.server.level.ServerPlayer(level.getServer(),level,
+            new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(),"LiquidBuildTest"),net.minecraft.server.level.ClientInformation.createDefault());
+        player.setPos(water.getX()+.5,water.getY()+3,water.getZ()+.5);
+        var hand=net.minecraft.world.InteractionHand.MAIN_HAND;
+        var tablet=new ItemStack(GrayMatter.CONTROLLER.get());ControllerItem.charge(tablet,10);
+        ControllerItem.install(tablet,ResearchProject.BUILD.bit());player.setItemInHand(hand,tablet);
+        var tank=new ItemStack(GrayMatter.STORAGE.get());ReservoirItem.set(tank,10);player.getInventory().setItem(1,tank);
+        test.assertTrue(AssemblyJobs.canBuildAt(player,water,hand,false,false,null)&&AssemblyJobs.canBuildAt(player,lava,hand,false,false,null),"Ordinary Build accepts both liquids without destructive research");
+        test.assertTrue(!AssemblyJobs.canBuildAt(player,solid,hand,false,false,null)&&!AssemblyJobs.canBuildAt(player,wet,hand,false,false,null),"Ordinary Build does not overwrite solid blocks");
+        test.assertTrue(AssemblyJobs.finish(level,water,player,hand)!=null&&AssemblyJobs.finish(level,lava,player,hand)!=null,"Nanomaterial actually displaces water and lava");
+        test.assertTrue(level.getBlockState(water).is(GrayMatter.MATERIAL.get())&&level.getBlockState(lava).is(GrayMatter.MATERIAL.get()),"Both placed blocks exist");
+        test.assertTrue(ReservoirItem.amount(tank)==8&&ControllerItem.energy(tablet)==8,"One nanite and one FE per placed block, no extra excavation cost");
+        test.succeed();
+    }
 }
 
 

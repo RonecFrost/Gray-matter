@@ -164,7 +164,7 @@ public final class ClientEvents {
                 AABB box=bounds(a,b).inflate(.004).move(-cam.x,-cam.y,-cam.z);
                 LevelRenderer.renderLineBox(pose,buffer.getBuffer(RenderType.lines()),box,red,green,blue,.95f);
             }else for(BlockPos pos:positions){
-                boolean ok=shape==BuildShape.AREA||shape==BuildShape.BLUEPRINT_CAPTURE||(shape==BuildShape.ROTATE||shape==BuildShape.UNMIMIC?mc.level.getBlockState(pos).is(GrayMatter.MIMIC.get()):shape.mining()?!mc.level.getBlockState(pos).isAir()&&!NaniteBlock.isMaterial(mc.level.getBlockState(pos)):shape==BuildShape.MIMIC||shape.removing()?NaniteBlock.isMaterial(mc.level.getBlockState(pos)):ControllerClient.destructiveBuild()||mc.level.getBlockState(pos).isAir());
+                boolean ok=shape==BuildShape.AREA||shape==BuildShape.BLUEPRINT_CAPTURE||(shape==BuildShape.ROTATE||shape==BuildShape.UNMIMIC?mc.level.getBlockState(pos).is(GrayMatter.MIMIC.get()):shape.mining()?!mc.level.getBlockState(pos).isAir()&&!NaniteBlock.isMaterial(mc.level.getBlockState(pos)):shape==BuildShape.MIMIC||shape.removing()?NaniteBlock.isMaterial(mc.level.getBlockState(pos)):ControllerClient.destructiveBuild()||ConstructionSpace.open(mc.level.getBlockState(pos)));
                 float rr=ok?red:1f,gg=ok?green:.18f,bb=ok?blue:.18f;
                 AABB box=new AABB(pos).inflate(.002).move(-cam.x,-cam.y,-cam.z);
                 if(positions.size()<=64)DebugRenderer.renderFilledBox(pose,buffer,box.minX,box.minY,box.minZ,box.maxX,box.maxY,box.maxZ,rr,gg,bb,.12f);
