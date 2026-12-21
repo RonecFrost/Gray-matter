@@ -26,7 +26,7 @@ public record ResearchCommand(int action,int project,String drive,String name) i
             switch(msg.action){
                 case 1->{if(!table)return;status=r.start(project,msg.drive)?"Research scheduled":"Need a valid drive, space or prerequisites";}
                 case 2->{if(!table)return;r.pause(project);status="Research paused";}
-                case 3->{if(!r.completedOn(project,msg.drive))status="Select a completed file on a drive";else if(ControllerItem.install(tablet,project.bit())){p.getInventory().setChanged();status="Program installed";}else status="Need a normal tablet with free storage";}
+                case 3->{if(!r.completedOn(project,msg.drive))status="Select a completed file on a drive";else if(project.tabletTier()>0)status=TabletUpgrade.start(p,tablet,project);else if(ControllerItem.install(tablet,project.bit())){p.getInventory().setChanged();status="Program installed";}else status="Need a normal tablet with free storage";}
                 case 4->{if(tablet.isEmpty()||((ControllerItem)tablet.getItem()).unlocksAllPrograms()||!ControllerItem.allows(tablet,project))status="Carry a normal tablet with this program";else status=r.importProgram(project,msg.drive)?"Program copied to drive":"Select a drive with enough space";}
                 case 6->status=r.delete(project,msg.drive)?"File deleted":"File not found";
                 case 7->{if(ControllerItem.uninstall(tablet,project)){p.getInventory().setChanged();status="Program removed from tablet";}else status="No removable tablet program";}
@@ -37,3 +37,4 @@ public record ResearchCommand(int action,int project,String drive,String name) i
         PacketDistributor.sendToPlayer(p,new ResearchSnapshot(menu.containerId,r.completed,r.active,r.progress.clone(),r.cpu,r.capacity,r.used(),r.racks,r.instant,r.unlimited,ControllerItem.programs(tablet),!tablet.isEmpty(),status,r.snapshot(),ControllerItem.storageCapacity(tablet)));
     });}
 }
+

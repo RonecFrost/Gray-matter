@@ -6,6 +6,7 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.*;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.world.SimpleContainer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.*;
@@ -34,7 +35,8 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
     private String coreName="Nanite Core";
     private boolean needsMigration;
     private int[] portData=new int[6];
-    private long portDataTick=Long.MIN_VALUE;
+    private long portDataTick=Long.MIN_VALUE, networkProgramTick=Long.MIN_VALUE;
+    private long networkProgramMask;
     final SimpleContainer recovery=new SimpleContainer(9){
         @Override public void setChanged(){super.setChanged();MachineEntity.this.setChanged();}
         @Override public boolean stillValid(Player p){return inventory.stillValid(p);}
@@ -406,6 +408,25 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
         return result;
     }
     long storagePrograms(){refreshResearch();return research.completed;}
+    /** Shared read-only catalog of completed files. Rescan once per half-second, not per tablet or action. */
+    long networkPrograms(){
+        if(!isCore()||!(level instanceof ServerLevel))return 0;
+        if(creativeCore())return ResearchProject.creativeAll();
+        long now=level.getGameTime();
+        if(networkProgramTick==Long.MIN_VALUE||now-networkProgramTick>=10||now<networkProgramTick){
+            networkProgramMask=scanNetworkPrograms();networkProgramTick=now;
+        }
+        return networkProgramMask;
+    }
+    long scanNetworkPrograms(){
+        if(!(level instanceof ServerLevel server)||!isCore())return 0;
+        long mask=storagePrograms();int x=worldPosition.getX()>>4,z=worldPosition.getZ()>>4,r=SIGNAL_RANGE/16+1;
+        for(int cx=x-r;cx<=x+r;cx++)for(int cz=z-r;cz<=z+r;cz++){
+            var chunk=server.getChunkSource().getChunkNow(cx,cz);if(chunk==null)continue;
+            for(var be:chunk.getBlockEntities().values())if(be instanceof MachineEntity m&&m.kind()==Industry.Kind.RESEARCH&&inSignalRange(worldPosition,m.worldPosition))mask|=m.storagePrograms();
+        }
+        return mask;
+    }
     private int insertMaterial(String id,int amount,boolean simulate){
         return id.isEmpty()||id.startsWith("!")?0:insertStock(id,amount,simulate);
     }

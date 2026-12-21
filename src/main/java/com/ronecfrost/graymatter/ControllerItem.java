@@ -18,24 +18,54 @@ public final class ControllerItem extends Item {
     public static boolean ready(ItemStack s){return s.getItem() instanceof ControllerItem&&energy(s)>0;}
     public static long programs(ItemStack s){
         if(!(s.getItem() instanceof ControllerItem c))return 0;
-        return c.creative?ResearchProject.creativeAll():data(s).getLong("Programs")&ResearchProject.all();
+        if(c.creative)return ResearchProject.creativeAll();
+        long bits=data(s).getLong("Programs")&ResearchProject.all()&~ResearchProject.upgradeMask();
+        for(var project:ResearchProject.values())if(project.tabletTier()>0&&project.tabletTier()<=tabletTier(s))bits|=project.bit();
+        return bits;
     }
     public static boolean allows(ItemStack s,ResearchProject project){return s.getItem() instanceof ControllerItem&&(programs(s)&project.bit())!=0;}
+    /** Server checks live core permissions; the client receives only a transient display hint. */
+    public static long networkPrograms(Player p,ItemStack s){
+        if(p==null||!ready(s))return 0;
+        var core=linkedCore(p,s);if(core==null)return 0;
+        return p.level().isClientSide?data(s).getLong("NetworkPrograms"):core.networkPrograms();
+    }
+    public static long accessiblePrograms(Player p,ItemStack s){return programs(s)|networkPrograms(p,s);}
+    public static boolean allows(Player p,ItemStack s,ResearchProject project){return (accessiblePrograms(p,s)&project.bit())!=0;}
+    static void syncNetwork(Player p,ItemStack s){
+        if(!(s.getItem() instanceof ControllerItem)||p.level().isClientSide)return;
+        var tag=data(s);long mask=networkPrograms(p,s);if(mask==tag.getLong("NetworkPrograms"))return;
+        if(mask==0)tag.remove("NetworkPrograms");else tag.putLong("NetworkPrograms",mask);
+        s.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.of(tag));
+        p.getInventory().setChanged();
+    }
     public static boolean hasProgram(Player p,ResearchProject project){
         if(p==null)return false;
-        for(int i=0;i<p.getInventory().getContainerSize();i++){ItemStack s=p.getInventory().getItem(i);if(ready(s)&&allows(s,project))return true;}
+        for(int i=0;i<p.getInventory().getContainerSize();i++){ItemStack s=p.getInventory().getItem(i);if(ready(s)&&allows(p,s,project))return true;}
         return false;
     }
-    public static long storageCapacity(ItemStack s){return s.getItem() instanceof ControllerItem c?(c.creative?Long.MAX_VALUE:MemorySize.TIER1):0;}
+    public static int tabletTier(ItemStack s){return s.getItem() instanceof ControllerItem c?(c.creative?4:Math.clamp(data(s).getInt("TabletTier"),1,4)):0;}
+    public static long storageCapacity(ItemStack s){return s.getItem() instanceof ControllerItem c?(c.creative?Long.MAX_VALUE:(long)MemorySize.TIER1<<(tabletTier(s)-1)):0;}
+    public static ResearchProject nextUpgrade(ItemStack s){
+        if(!(s.getItem() instanceof ControllerItem c)||c.creative)return null;
+        int next=tabletTier(s)+1;for(var pr:ResearchProject.values())if(pr.tabletTier()==next)return pr;return null;
+    }
+    static boolean applyUpgrade(ItemStack s,ResearchProject project){
+        if(project==null||nextUpgrade(s)!=project)return false;
+        var tag=data(s);tag.putInt("TabletTier",project.tabletTier());
+        s.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.of(tag));return true;
+    }
     public static int storageUsed(ItemStack s){return ResearchProject.memory(programs(s)&ResearchProject.all());}
     static boolean install(ItemStack s,long programs){
         if(!(s.getItem() instanceof ControllerItem c)||c.creative)return false;
-        long next=(programs(s)|programs)&ResearchProject.all();
+        long requested=programs&ResearchProject.all()&~ResearchProject.upgradeMask();
+        if(requested==0)return false;
+        long next=(programs(s)|requested)&ResearchProject.all()&~ResearchProject.upgradeMask();
         if(ResearchProject.memory(next)>storageCapacity(s))return false;
         var tag=data(s);tag.putLong("Programs",next);s.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.of(tag));return true;
     }
     static boolean uninstall(ItemStack s,ResearchProject p){
-        if(!(s.getItem() instanceof ControllerItem c)||c.creative||!allows(s,p))return false;
+        if(!(s.getItem() instanceof ControllerItem c)||c.creative||p.tabletTier()>0||!allows(s,p))return false;
         var tag=data(s);tag.putLong("Programs",programs(s)&~p.bit());s.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.of(tag));return true;
     }
     static ItemStack findTablet(Player p){
@@ -96,10 +126,10 @@ public final class ControllerItem extends Item {
     static boolean spendProgramAction(Player p,ResearchProject program){
         // Prefer the held device, otherwise use a carried device with this program.
         for(InteractionHand hand:InteractionHand.values()){
-            ItemStack s=p.getItemInHand(hand);if(ready(s)&&allows(s,program))return spendAction(p,hand);
+            ItemStack s=p.getItemInHand(hand);if(ready(s)&&allows(p,s,program))return spendAction(p,hand);
         }
         for(int i=0;i<p.getInventory().getContainerSize();i++){
-            ItemStack s=p.getInventory().getItem(i);if(!ready(s)||!allows(s,program))continue;
+            ItemStack s=p.getInventory().getItem(i);if(!ready(s)||!allows(p,s,program))continue;
             if(p.isCreative())return true;
             boolean ok=spend(s,1);if(ok)p.getInventory().setChanged();return ok;
         }
@@ -107,8 +137,8 @@ public final class ControllerItem extends Item {
     }
     // Only occasional automatic network connection checks; no standby consumption.
     @Override public void inventoryTick(ItemStack s,Level level,net.minecraft.world.entity.Entity entity,int slot,boolean selected){
-        if(level.isClientSide||!(entity instanceof Player p)||energy(s)==0)return;
-        if(level.getGameTime()%20==0)autoLink(p,s);
+        if(level.isClientSide||!(entity instanceof Player p))return;
+        if(level.getGameTime()%10==0){if(ready(s))autoLink(p,s);syncNetwork(p,s);}
     }
     // Charge, stored programs and network changes must not replay the hand equip animation.
     @Override public boolean shouldCauseReequipAnimation(ItemStack oldStack,ItemStack newStack,boolean slotChanged){
@@ -117,7 +147,7 @@ public final class ControllerItem extends Item {
     @Override public boolean isBarVisible(ItemStack s){return !creative;}
     @Override public int getBarWidth(ItemStack s){return (int)Math.round(13.0*energy(s)/CAPACITY);}
     @Override public int getBarColor(ItemStack s){return 0x78c8e0;}
-    static void unbind(ItemStack s){var t=data(s);t.remove("CorePosition");t.remove("CoreDimension");s.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.of(t));}
+    static void unbind(ItemStack s){var t=data(s);t.remove("CorePosition");t.remove("CoreDimension");t.remove("NetworkPrograms");s.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.of(t));}
     public static String linked(ItemStack s){var t=data(s);return t.contains("CorePosition")?t.getString("CoreDimension")+" "+net.minecraft.core.BlockPos.of(t.getLong("CorePosition")).toShortString():"Not connected";}
     public ControllerItem(){this(false);}
     public ControllerItem(boolean creative){super(new Properties().stacksTo(1));this.creative=creative;}
@@ -130,13 +160,13 @@ public final class ControllerItem extends Item {
     }
     static void bind(ItemStack stack,Level level,net.minecraft.core.BlockPos pos){
         var tag=stack.getOrDefault(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.EMPTY).copyTag();
-        tag.putString("CoreDimension",level.dimension().location().toString());tag.putLong("CorePosition",pos.asLong());
+        tag.putString("CoreDimension",level.dimension().location().toString());tag.putLong("CorePosition",pos.asLong());tag.remove("NetworkPrograms");
         stack.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.of(tag));
     }
     @Override public InteractionResult useOn(UseOnContext ctx) {
         if(ctx.getLevel().getBlockEntity(ctx.getClickedPos()) instanceof MachineEntity m &&
             (m.kind()==Industry.Kind.CORE||m.kind()==Industry.Kind.CREATIVE_CORE)){
-            if(!ctx.getLevel().isClientSide&&ready(ctx.getItemInHand())){bind(ctx.getItemInHand(),ctx.getLevel(),ctx.getClickedPos());if(ctx.getPlayer()!=null)ctx.getPlayer().displayClientMessage(Component.literal("Tablet linked to "+m.status()),true);}
+            if(!ctx.getLevel().isClientSide&&ready(ctx.getItemInHand())){bind(ctx.getItemInHand(),ctx.getLevel(),ctx.getClickedPos());if(ctx.getPlayer()!=null)syncNetwork(ctx.getPlayer(),ctx.getItemInHand());if(ctx.getPlayer()!=null)ctx.getPlayer().displayClientMessage(Component.literal("Tablet linked to "+m.status()),true);}
         }
         return InteractionResult.sidedSuccess(ctx.getLevel().isClientSide);
     }
@@ -150,5 +180,6 @@ public final class ControllerItem extends Item {
         lines.add(Component.literal("R: tablet | "+Long.bitCount(programs(stack))+" researched programs"));
     }
 }
+
 
 

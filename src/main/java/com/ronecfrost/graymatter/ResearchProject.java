@@ -32,7 +32,10 @@ public enum ResearchProject {
     POWER_CABLES("Power cabling",false,800,1000,1,0,"redstone",false),
     DATA_CABLES("Data cabling",false,1000,1500,1,1,"tier1_memory",false),
     LIQUID_PIPES("Liquid transport",false,1200,1500,2,2,"water_bucket",false),
-    FLUID_PUMP("Fluid pump",false,600,1000,1,2,"bucket",false);
+    FLUID_PUMP("Fluid pump",false,600,1000,1,2,"bucket",false),
+    TABLET_MEMORY_2("Tablet: 16 GB",true,600,0,0,0,"tier1_memory",false),
+    TABLET_MEMORY_3("Tablet: 32 GB",true,2400,0,1,0,"tier1_memory",false,TABLET_MEMORY_2),
+    TABLET_MEMORY_4("Tablet: 64 GB",true,9600,0,2,0,"tier1_memory",false,TABLET_MEMORY_3);
 
     public final String label,icon; public final boolean hardware,planned;public final int cost,memory,column,row;
     public final ResearchProject[] requires;
@@ -42,7 +45,9 @@ public enum ResearchProject {
     public long bit(){return 1L<<ordinal();}
     public ResearchProject[] dependencies(){return this==LIQUID_PIPES?new ResearchProject[]{FLUID_PUMP}:requires;}
     public boolean prerequisites(long bits){for(var p:dependencies())if((bits&p.bit())==0)return false;return true;}
-    public boolean available(){return this==NANOTUBES||this==REQUESTS||this==FILE_MANAGEMENT||this==POWER_CABLES||this==DATA_CABLES||this==LIQUID_PIPES||this==FLUID_PUMP;}
+    public boolean available(){return this==NANOTUBES||this==REQUESTS||this==FILE_MANAGEMENT||this==POWER_CABLES||this==DATA_CABLES||this==LIQUID_PIPES||this==FLUID_PUMP||tabletTier()>0;}
+    public int tabletTier(){return switch(this){case TABLET_MEMORY_2->2;case TABLET_MEMORY_3->3;case TABLET_MEMORY_4->4;default->0;};}
+    public static long upgradeMask(){return TABLET_MEMORY_2.bit()|TABLET_MEMORY_3.bit()|TABLET_MEMORY_4.bit();}
     public static long all(){long n=0;for(var p:values())if(p.available())n|=p.bit();return n;}
     public static long creativeAll(){long n=0;for(var p:values())if(!p.planned)n|=p.bit();return n;}
     public static int memory(long mask){int n=0;for(var p:values())if((mask&p.bit())!=0)n+=p.memory;return n;}

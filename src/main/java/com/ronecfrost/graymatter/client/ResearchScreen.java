@@ -33,7 +33,7 @@ public final class ResearchScreen extends AbstractContainerScreen<MachineMenu>{
         imageWidth=Math.min(380,width-8);imageHeight=Math.min(230,height-8);
         super.init();x=leftPos;y=topPos;w=imageWidth;h=imageHeight;viewW=w-16;viewH=Math.max(65,h-137);
         button("Drives",x+w-60,y+5,52,18,()->minecraft.setScreen(new DriveScreen(menu,this,driveId)));
-        button("Hardware",x+8,y+28,66,18,()->{hardware=true;scroll=0;selected=ResearchProject.NANOTUBES;});
+        button("Hardware",x+8,y+28,66,18,()->{hardware=true;scroll=0;selected=ResearchProject.TABLET_MEMORY_2;});
         button("Software",x+77,y+28,66,18,()->{hardware=false;scroll=0;selected=ResearchProject.NANOTUBES;});
         search=addRenderableWidget(new EditBox(font,x+149,y+28,w-157,18,Component.literal("Search technology")));
         search.setTextColor(TechUi.TEXT);search.setHint(Component.literal("Search..."));search.setMaxLength(40);search.setValue(query);
@@ -84,9 +84,8 @@ public final class ResearchScreen extends AbstractContainerScreen<MachineMenu>{
             if(active(p))TechUi.meter(g,bx+3,by+bh-5,85,5,progress(p),p.cost,c,false);
         }
         g.disableScissor();
-        g.drawCenteredString(font,hardware?"HARDWARE  |  No projects yet":"SOFTWARE / SYSTEMS & LOGISTICS",x+w/2,y+53+viewH,TechUi.MUTED);
+        g.drawCenteredString(font,hardware?"HARDWARE / TABLET MEMORY":"SOFTWARE / SYSTEMS & LOGISTICS",x+w/2,y+53+viewH,TechUi.MUTED);
         int dy=y+h-70;
-        if(hardware){g.drawString(font,"No hardware research currently available.",x+8,dy,TechUi.MUTED,false);return;}
         g.drawString(font,font.plainSubstrByWidth(selected.label,w-100),x+8,dy,TechUi.ACCENT,false);
         String info=selected.planned?"Future upgrade":completed(selected)?"Completed":String.format(Locale.ROOT,"%,d / %,d RU | %s",progress(selected),selected.cost,MemorySize.format(selected.memory));
         g.drawString(font,font.plainSubstrByWidth(info,w-100),x+8,dy+11,TechUi.TEXT,false);
@@ -96,11 +95,13 @@ public final class ResearchScreen extends AbstractContainerScreen<MachineMenu>{
     @Override protected void renderLabels(GuiGraphics g,int mx,int my){}
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
         if(run!=null){run.setMessage(Component.literal(active(selected)?"Pause":completed(selected)?"Complete":selected.planned?"Planned":"Research"));
-            run.active=state!=null&&!hardware&&selected.available()&&!selected.planned&&!completed(selected)&&(active(selected)||selected.prerequisites(state.completed()));driveChoice.setMessage(Component.literal(font.plainSubstrByWidth("Save: "+driveName(),75)));driveChoice.active=state!=null&&!state.drives().isEmpty();download.active=state!=null&&!hardware&&state.hasTablet()&&completed(selected);upload.active=state!=null&&!hardware&&state.hasTablet()&&(state.tablet()&selected.bit())!=0;}
+            run.active=state!=null&&selected.available()&&!selected.planned&&!completed(selected)&&(active(selected)||selected.prerequisites(state.completed()));driveChoice.setMessage(Component.literal(font.plainSubstrByWidth("Save: "+driveName(),75)));driveChoice.active=state!=null&&!state.drives().isEmpty();download.setMessage(Component.literal(selected.tabletTier()>0?"Upgrade tablet":"Install to tablet"));
+            download.active=state!=null&&state.hasTablet()&&state.tabletCapacity()!=Long.MAX_VALUE&&completed(selected)&&(selected.tabletTier()==0||state.tabletCapacity()==((long)MemorySize.TIER1<<(selected.tabletTier()-2)));
+            upload.active=state!=null&&state.hasTablet()&&(state.tablet()&selected.bit())!=0;}
         super.render(g,mx,my,partial);
         if(mx>=x+8&&mx<x+w-8&&my>=y+49&&my<y+49+viewH){
             for(var p:ResearchProject.values())if(p.available()&&p.hardware==hardware&&mx>=nx(p)&&mx<nx(p)+91&&my>=ny(p)&&my<ny(p)+nh()){
-                List<Component> lines=new ArrayList<>();lines.add(Component.literal(p.label));lines.add(Component.literal(p==ResearchProject.NANOTUBES?"Permanent item tubes; 5 N per stack":p==ResearchProject.REQUESTS?"Output-only exact inventory requests":p==ResearchProject.FILE_MANAGEMENT?"Universal program folders and organization":p==ResearchProject.POWER_CABLES?"Transmit Forge Energy between machines":p==ResearchProject.DATA_CABLES?"Connect remote racks, cores and research":p==ResearchProject.LIQUID_PIPES?"Transfer fluids and cool server racks":p==ResearchProject.FLUID_PUMP?"Form a nanite intake at a liquid source":""));lines.add(Component.literal(p.planned?"Not yet implemented":p.cost+" RU | "+MemorySize.format(p.memory)));for(var req:p.dependencies())lines.add(Component.literal((completed(req)?"Complete: ":"Requires: ")+req.label));g.renderComponentTooltip(font,lines,mx,my);break;
+                List<Component> lines=new ArrayList<>();lines.add(Component.literal(p.label));lines.add(Component.literal(p==ResearchProject.NANOTUBES?"Permanent item tubes; 5 N per stack":p==ResearchProject.REQUESTS?"Output-only exact inventory requests":p==ResearchProject.FILE_MANAGEMENT?"Universal program folders and organization":p==ResearchProject.POWER_CABLES?"Transmit Forge Energy between machines":p==ResearchProject.DATA_CABLES?"Connect remote racks, cores and research":p==ResearchProject.LIQUID_PIPES?"Transfer fluids and cool server racks":p==ResearchProject.FLUID_PUMP?"Form a nanite intake at a liquid source":p.tabletTier()>0?"Permanent upgrade | deploy 10 N, consume 1 N":""));lines.add(Component.literal(p.planned?"Not yet implemented":p.cost+" RU | "+MemorySize.format(p.memory)));for(var req:p.dependencies())lines.add(Component.literal((completed(req)?"Complete: ":"Requires: ")+req.label));g.renderComponentTooltip(font,lines,mx,my);break;
             }
         }
     }

@@ -31,7 +31,7 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
     private static int utilityMask(ServerPlayer p,MachineEntity core){int mask=0;for(var type:ConduitType.values())if(type!=ConduitType.ITEMS&&unlocked(p,core,type.research()))mask|=1<<type.ordinal();return mask;}
     private static boolean unlocked(ServerPlayer p,MachineEntity core,ResearchProject project){
         var tablet=p.getMainHandItem().getItem() instanceof ControllerItem?p.getMainHandItem():p.getOffhandItem();
-        return core!=null&&(core.creativeCore()||ControllerItem.allows(tablet,project)||(core.storagePrograms()&project.bit())!=0);
+        return core!=null&&(core.creativeCore()||ControllerItem.allows(p,tablet,project)||(core.networkPrograms()&project.bit())!=0);
     }
     private static boolean settingsValid(LogisticsCommand m){return m.batch>=1&&m.batch<=64&&m.target>=0&&m.target<=1000000&&m.reserve>=0&&m.reserve<=1000000;}
     private static boolean endpoint(ServerPlayer p,MachineEntity core,CoreLogistics.Endpoint e,net.minecraft.world.item.ItemStack tablet,boolean near){return endpoint(p,core,e,tablet,near,ConduitType.ITEMS,true);}

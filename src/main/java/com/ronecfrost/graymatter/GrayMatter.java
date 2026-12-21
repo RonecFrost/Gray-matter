@@ -57,6 +57,9 @@ public final class GrayMatter {
             }).build());
         NeoForge.EVENT_BUS.addListener(Industry::portInteract);
         NeoForge.EVENT_BUS.addListener(AssemblyJobs::tick);
+        NeoForge.EVENT_BUS.addListener(TabletUpgrade::tick);
+        NeoForge.EVENT_BUS.addListener(TabletUpgrade::logout);
+        NeoForge.EVENT_BUS.addListener(TabletUpgrade::stopping);
         NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST,ItemTransport::drops);
         NeoForge.EVENT_BUS.addListener(ItemTransport::joined);
         NeoForge.EVENT_BUS.addListener(ItemTransport::logout);
@@ -69,4 +72,5 @@ public final class GrayMatter {
         NeoForge.EVENT_BUS.addListener(Movement::shutdown);
     }
 }
+
 

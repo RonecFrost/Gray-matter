@@ -29,10 +29,15 @@ public record CoreCommand(int action,BlockPos pos,String name) implements Custom
         ItemStack tablet=held(p);if(!ControllerItem.ready(tablet))return;
         var level=p.serverLevel();
         if(m.action==2&&inRange(p,m.pos)&&level.hasChunkAt(m.pos)&&level.getBlockEntity(m.pos) instanceof MachineEntity core&&core.isCore()){
-            ControllerItem.bind(tablet,level,m.pos);p.getInventory().setChanged();
+            ControllerItem.bind(tablet,level,m.pos);ControllerItem.syncNetwork(p,tablet);p.getInventory().setChanged();
         }else if(m.action==3){ControllerItem.unbind(tablet);if(ControllerItem.autoConnect(tablet))ControllerItem.toggleAuto(tablet);p.getInventory().setChanged();}
         else if(m.action==4&&inRange(p,m.pos)&&level.hasChunkAt(m.pos)&&level.getBlockEntity(m.pos) instanceof MachineEntity core&&core.isCore()){ControllerItem.setHome(tablet,level,m.pos);p.getInventory().setChanged();}
         else if(m.action==5){ControllerItem.toggleAuto(tablet);p.getInventory().setChanged();}
+        if(m.action==6){
+            var project=ControllerItem.nextUpgrade(tablet);
+            String status=project!=null&&(ControllerItem.networkPrograms(p,tablet)&project.bit())!=0?TabletUpgrade.start(p,tablet,project):"Research the next tablet upgrade on this network";
+            p.displayClientMessage(net.minecraft.network.chat.Component.literal(status),true);return;
+        }
         if(m.action<1||m.action>5)return;
         // Loaded chunks only; no scanning individual blocks or forcing chunks to load.
         int x=p.getBlockX()>>4,z=p.getBlockZ()>>4,r=MachineEntity.SIGNAL_RANGE/16+1;
@@ -47,4 +52,5 @@ public record CoreCommand(int action,BlockPos pos,String name) implements Custom
         PacketDistributor.sendToPlayer(p,new CoreList(entries.stream().limit(128).toList(),ControllerItem.linked(tablet)));
     });}
 }
+
 

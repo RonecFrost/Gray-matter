@@ -81,9 +81,10 @@ public final class DriveScreen extends Screen {
         }
         text(g,message.isEmpty()?"Click a file to manage it":message,rx,y+h-28,rw,message.isEmpty()?TechUi.MUTED:TechUi.AMBER);
         boolean tablet=state!=null&&state.hasTablet()&&state.tabletCapacity()!=Long.MAX_VALUE;
-        rename.active=d!=null;install.active=d!=null&&tablet&&(d.completed()&project.bit())!=0;
+        rename.active=d!=null;install.setMessage(Component.literal(project.tabletTier()>0?"Upgrade tablet":"Install file"));
+        install.active=d!=null&&tablet&&(d.completed()&project.bit())!=0&&(project.tabletTier()==0||state.tabletCapacity()==((long)MemorySize.TIER1<<(project.tabletTier()-2)));
         copy.active=d!=null&&tablet&&(state.tablet()&project.bit())!=0;
-        delete.active=d!=null&&(d.files()&project.bit())!=0;uninstall.active=tablet&&(state.tablet()&project.bit())!=0;
+        delete.active=d!=null&&(d.files()&project.bit())!=0;uninstall.active=tablet&&project.tabletTier()==0&&(state.tablet()&project.bit())!=0;
         delete.setMessage(Component.literal(confirmDelete?"Confirm delete":"Delete file"));
         uninstall.setMessage(Component.literal(confirmUninstall?"Confirm remove":"Remove from tablet"));
         super.render(g,mx,my,partial);
@@ -97,3 +98,4 @@ public final class DriveScreen extends Screen {
     }
     @Override public boolean mouseScrolled(double mx,double my,double dx,double dy){if(dy!=0){if(mx<x+lw+4&&state!=null)page=Math.clamp(page+(dy>0?-1:1),0,Math.max(0,(state.drives().size()-1)/rows));else filePage=Math.clamp(filePage+(dy>0?-1:1),0,Math.max(0,(projects.size()-1)/Math.max(1,(h-149)/26)));return true;}return super.mouseScrolled(mx,my,dx,dy);}
 }
+

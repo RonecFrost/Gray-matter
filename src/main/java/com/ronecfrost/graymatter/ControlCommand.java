@@ -25,12 +25,13 @@ public record ControlCommand(int action) implements CustomPacketPayload {
             InteractionHand h=p.getMainHandItem().getItem() instanceof ControllerItem?InteractionHand.MAIN_HAND:
                 p.getOffhandItem().getItem() instanceof ControllerItem?InteractionHand.OFF_HAND:null;
             if(h==null||p.isSpectator())return;
-            if(m.action==2&&ControllerItem.ready(p.getItemInHand(h))&&ControllerItem.allows(p.getItemInHand(h),ResearchProject.BUILD))AssemblyJobs.undo(p,h);
+            if(m.action==2&&ControllerItem.ready(p.getItemInHand(h))&&ControllerItem.allows(p,p.getItemInHand(h),ResearchProject.BUILD))AssemblyJobs.undo(p,h);
             if(m.action==3)AssemblyJobs.cancelMining(p);
             if(m.action==6)AssemblyJobs.cancelInventoryPlacement(p);
             if(m.action==7){BlueprintCommand.cancel(p);AssemblyJobs.cancelBlueprint(p);}
         });
     }
 }
+
 
 

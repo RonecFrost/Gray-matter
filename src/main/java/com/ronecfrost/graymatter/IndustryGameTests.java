@@ -198,10 +198,49 @@ public final class IndustryGameTests {
         test.assertTrue(ControllerItem.uninstall(tablet,ResearchProject.NANOTUBES)&&ControllerItem.storageUsed(tablet)==0,"Remove tablet file");
         var creative=new ItemStack(GrayMatter.CREATIVE_CONTROLLER.get());
         test.assertTrue(ControllerItem.allows(creative,ResearchProject.BUILD)&&ControllerItem.allows(creative,ResearchProject.REQUESTS),"Creative tablet retains all test apps");
-        test.assertTrue(Long.bitCount(ResearchProject.all())==7&&ResearchProject.FILE_MANAGEMENT.cost==200&&ResearchProject.FILE_MANAGEMENT.memory==700,"Universal file management costs 200 RU and 700 MB");
+        test.assertTrue(Long.bitCount(ResearchProject.all())==10&&ResearchProject.FILE_MANAGEMENT.cost==200&&ResearchProject.FILE_MANAGEMENT.memory==700,"Universal file management costs 200 RU and 700 MB");
         r.instant=true;
         test.assertTrue(r.start(ResearchProject.FILE_MANAGEMENT,d)&&r.completedOn(ResearchProject.FILE_MANAGEMENT,d),"File management research is a normal stored program");
         test.assertTrue(ControllerItem.install(tablet,ResearchProject.FILE_MANAGEMENT.bit())&&ControllerItem.storageUsed(tablet)==700,"File management installed on tablet requires 700 MB");
+        test.succeed();
+    }
+    @GameTest(template="furnace_test")
+    public static void tabletMemoryUpgrades(GameTestHelper test){
+        var tablet=new ItemStack(GrayMatter.CONTROLLER.get());
+        test.assertTrue(ControllerItem.storageCapacity(tablet)==8000&&ControllerItem.nextUpgrade(tablet)==ResearchProject.TABLET_MEMORY_2,"Tablet begins at 8 GB");
+        test.assertTrue(!ControllerItem.install(tablet,ResearchProject.TABLET_MEMORY_2.bit())&&!ControllerItem.applyUpgrade(tablet,ResearchProject.TABLET_MEMORY_3),"Normal file install and skipped tiers cannot upgrade hardware");
+        test.assertTrue(ControllerItem.install(tablet,ResearchProject.REQUESTS.bit()),"Install 4 GB program");
+        test.assertTrue(ControllerItem.applyUpgrade(tablet,ResearchProject.TABLET_MEMORY_2)&&ControllerItem.storageCapacity(tablet)==16000&&ControllerItem.storageUsed(tablet)==4000,"Permanent 16 GB with no file footprint");
+        test.assertTrue(!ControllerItem.uninstall(tablet,ResearchProject.TABLET_MEMORY_2)&&!ControllerItem.applyUpgrade(tablet,ResearchProject.TABLET_MEMORY_2),"Cannot remove or repeat installed tier");
+        var loaded=ItemStack.parseOptional(test.getLevel().registryAccess(),tablet.saveOptional(test.getLevel().registryAccess()));
+        test.assertTrue(ControllerItem.storageCapacity(loaded)==16000&&ControllerItem.allows(loaded,ResearchProject.REQUESTS),"Upgrade and local files persist");
+        test.assertTrue(ControllerItem.applyUpgrade(loaded,ResearchProject.TABLET_MEMORY_3)&&ControllerItem.applyUpgrade(loaded,ResearchProject.TABLET_MEMORY_4)&&ControllerItem.storageCapacity(loaded)==64000&&ControllerItem.nextUpgrade(loaded)==null,"32 GB and 64 GB tiers are sequential");
+        test.assertTrue(ResearchProject.TABLET_MEMORY_3.memory==0&&!ResearchProject.TABLET_MEMORY_3.prerequisites(0),"Research has zero storage and prerequisite");
+        test.succeed();
+    }
+    @GameTest(template="furnace_test")
+    public static void localResearchCatalog(GameTestHelper test){
+        var level=test.getLevel();BlockPos cp=new BlockPos(1,1,1),tp=new BlockPos(3,1,1),rp=new BlockPos(3,1,2);
+        test.setBlock(cp,Industry.MACHINES.get(Industry.Kind.CORE).get());test.setBlock(tp,Industry.researchBlock());test.setBlock(rp,Industry.MACHINES.get(Industry.Kind.RACK).get());
+        var core=(MachineEntity)level.getBlockEntity(test.absolutePos(cp));var table=(MachineEntity)level.getBlockEntity(test.absolutePos(tp));var rack=(MachineEntity)level.getBlockEntity(test.absolutePos(rp));
+        rack.itemCapability().insertItem(0,new ItemStack(Industry.PARTS.get("tier1_memory").get()),false);table.refreshResearch();
+        test.assertTrue(table.research.importProgram(ResearchProject.TABLET_MEMORY_3,""),"Store plan on disconnected research table");
+        test.assertTrue((core.storagePrograms()&ResearchProject.TABLET_MEMORY_3.bit())==0&&(core.scanNetworkPrograms()&ResearchProject.TABLET_MEMORY_3.bit())!=0,"Core sees table files by signal range, without a data cable");
+        var stack=rack.itemCapability().extractItem(0,1,false);
+        test.assertTrue(!stack.isEmpty()&&(core.scanNetworkPrograms()&ResearchProject.TABLET_MEMORY_3.bit())==0,"Ejecting memory revokes shared file");
+        test.succeed();
+    }
+    @GameTest(template="furnace_test")
+    public static void tabletUpgradeNaniteEscrow(GameTestHelper test){
+        var level=test.getLevel();BlockPos cp=new BlockPos(1,1,1),pp=new BlockPos(2,1,1),tp=pp.below();
+        test.setBlock(cp,Industry.MACHINES.get(Industry.Kind.CORE).get());test.setBlock(tp,Industry.MACHINES.get(Industry.Kind.NANITE_TANK).get());test.setBlock(pp,Industry.MACHINES.get(Industry.Kind.PORT).get());
+        var core=(MachineEntity)level.getBlockEntity(test.absolutePos(cp));var port=(MachineEntity)level.getBlockEntity(test.absolutePos(pp));
+        test.assertTrue(port.insertNanites(10)==10,"Supply initial deployment");
+        var supply=TabletUpgrade.reserve(core,test.absolutePos(pp.above()));
+        test.assertTrue(supply!=null&&supply.port().equals(test.absolutePos(pp))&&port.simulateNanites(10)==0,"Reserve ten from local port");
+        test.assertTrue(TabletUpgrade.restore(core,supply,false)==0&&port.simulateNanites(10)==10,"Cancellation returns all ten");
+        supply=TabletUpgrade.reserve(core,test.absolutePos(pp.above()));
+        test.assertTrue(supply!=null&&TabletUpgrade.restore(core,supply,true)==0&&port.simulateNanites(10)==9,"Successful upgrade consumes exactly one");
         test.succeed();
     }
     @GameTest(template="furnace_test")

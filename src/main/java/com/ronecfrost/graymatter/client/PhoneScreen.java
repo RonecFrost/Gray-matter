@@ -16,7 +16,7 @@ public final class PhoneScreen extends Screen {
     private final List<App> apps=new ArrayList<>();
     private List<CoreList.Entry> networks=List.of();
     private String linked="Not connected",home="No home core",query="";
-    private boolean drawer,waiting,auto,network;private int clock;
+    private boolean drawer,waiting,auto,network;private int clock;private long availablePrograms;private ResearchProject upgrade;
     private int x,y,w,h,cols,cellW,cellH,netPage,netRows;
     private EditBox search;
     public PhoneScreen(){super(Component.literal("Nanite Tablet"));}
@@ -29,11 +29,15 @@ public final class PhoneScreen extends Screen {
             p.home=ControllerItem.home(p.tablet());p.auto=ControllerItem.autoConnect(p.tablet());
         }
     }
-    private void push(String name,ResearchProject program,ItemStack icon,Runnable fn){if(program==null||ControllerItem.allows(tablet(),program))apps.add(new App(name,program,icon,fn));}
+    private ResearchProject availableUpgrade(){
+        var next=ControllerItem.nextUpgrade(tablet());
+        return next!=null&&(ControllerItem.networkPrograms(minecraft.player,tablet())&next.bit())!=0?next:null;
+    }
+    private void push(String name,ResearchProject program,ItemStack icon,Runnable fn){if(program==null||ControllerItem.allows(minecraft.player,tablet(),program))apps.add(new App(name,program,icon,fn));}
     private void app(String name,ResearchProject program,ToolWheel.Page page){push(name,program,new ItemStack(program.iconItem()),()->minecraft.setScreen(new ToolWheel(page)));}
     @Override protected void init(){
         w=Math.min(286,width-8);h=Math.min(240,height-8);x=(width-w)/2;y=(height-h)/2;
-        var stack=tablet();linked=ControllerItem.linked(stack);home=ControllerItem.home(stack);auto=ControllerItem.autoConnect(stack);network=ControllerItem.hasNetwork(minecraft.player,stack);
+        var stack=tablet();linked=ControllerItem.linked(stack);home=ControllerItem.home(stack);auto=ControllerItem.autoConnect(stack);network=ControllerItem.hasNetwork(minecraft.player,stack);availablePrograms=ControllerItem.accessiblePrograms(minecraft.player,stack);upgrade=availableUpgrade();
         addRenderableWidget(TechUi.button(Component.literal(drawer?"Apps":"Networks v"),b->{if(search!=null)query=search.getValue();drawer=!drawer;rebuildWidgets();if(drawer)request(1,BlockPos.ZERO);}).bounds(x+w-94,y+7,85,20).build());
         addRenderableWidget(TechUi.button(Component.literal("Close"),b->onClose()).bounds(x+8,y+h-25,46,18).build());
         if(drawer){
@@ -49,6 +53,9 @@ public final class PhoneScreen extends Screen {
             return;
         }
         search=null;
+        if(upgrade!=null)addRenderableWidget(TechUi.button(Component.literal("Upgrade "+MemorySize.format((long)MemorySize.TIER1<<(upgrade.tabletTier()-1))),b->{
+            PacketDistributor.sendToServer(new CoreCommand(6,BlockPos.ZERO,""));minecraft.setScreen(null);
+        }).bounds(x+w-96,y+h-25,88,18).build());
         apps.clear();
         if(network)push("Logistics",null,new ItemStack(Items.HOPPER),()->minecraft.setScreen(new LogisticsScreen()));
         app("Build",ResearchProject.BUILD,ToolWheel.Page.BUILD);
@@ -83,7 +90,7 @@ public final class PhoneScreen extends Screen {
             g.drawCenteredString(font,font.plainSubstrByWidth(app.name,bw-4),bx+bw/2,by+bh-11,TechUi.TEXT);
         }
     }
-    @Override public void tick(){if(++clock%10==0){var stack=tablet();boolean available=ControllerItem.hasNetwork(minecraft.player,stack);linked=available?ControllerItem.linked(stack):"Not connected";home=ControllerItem.home(stack);if(!drawer&&available!=network)rebuildWidgets();}}
+    @Override public void tick(){if(++clock%10==0){var stack=tablet();boolean available=ControllerItem.hasNetwork(minecraft.player,stack);linked=available?ControllerItem.linked(stack):"Not connected";home=ControllerItem.home(stack);if(!drawer&&(available!=network||availablePrograms!=ControllerItem.accessiblePrograms(minecraft.player,stack)||upgrade!=availableUpgrade()))rebuildWidgets();}}
     @Override public boolean isPauseScreen(){return false;}
     @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial){}
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
@@ -109,9 +116,11 @@ public final class PhoneScreen extends Screen {
             if(list.isEmpty()&&!waiting)g.drawString(font,ready()?"No matching networks":"Hold a charged tablet",x+12,y+80,TechUi.AMBER,false);
             g.drawCenteredString(font,(netPage+1)+"/"+Math.max(1,(list.size()+netRows-1)/netRows),x+w/2,y+h-19,TechUi.MUTED);
         }else{
-            g.drawString(font,font.plainSubstrByWidth("Link: "+linked,w-16),x+8,y+34,TechUi.MUTED,false);
+            long shared=ControllerItem.networkPrograms(minecraft.player,stack)&~ControllerItem.programs(stack);
+            String suffix=network?" | "+Long.bitCount(shared)+" shared":"";
+            g.drawString(font,font.plainSubstrByWidth("Link: "+linked,w-16-font.width(suffix))+suffix,x+8,y+34,TechUi.MUTED,false);
             if(apps.isEmpty())g.drawCenteredString(font,"Connect to a core or install programs",x+w/2,y+118,TechUi.MUTED);
-            g.drawCenteredString(font,"Nanites: "+Supplies.display(minecraft.player),x+w/2,y+h-18,TechUi.TEXT);
+            g.drawCenteredString(font,font.plainSubstrByWidth("Nanites: "+Supplies.display(minecraft.player),upgrade==null?w-110:w-156),upgrade==null?x+w/2:x+54+(w-150)/2,y+h-18,TechUi.TEXT);
         }
         super.render(g,mx,my,partial);
     }
@@ -134,3 +143,4 @@ public final class PhoneScreen extends Screen {
         return super.keyPressed(key,scan,mods);
     }
 }
+

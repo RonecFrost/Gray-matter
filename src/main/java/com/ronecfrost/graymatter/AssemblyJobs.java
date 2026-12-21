@@ -43,7 +43,7 @@ public final class AssemblyJobs {
         boolean mining,mimicking,autoGather,destructive;
         BlueprintWork blueprint;
         ClearanceWork clearance;
-        int nextReport;
+        int nextReport;long requiredPrograms;
         net.minecraft.resources.ResourceLocation inventoryItem;
         Direction placementFace=Direction.UP;
         int mimicAction;
@@ -200,7 +200,7 @@ public final class AssemblyJobs {
         if(shape.mining()&&Supplies.total(p)<=0){message(p,"Need available nanites");return;}
         if(!remove&&Supplies.total(p)<eligible.size()){message(p,"Not enough nanites: "+eligible.size()+" required");return;}
         if(remove&&shape!=BuildShape.MINE&&Supplies.find(p,true).isEmpty()&&Supplies.find(p,false).isEmpty()){message(p,"No compatible reservoir");return;}
-        Batch batch=new Batch(p,hand,remove,eligible,speed);batch.mining=shape.mining();batch.autoGather=autoGather;batch.destructive=destructive;BATCHES.put(p.getUUID(),batch);
+        Batch batch=new Batch(p,hand,remove,eligible,speed);batch.requiredPrograms=ResearchProject.forTool(shape,false).bit()|(destructive?ResearchProject.DESTRUCTIVE.bit():0);batch.mining=shape.mining();batch.autoGather=autoGather;batch.destructive=destructive;BATCHES.put(p.getUUID(),batch);
         message(p,(batch.mining?"Mining ":remove?"Reclaiming ":destructive?"Replacing / assembling ":"Assembling ")+eligible.size()+" blocks");
     }
     public static void tick(ServerTickEvent.Post event){
@@ -215,9 +215,10 @@ public final class AssemblyJobs {
                 remember(entry.getKey(),b);globalActive-=b.active.size();it.remove();continue;
             }
             // Switching tools cancels outstanding work safely; completed blocks remain.
-            if(!ControllerItem.ready(p.getItemInHand(b.hand))){
-                message(p,"Nanite operation cancelled");remember(entry.getKey(),b);globalActive-=b.active.size();it.remove();continue;
+            if(!ControllerItem.ready(p.getItemInHand(b.hand))||(ControllerItem.accessiblePrograms(p,p.getItemInHand(b.hand))&b.requiredPrograms)!=b.requiredPrograms){
+                message(p,"Nanite operation cancelled | tablet or program unavailable");remember(entry.getKey(),b);globalActive-=b.active.size();it.remove();continue;
             }
+            if(b.autoGather&&!ControllerItem.allows(p,p.getItemInHand(b.hand),ResearchProject.GATHER))b.autoGather=false;
             if(b.blueprint!=null){
                 boolean ready=ResourceTankItem.available(p)&&Supplies.total(p)>0;
                 if(b.clearance!=null&&b.clearance.remaining>0){
@@ -325,7 +326,7 @@ public final class AssemblyJobs {
         if(eligible.isEmpty()){message(p,"No empty placement positions");return;}
         // Base-up order for gravity blocks and supported structures.
         eligible.sort(Comparator.comparingInt(BlockPos::getY));
-        Batch batch=new Batch(p,hand,false,eligible,speed);batch.inventoryItem=item;batch.placementFace=face;
+        Batch batch=new Batch(p,hand,false,eligible,speed);batch.requiredPrograms=ResearchProject.PLACEMENT.bit();batch.inventoryItem=item;batch.placementFace=face;
         BATCHES.put(p.getUUID(),batch);
         message(p,"Placing "+eligible.size()+" positions | "+stock+" items available");
     }
@@ -370,7 +371,7 @@ public final class AssemblyJobs {
         long queued=BATCHES.values().stream().filter(b->b.blueprint!=null).mapToLong(b->b.blueprint.total).sum();
         if(queued+plan.blocks().size()>2L*BlueprintData.MAX_BLOCKS){message(p,"Server's large blueprint queue is full; try again later");return false;}
         Batch b=new Batch(p,hand,false,List.of(),speed);
-        b.blueprint=new BlueprintWork(origin,plan);b.destructive=mode>0;
+        b.requiredPrograms=ResearchProject.BLUEPRINTS.bit()|(mode>0?ResearchProject.DESTRUCTIVE.bit():0);b.blueprint=new BlueprintWork(origin,plan);b.destructive=mode>0;
         if(mode==2)b.clearance=new ClearanceWork(origin,plan);
         BATCHES.put(p.getUUID(),b);
         message(p,(mode==2?"Excavating footprint, then fabricating ":mode==1?"Replacing conflicts and fabricating ":"Fabricating ")+b.blueprint.total+" blocks; protected blocks stay");return true;
@@ -479,7 +480,7 @@ public final class AssemblyJobs {
         for(BlockPos pos:list)if(allowed(p,pos)&&(mining?mineable(p,pos):NaniteBlock.isMaterial(p.serverLevel().getBlockState(pos))))eligible.add(pos);
         if(eligible.isEmpty()){message(p,"No eligible blocks in selection");return;}
         if(mining&&Supplies.total(p)<=0){message(p,"Need available nanites");return;}
-        Batch batch=new Batch(p,hand,true,eligible,Math.clamp(cmd.speed(),0,100));batch.mining=mining;batch.autoGather=cmd.autoGather();
+        Batch batch=new Batch(p,hand,true,eligible,Math.clamp(cmd.speed(),0,100));batch.requiredPrograms=(mining?ResearchProject.MINING:ResearchProject.BUILD).bit();batch.mining=mining;batch.autoGather=cmd.autoGather()&&ControllerItem.allows(p,p.getItemInHand(hand),ResearchProject.GATHER);
         BATCHES.put(p.getUUID(),batch);message(p,(mining?"Mining ":"Reclaiming ")+eligible.size()+" blocks");
     }
     public static void mimic(ServerPlayer p,BlockPos a,BlockPos b,net.minecraft.resources.ResourceLocation material,int action,int turns,InteractionHand hand){
@@ -515,7 +516,7 @@ public final class AssemblyJobs {
             return;
         }
         if(BATCHES.size()>=MAX_BATCHES){message(p,"Nanite operation already running");return;}
-        Batch batch=new Batch(p,hand,true,eligible,65);batch.mimicking=true;batch.appearance=appearance;batch.mimicAction=action;batch.property=property;BATCHES.put(p.getUUID(),batch);
+        Batch batch=new Batch(p,hand,true,eligible,65);batch.requiredPrograms=(action>=2?ResearchProject.STATE:ResearchProject.APPEARANCE).bit();batch.mimicking=true;batch.appearance=appearance;batch.mimicAction=action;batch.property=property;BATCHES.put(p.getUUID(),batch);
         message(p,"Updating "+eligible.size()+" nanomaterial appearances");
     }
     private static boolean applyMimic(ServerPlayer p,BlockPos pos,InteractionHand hand,BlockState appearance,int action,String property){
@@ -580,11 +581,12 @@ public final class AssemblyJobs {
         Map<BlockPos,Placement> expected=new LinkedHashMap<>();
         for(Placement x:last)expected.put(x.location.pos,x);
         Batch b=new Batch(p,hand,true,new ArrayList<>(expected.keySet()),100);
-        b.undo=expected;BATCHES.put(p.getUUID(),b);message(p,"Undoing previous construction");
+        b.requiredPrograms=ResearchProject.BUILD.bit();b.undo=expected;BATCHES.put(p.getUUID(),b);message(p,"Undoing previous construction");
     }
     public static void broken(net.neoforged.neoforge.event.level.BlockEvent.BreakEvent e){
         if(e.getLevel() instanceof ServerLevel l)LIVE.remove(new Location(l,e.getPos()));
     }
     public static void stop(ServerStoppedEvent e){BATCHES.clear();HISTORY.clear();LIVE.clear();BlueprintCommand.stop();}
 }
+
 

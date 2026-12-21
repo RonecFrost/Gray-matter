@@ -76,7 +76,7 @@ jobs:
           test -f "$jar"
           gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | NeoForge 1.21.1" --notes "Minecraft 1.21.1 / NeoForge / Java 21. v0.6.7 revises Tier 1 recipes, adds universal tanks with legacy storage compatibility, matches tin ingot textures and restricts steel-frame passage to the vertical opening." --latest
       - name: Publish research preview
-        if: github.ref == 'refs/heads/machine-ui-foundation' && steps.version.outputs.version == '0.7.0-beta.14'
+        if: github.ref == 'refs/heads/machine-ui-foundation' && steps.version.outputs.version == '0.7.0-beta.15'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
@@ -89,7 +89,7 @@ jobs:
           fi
           jar="build/libs/gray-matter-neoforge-1.21.1-$VERSION.jar"
           test -f "$jar"
-          gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | Fluid Intake Pumps" --notes "Minecraft 1.21.1 / NeoForge 21.1.268 / Java 21. Fluid Pump research precedes Liquid Transport. Select still world liquid as a pipe input to form a root-like intake. Buffered bucket extraction conserves finite sources; infinite water pools refill naturally. Multi-endpoint routes remain supported. Back up worlds before replacing old JARs." --prerelease --latest=false
+          gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | Tablet Memory and Shared Programs" --notes "Minecraft 1.21.1 / NeoForge 21.1.268 / Java 21. Research and physically upgrade tablets to 16, 32 and 64 GB. Ten nanites deploy and nine return after a successful upgrade. Linked tablets use completed programs on research drives within core range without copying files. Back up worlds before replacing old JARs." --prerelease --latest=false
 
 
 

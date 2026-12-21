@@ -125,10 +125,10 @@ public final class LogisticsScreen extends Screen {
         }
         request(0,0);
     }
-    private boolean tubeUnlocked(){return state!=null&&state.tubeUnlocked()||ControllerItem.allows(ControllerClient.held(minecraft),ResearchProject.NANOTUBES);}
-    private boolean requestUnlocked(){return state!=null&&state.requestUnlocked()||ControllerItem.allows(ControllerClient.held(minecraft),ResearchProject.REQUESTS);}
-    private boolean filesUnlocked(){return state!=null&&state.filesUnlocked()||ControllerItem.allows(ControllerClient.held(minecraft),ResearchProject.FILE_MANAGEMENT);}
-    private boolean utilityUnlocked(ConduitType t){return state!=null&&(state.utilityMask()&(1<<t.ordinal()))!=0||ControllerItem.allows(ControllerClient.held(minecraft),t.research());}
+    private boolean tubeUnlocked(){return state!=null&&state.tubeUnlocked()||ControllerItem.allows(minecraft.player,ControllerClient.held(minecraft),ResearchProject.NANOTUBES);}
+    private boolean requestUnlocked(){return state!=null&&state.requestUnlocked()||ControllerItem.allows(minecraft.player,ControllerClient.held(minecraft),ResearchProject.REQUESTS);}
+    private boolean filesUnlocked(){return state!=null&&state.filesUnlocked()||ControllerItem.allows(minecraft.player,ControllerClient.held(minecraft),ResearchProject.FILE_MANAGEMENT);}
+    private boolean utilityUnlocked(ConduitType t){return state!=null&&(state.utilityMask()&(1<<t.ordinal()))!=0||ControllerItem.allows(minecraft.player,ControllerClient.held(minecraft),t.research());}
     private boolean anyUtility(){return utilityUnlocked(ConduitType.POWER)||utilityUnlocked(ConduitType.DATA)||utilityUnlocked(ConduitType.LIQUID);}
     private void cycleMode(){
         int mode=conduit!=ConduitType.ITEMS?2+conduit.ordinal():requestMode?2:tube?1:0;

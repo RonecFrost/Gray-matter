@@ -25,7 +25,7 @@ public final class ControllerClient {
     public static final KeyMapping CLEAR=new KeyMapping("key.graymatter.clear",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_BACKSPACE,"key.categories.graymatter");
     public static final KeyMapping SELECT_TOOL=new KeyMapping("key.graymatter.select_tool",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_G,"key.categories.graymatter");
     public static final KeyMapping BLUEPRINT_ROTATE=new KeyMapping("key.graymatter.blueprint_rotate",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_H,"key.categories.graymatter");
-    static boolean unlocked(ResearchProject p){return ControllerItem.allows(held(Minecraft.getInstance()),p);}
+    static boolean unlocked(ResearchProject p){return ControllerItem.allows(Minecraft.getInstance().player,held(Minecraft.getInstance()),p);}
     static boolean toolUnlocked(){return unlocked(ResearchProject.forTool(tool,inventoryPlacement()));}
     static BuildShape tool=BuildShape.SINGLE;
     private static boolean miningHeld=false;
