@@ -198,7 +198,7 @@ public final class IndustryGameTests {
         test.assertTrue(ControllerItem.uninstall(tablet,ResearchProject.NANOTUBES)&&ControllerItem.storageUsed(tablet)==0,"Remove tablet file");
         var creative=new ItemStack(GrayMatter.CREATIVE_CONTROLLER.get());
         test.assertTrue(ControllerItem.allows(creative,ResearchProject.BUILD)&&ControllerItem.allows(creative,ResearchProject.REQUESTS),"Creative tablet retains all test apps");
-        test.assertTrue(Long.bitCount(ResearchProject.all())==6&&ResearchProject.FILE_MANAGEMENT.cost==200&&ResearchProject.FILE_MANAGEMENT.memory==700,"Universal file management costs 200 RU and 700 MB");
+        test.assertTrue(Long.bitCount(ResearchProject.all())==7&&ResearchProject.FILE_MANAGEMENT.cost==200&&ResearchProject.FILE_MANAGEMENT.memory==700,"Universal file management costs 200 RU and 700 MB");
         r.instant=true;
         test.assertTrue(r.start(ResearchProject.FILE_MANAGEMENT,d)&&r.completedOn(ResearchProject.FILE_MANAGEMENT,d),"File management research is a normal stored program");
         test.assertTrue(ControllerItem.install(tablet,ResearchProject.FILE_MANAGEMENT.bit())&&ControllerItem.storageUsed(tablet)==700,"File management installed on tablet requires 700 MB");
@@ -355,6 +355,36 @@ public final class IndustryGameTests {
         for(int i=0;i<120;i++)core.logistics.tick(core);
         var l=core.logistics.lines.getFirst();
         test.assertTrue(TubeNetwork.valid(core,l)&&rack.fluidCapability().getFluidInTank(0).getAmount()==1000&&port.fluidCapability().getFluidInTank(0).isEmpty(),"Liquid transfers without duplication");
+        test.succeed();
+    }
+    @GameTest(template="furnace_test")
+    public static void fluidPumpTransport(GameTestHelper test){
+        var level=test.getLevel();BlockPos cp=new BlockPos(1,1,1),src=new BlockPos(2,1,1),dst=new BlockPos(2,1,2);
+        test.setBlock(cp,Industry.MACHINES.get(Industry.Kind.CREATIVE_CORE).get());
+        test.setBlock(src,net.minecraft.world.level.block.Blocks.WATER);
+        test.setBlock(dst,Industry.MACHINES.get(Industry.Kind.RACK).get());
+        var core=(MachineEntity)level.getBlockEntity(test.absolutePos(cp));var rack=(MachineEntity)level.getBlockEntity(test.absolutePos(dst));
+        test.assertTrue(!ResearchProject.LIQUID_PIPES.prerequisites(0)&&ResearchProject.LIQUID_PIPES.prerequisites(ResearchProject.FLUID_PUMP.bit()),"Pump is prerequisite for liquid transport");
+        var draft=RouteDraft.EMPTY.toggle(true,test.absolutePos(src),Direction.UP,true).toggle(false,test.absolutePos(dst),Direction.UP).settings(ConduitType.LIQUID.token,16,0,0,true,80,false);
+        test.assertTrue(RouteDraft.load(draft.save()).inputs().getFirst().pump(),"Pump draft survives reload");
+        test.assertTrue(core.logistics.addDraft(java.util.UUID.randomUUID(),draft),"Connect source pump to rack");
+        for(int i=0;i<120;i++)core.logistics.tick(core);
+        var l=core.logistics.lines.getFirst();
+        test.assertTrue(TubeNetwork.valid(core,l)&&l.tubePaid==TubeNetwork.cost(l.tubeCells.size())+TubeNetwork.PUMP_COST,"Intake has funded tube and pump head");
+        test.assertTrue(level.getBlockEntity(test.absolutePos(src.above())) instanceof TubeSegmentEntity t&&(t.intakeMask()&1<<Direction.DOWN.get3DDataValue())!=0,"Intake roots face source");
+        test.assertTrue(rack.fluidCapability().getFluidInTank(0).getAmount()==1000&&UtilityTransport.sourceFluid(core,test.absolutePos(src)).isEmpty()&&l.pumpBuffer.isEmpty(),"Finite source extracted exactly once");
+        test.setBlock(src,net.minecraft.world.level.block.Blocks.WATER);
+        for(int i=0;i<20&&l.pumpBuffer.isEmpty();i++)core.logistics.tick(core);
+        test.assertTrue(l.pumpBuffer.getFluidAmount()==500,"Partial bucket held in pump buffer");
+        var save=core.logistics.save(level.registryAccess());core.logistics.load(save,level.registryAccess());l=core.logistics.lines.getFirst();
+        test.assertTrue(l.inputs.getFirst().pump()&&l.pumpBuffer.getFluidAmount()==500,"Intake and buffered liquid persist");
+        for(int i=0;i<30;i++)core.logistics.tick(core);
+        test.assertTrue(rack.fluidCapability().getFluidInTank(0).getAmount()==2000&&l.pumpBuffer.isEmpty(),"Reload resumes delivery without duplicating water");
+        var fluid=new net.neoforged.neoforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER,2000);
+        rack.fluidCapability().fill(fluid,net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE);
+        test.setBlock(src,net.minecraft.world.level.block.Blocks.WATER);
+        for(int i=0;i<30;i++)core.logistics.tick(core);
+        test.assertTrue(!UtilityTransport.sourceFluid(core,test.absolutePos(src)).isEmpty(),"Full rack does not drain another source");
         test.succeed();
     }
     @GameTest(template="furnace_test")

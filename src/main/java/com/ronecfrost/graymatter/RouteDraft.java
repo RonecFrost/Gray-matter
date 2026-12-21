@@ -6,7 +6,7 @@ import java.util.*;
 /** One saved program has independent lists of endpoint faces and capability-relative slots. */
 public record RouteDraft(List<Port> inputs,List<Port> outputs,String filter,int batch,int target,int reserve,boolean tube,int speed,boolean request,int editingId,String name,int folder,boolean isolated){
     public static final int MAX_PORTS=8;
-    public record Port(BlockPos pos,Direction face,int slot){}
+    public record Port(BlockPos pos,Direction face,int slot,boolean pump){public Port(BlockPos pos,Direction face,int slot){this(pos,face,slot,false);}}
     public static final RouteDraft EMPTY=new RouteDraft(List.of(),List.of(),"*",16,0,0,false,40,false,0,"",0,false);
     public RouteDraft{
         inputs=request?List.of():List.copyOf(inputs);
@@ -24,13 +24,14 @@ public record RouteDraft(List<Port> inputs,List<Port> outputs,String filter,int 
     public int outputSlot(){return outputs.isEmpty()?-1:outputs.getFirst().slot();}
     public boolean contains(boolean input,BlockPos pos){return ports(input).stream().anyMatch(v->v.pos().equals(pos));}
     private RouteDraft withPorts(boolean input,List<Port> values){return new RouteDraft(input?values:inputs,input?outputs:values,filter,batch,target,reserve,tube,speed,request,editingId,name,folder,isolated);}
-    public RouteDraft toggle(boolean input,BlockPos pos,Direction face){
-        var list=new ArrayList<>(ports(input));if(!list.removeIf(p->p.pos().equals(pos))&&list.size()<MAX_PORTS)list.add(new Port(pos,face,-1));
+    public RouteDraft toggle(boolean input,BlockPos pos,Direction face){return toggle(input,pos,face,false);}
+    public RouteDraft toggle(boolean input,BlockPos pos,Direction face,boolean pump){
+        var list=new ArrayList<>(ports(input));if(!list.removeIf(p->p.pos().equals(pos))&&list.size()<MAX_PORTS)list.add(new Port(pos,face,-1,input&&pump));
         return withPorts(input,list);
     }
     public RouteDraft slot(boolean input,Direction face,int slot){
         var list=new ArrayList<>(ports(input));if(list.isEmpty())return this;
-        list.set(0,new Port(list.getFirst().pos(),face,slot));return withPorts(input,list);
+        list.set(0,new Port(list.getFirst().pos(),face,slot,list.getFirst().pump()));return withPorts(input,list);
     }
     public RouteDraft focus(boolean input,int step){
         var list=new ArrayList<>(ports(input));if(list.size()>1)Collections.rotate(list,-step);return withPorts(input,list);
@@ -43,10 +44,10 @@ public record RouteDraft(List<Port> inputs,List<Port> outputs,String filter,int 
     public RouteDraft inFolder(int folder){return metadata(editingId,name,folder);}
     public RouteDraft isolation(boolean isolated){return new RouteDraft(inputs,outputs,filter,batch,target,reserve,tube,speed,request,editingId,name,folder,isolated);}
     public boolean hasWork(){return editingId>0||!inputs.isEmpty()||!outputs.isEmpty()||!filter.equals("*")||!name.isBlank();}
-    static ListTag savePorts(List<Port> ports){var list=new ListTag();for(var p:ports){var t=new CompoundTag();t.putLong("Pos",p.pos().asLong());t.putInt("Face",p.face().get3DDataValue());t.putInt("Slot",p.slot());list.add(t);}return list;}
+    static ListTag savePorts(List<Port> ports){var list=new ListTag();for(var p:ports){var t=new CompoundTag();t.putLong("Pos",p.pos().asLong());t.putInt("Face",p.face().get3DDataValue());t.putInt("Slot",p.slot());t.putBoolean("Pump",p.pump());list.add(t);}return list;}
     static List<Port> loadPorts(CompoundTag t,String key){
         List<Port> result=new ArrayList<>();Set<BlockPos> seen=new HashSet<>();var list=t.getList(key,Tag.TAG_COMPOUND);
-        for(int i=0;i<Math.min(MAX_PORTS,list.size());i++){var n=list.getCompound(i);if(!n.contains("Pos"))continue;var pos=BlockPos.of(n.getLong("Pos"));if(seen.add(pos))result.add(new Port(pos,Direction.from3DDataValue(n.getInt("Face")),Math.clamp(n.getInt("Slot"),-1,4095)));}
+        for(int i=0;i<Math.min(MAX_PORTS,list.size());i++){var n=list.getCompound(i);if(!n.contains("Pos"))continue;var pos=BlockPos.of(n.getLong("Pos"));if(seen.add(pos))result.add(new Port(pos,Direction.from3DDataValue(n.getInt("Face")),Math.clamp(n.getInt("Slot"),-1,4095),n.getBoolean("Pump")));}
         return List.copyOf(result);
     }
     private static List<Port> oldPorts(CompoundTag t,String prefix){return t.contains(prefix)?List.of(new Port(BlockPos.of(t.getLong(prefix)),t.contains(prefix+"Face")?Direction.from3DDataValue(t.getInt(prefix+"Face")):Direction.UP,t.contains(prefix+"Slot")?Math.clamp(t.getInt(prefix+"Slot"),-1,4095):-1)):List.of();}

@@ -8,7 +8,7 @@ import java.util.*;
 
 /** Permanent material-backed routes. Search uses air/owned cells only and never force-loads chunks. */
 final class TubeNetwork {
-    static final int BASE_COST=200,COST=40,MAX_CELLS=512,MAX_PAID=20700;
+    static final int BASE_COST=200,COST=40,PUMP_COST=160,MAX_CELLS=512,MAX_PAID=24000;
     static final int READY=0,OUTBOUND=1,FORMING=2,RECLAIMING=3,RETURNING=4,STEP_TICKS=4;
     static int cost(int cells){return BASE_COST+COST*cells;}
     private record Node(BlockPos pos,int g,int f,Direction dir){}
@@ -110,7 +110,7 @@ final class TubeNetwork {
         if(!UtilityTransport.endpoints(core,line)){line.status="Tube endpoint unavailable";return false;}
         var masks=plan(core,line);if(masks.isEmpty()){line.status="No clear conduit path (or network too large)";return false;}
         var cells=List.copyOf(masks.keySet());
-        int additional=Math.max(0,cost(cells.size())-line.tubePaid);if(!fund(core,line,additional))return false;
+        int additional=Math.max(0,cost(cells.size())+PUMP_COST*(int)line.inputs.stream().filter(CoreLogistics.Endpoint::pump).count()-line.tubePaid);if(!fund(core,line,additional))return false;
         var level=core.machineLevel();var old=line.tubeCells;Set<BlockPos> next=new HashSet<>(cells);line.tubeCells=cells;line.tubeMasks=Map.copyOf(masks);
         for(BlockPos p:old)if(!next.contains(p))release(core,line,p);
         line.connection=List.of();line.tubeStage=OUTBOUND;line.tubeIndex=0;line.tubeStep=0;
@@ -163,7 +163,8 @@ final class TubeNetwork {
         if(!(level.getBlockEntity(pos) instanceof TubeSegmentEntity)){
             level.setBlock(pos,Industry.TUBE.get().connectedMask(mask,ConduitType.of(l.filter),false),Block.UPDATE_ALL);
         }
-        if(level.getBlockEntity(pos) instanceof TubeSegmentEntity segment)return segment.assign(core.getBlockPos(),l.tubeToken,mask,ConduitType.of(l.filter),l.isolated);
+        int intake=0;for(var p:l.inputs)if(p.pump()&&p.approach().equals(pos))intake|=1<<p.face().getOpposite().get3DDataValue();
+        if(level.getBlockEntity(pos) instanceof TubeSegmentEntity segment)return segment.assign(core.getBlockPos(),l.tubeToken,mask,ConduitType.of(l.filter),l.isolated,intake);
         return false;
     }
     static void beginReclaim(MachineEntity core,CoreLogistics.Line l){

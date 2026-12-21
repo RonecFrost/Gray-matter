@@ -10,6 +10,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.capabilities.Capabilities;
 import net.neoforged.neoforge.items.*;
+import net.neoforged.neoforge.fluids.capability.templates.FluidTank;
 import net.neoforged.neoforge.network.PacketDistributor;
 import java.util.*;
 
@@ -17,14 +18,15 @@ import java.util.*;
 final class CoreLogistics {
     static final int TUBE_STACK_WEAR=5, LIMIT=128, INITIAL_POPULATION=200, NANITES_PER_ITEM=50, REINFORCE_AT=100, REINFORCE_AMOUNT=100, DECAY_TICKS=40, DECAY_AMOUNT=5;
     static final int IDLE=0, OUTBOUND=1, CARRYING=2, SHUTTLE=3, HOME=4, REINFORCING=5;
-    record Endpoint(BlockPos pos,Direction face,int slot){
+    record Endpoint(BlockPos pos,Direction face,int slot,boolean pump){
+        Endpoint(BlockPos pos,Direction face,int slot){this(pos,face,slot,false);}
         Endpoint(BlockPos pos,Direction face){this(pos,face,-1);}
-        Endpoint(RouteDraft.Port p){this(p.pos(),p.face(),p.slot());}
-        RouteDraft.Port draft(){return new RouteDraft.Port(pos,face,slot);}
+        Endpoint(RouteDraft.Port p){this(p.pos(),p.face(),p.slot(),p.pump());}
+        RouteDraft.Port draft(){return new RouteDraft.Port(pos,face,slot,pump);}
         BlockPos approach(){return pos.relative(face);}
     }
     static final class Line {
-        final int id; Endpoint from,to; List<Endpoint> inputs,outputs;boolean isolated;int pairCursor;Map<BlockPos,Integer> tubeMasks=Map.of();String filter; int batch,target,reserve; String name="";int folder;RouteDraft pendingEdit;
+        final int id; final FluidTank pumpBuffer=new FluidTank(1000);int pumpOutputCursor; Endpoint from,to; List<Endpoint> inputs,outputs;boolean isolated;int pairCursor;Map<BlockPos,Integer> tubeMasks=Map.of();String filter; int batch,target,reserve; String name="";int folder;RouteDraft pendingEdit;
         String displayName(){return name.isBlank()?"Route #"+id:name;}
         boolean enabled=true,tube,request,deleting,switching;int speed,phase,workers,recruits,workerAge,recruitAge;String status="Waiting";
         BlockPos port,tubePort;UUID tubeToken=UUID.randomUUID();int tubePaid,tubeStage,tubeIndex,tubeStep;List<Vec3> tubeFlight=List.of();double tubeFlightDistance,tubeFlightLength;Vec3 tubeEffectPosition;List<BlockPos> tubeCells=List.of();Vec3 position,recruitPosition;ItemStack cargo=ItemStack.EMPTY;
@@ -66,7 +68,7 @@ final class CoreLogistics {
     private static List<RouteDraft.Port> portDrafts(List<Endpoint> ports){return ports.stream().map(Endpoint::draft).toList();}
     private static boolean validDraft(RouteDraft d){
         if(d.outputs().isEmpty()||!d.request()&&d.inputs().isEmpty()||d.inputs().size()>RouteDraft.MAX_PORTS||d.outputs().size()>RouteDraft.MAX_PORTS)return false;
-        var positions=new HashSet<BlockPos>();for(var p:d.inputs())if(!positions.add(p.pos()))return false;for(var p:d.outputs())if(!positions.add(p.pos()))return false;
+        var positions=new HashSet<BlockPos>();for(var p:d.inputs())if(!positions.add(p.pos())||p.pump()&&(!d.tube()||ConduitType.of(d.filter())!=ConduitType.LIQUID))return false;for(var p:d.outputs())if(!positions.add(p.pos())||p.pump())return false;
         return true;
     }
     boolean addDraft(UUID player,RouteDraft d){
@@ -77,8 +79,8 @@ final class CoreLogistics {
         return added;
     }
     RouteDraft editDraft(Line l){return new RouteDraft(portDrafts(l.inputs),portDrafts(l.outputs),l.filter,l.batch,l.target,l.reserve,l.tube,l.speed,l.request,l.id,l.name,l.folder,l.isolated);}
-    private record Geometry(BlockPos pos,Direction face){}
-    private static Set<Geometry> geometry(List<Endpoint> p){var set=new HashSet<Geometry>();for(var e:p)set.add(new Geometry(e.pos(),e.face()));return set;}
+    private record Geometry(BlockPos pos,Direction face,boolean pump){}
+    private static Set<Geometry> geometry(List<Endpoint> p){var set=new HashSet<Geometry>();for(var e:p)set.add(new Geometry(e.pos(),e.face(),e.pump()));return set;}
     private static boolean sameGeometry(Line l,RouteDraft d){return l.isolated==d.isolated()&&geometry(l.inputs).equals(geometry(endpoints(d.inputs())))&&geometry(l.outputs).equals(geometry(endpoints(d.outputs())));}
     private static boolean sameEndpoints(List<Endpoint> a,List<Endpoint> b){return a.size()==b.size()&&new HashSet<>(a).equals(new HashSet<>(b));}
     private static boolean reclaimForEdit(Line l){var d=l.pendingEdit;return d!=null&&l.tube&&(!d.tube()||ConduitType.of(l.filter)!=ConduitType.of(d.filter())||!sameGeometry(l,d));}
@@ -93,6 +95,7 @@ final class CoreLogistics {
     }
     private static void applyEdit(MachineEntity core,Line l){
         RouteDraft d=l.pendingEdit;
+        if(ConduitType.of(d.filter())!=ConduitType.LIQUID)UtilityTransport.recoverPumpBuffer(core,l);
         l.inputs=endpoints(d.inputs());l.outputs=endpoints(d.outputs());l.to=l.outputs.getFirst();l.from=d.request()?l.to:l.inputs.getFirst();l.isolated=d.isolated();l.pairCursor=0;
         l.filter=d.filter();l.batch=d.batch();l.target=d.target();l.reserve=d.reserve();l.tube=d.tube();l.request=d.request();l.speed=d.speed();l.name=d.name();l.folder=d.folder();
         l.stopJourney();l.connection=List.of();l.pendingEdit=null;l.status="Route updated";core.setChanged();
@@ -329,7 +332,7 @@ final class CoreLogistics {
     }
     // User cancellation retires an active swarm rather than duplicating or instantly refunding it.
     void remove(MachineEntity core,Line line){
-        line.deleting=true;line.enabled=false;line.pendingEdit=null;
+        line.deleting=true;line.enabled=false;line.pendingEdit=null;UtilityTransport.recoverPumpBuffer(core,line);
         if(line.tube){if(!line.cargo.isEmpty())returnItem(core,line,line.cargo);line.cargo=ItemStack.EMPTY;line.stopJourney();if(line.tubePaid>0||!line.tubeCells.isEmpty())TubeNetwork.beginReclaim(core,line);else lines.remove(line);}
         else if(line.phase==IDLE&&line.cargo.isEmpty())lines.remove(line);
         core.setChanged();
@@ -344,6 +347,7 @@ final class CoreLogistics {
     void dropCargo(MachineEntity core){
         // Destruction has no surviving job owner; safely return salvage or drop a filled reservoir.
         for(var line:lines){
+            UtilityTransport.recoverPumpBuffer(core,line);
             if(!line.cargo.isEmpty())returnItem(core,line,line.cargo);
             int remaining=line.workers+line.recruits;
             if(!core.creativeCore()&&remaining>0){
@@ -503,8 +507,8 @@ final class CoreLogistics {
     CompoundTag save(HolderLookup.Provider reg){
         CompoundTag tag=new CompoundTag();tag.put("ProgramFolders",folders.save());if(owner!=null)tag.putUUID("Owner",owner);tag.putInt("Next",nextId);ListTag list=new ListTag();
         for(var l:lines){
-            CompoundTag n=new CompoundTag();n.putInt("Id",l.id);n.putString("Name",l.name);n.putInt("Folder",l.folder);if(l.pendingEdit!=null)n.put("PendingEdit",l.pendingEdit.save());n.putLong("From",l.from.pos.asLong());n.putInt("FromFace",l.from.face.get3DDataValue());n.putInt("FromSlot",l.from.slot);n.putLong("To",l.to.pos.asLong());n.putInt("ToFace",l.to.face.get3DDataValue());n.putInt("ToSlot",l.to.slot);n.putString("Filter",l.filter);n.putInt("Batch",l.batch);n.putInt("Target",l.target);n.putInt("Reserve",l.reserve);n.putBoolean("Enabled",l.enabled);n.putBoolean("Tube",l.tube);n.putBoolean("Request",l.request);n.putUUID("TubeToken",l.tubeToken);n.putInt("TubePaid",l.tubePaid);n.putInt("TubeStage",l.tubeStage);n.putInt("TubeIndex",l.tubeIndex);n.putInt("TubeStep",l.tubeStep);savePos(n,"TubeEffectPosition",l.tubeEffectPosition);n.putLongArray("TubeCells",l.tubeCells.stream().mapToLong(BlockPos::asLong).toArray());if(l.tubePort!=null)n.putLong("TubePort",l.tubePort.asLong());n.putInt("Speed",l.speed);n.put("Cargo",l.cargo.saveOptional(reg));
-            n.put("Inputs",RouteDraft.savePorts(portDrafts(l.inputs)));n.put("Outputs",RouteDraft.savePorts(portDrafts(l.outputs)));n.putBoolean("Isolated",l.isolated);n.putInt("PairCursor",l.pairCursor);
+            CompoundTag n=new CompoundTag();n.putInt("Id",l.id);n.putString("Name",l.name);n.putInt("Folder",l.folder);if(l.pendingEdit!=null)n.put("PendingEdit",l.pendingEdit.save());n.putLong("From",l.from.pos.asLong());n.putInt("FromFace",l.from.face.get3DDataValue());n.putInt("FromSlot",l.from.slot);n.putBoolean("FromPump",l.from.pump);n.putLong("To",l.to.pos.asLong());n.putInt("ToFace",l.to.face.get3DDataValue());n.putInt("ToSlot",l.to.slot);n.putString("Filter",l.filter);n.putInt("Batch",l.batch);n.putInt("Target",l.target);n.putInt("Reserve",l.reserve);n.putBoolean("Enabled",l.enabled);n.putBoolean("Tube",l.tube);n.putBoolean("Request",l.request);n.putUUID("TubeToken",l.tubeToken);n.putInt("TubePaid",l.tubePaid);n.putInt("TubeStage",l.tubeStage);n.putInt("TubeIndex",l.tubeIndex);n.putInt("TubeStep",l.tubeStep);savePos(n,"TubeEffectPosition",l.tubeEffectPosition);n.putLongArray("TubeCells",l.tubeCells.stream().mapToLong(BlockPos::asLong).toArray());if(l.tubePort!=null)n.putLong("TubePort",l.tubePort.asLong());n.putInt("Speed",l.speed);n.put("Cargo",l.cargo.saveOptional(reg));
+            n.put("Inputs",RouteDraft.savePorts(portDrafts(l.inputs)));n.put("Outputs",RouteDraft.savePorts(portDrafts(l.outputs)));n.putBoolean("Isolated",l.isolated);n.putInt("PairCursor",l.pairCursor);n.putInt("PumpOutputCursor",l.pumpOutputCursor);n.put("PumpBuffer",l.pumpBuffer.writeToNBT(reg,new CompoundTag()));
             n.putIntArray("TubeMasks",l.tubeCells.stream().mapToInt(p->l.tubeMasks.getOrDefault(p,0)).toArray());
             n.putInt("Phase",l.phase);n.putInt("Workers",l.workers);n.putInt("Recruits",l.recruits);n.putInt("WorkerAge",l.workerAge);n.putInt("RecruitAge",l.recruitAge);n.putBoolean("Deleting",l.deleting);n.putBoolean("Switching",l.switching);
             if(l.port!=null)n.putLong("HomePort",l.port.asLong());savePos(n,"Position",l.position);savePos(n,"RecruitPosition",l.recruitPosition);list.add(n);
@@ -515,13 +519,13 @@ final class CoreLogistics {
         lines.clear();folders.load(tag.getCompound("ProgramFolders"));owner=tag.hasUUID("Owner")?tag.getUUID("Owner"):null;nextId=Math.max(1,tag.getInt("Next"));ListTag list=tag.getList("Lines",Tag.TAG_COMPOUND);
         for(int i=0;i<Math.min(LIMIT,list.size());i++){
             var n=list.getCompound(i);String filter=n.getString("Filter");if(filter.length()>128)continue;
-            var l=new Line(n.getInt("Id"),new Endpoint(BlockPos.of(n.getLong("From")),Direction.from3DDataValue(n.getInt("FromFace")),n.contains("FromSlot")?Math.clamp(n.getInt("FromSlot"),-1,4095):-1),new Endpoint(BlockPos.of(n.getLong("To")),Direction.from3DDataValue(n.getInt("ToFace")),n.contains("ToSlot")?Math.clamp(n.getInt("ToSlot"),-1,4095):-1),filter,Math.clamp(n.getInt("Batch"),1,64),Math.clamp(n.getInt("Target"),0,1000000),Math.clamp(n.getInt("Reserve"),0,1000000),n.getBoolean("Tube"),n.contains("Speed")?n.getInt("Speed"):40);
+            var l=new Line(n.getInt("Id"),new Endpoint(BlockPos.of(n.getLong("From")),Direction.from3DDataValue(n.getInt("FromFace")),n.contains("FromSlot")?Math.clamp(n.getInt("FromSlot"),-1,4095):-1,n.getBoolean("FromPump")),new Endpoint(BlockPos.of(n.getLong("To")),Direction.from3DDataValue(n.getInt("ToFace")),n.contains("ToSlot")?Math.clamp(n.getInt("ToSlot"),-1,4095):-1),filter,Math.clamp(n.getInt("Batch"),1,64),Math.clamp(n.getInt("Target"),0,1000000),Math.clamp(n.getInt("Reserve"),0,1000000),n.getBoolean("Tube"),n.contains("Speed")?n.getInt("Speed"):40);
             l.name=Objects.requireNonNullElse(ProgramFolders.clean(n.getString("Name"),40),"");l.folder=folders.exists(n.getInt("Folder"))?n.getInt("Folder"):0;if(n.contains("PendingEdit")){var d=RouteDraft.load(n.getCompound("PendingEdit"));if(d.output()!=null&&(d.request()||d.source()!=null))l.pendingEdit=d.inFolder(folders.exists(d.folder())?d.folder():0);}
             l.request=n.getBoolean("Request");if(l.request)l.tube=false;
             if(n.contains("Inputs"))l.inputs=endpoints(RouteDraft.loadPorts(n,"Inputs"));else if(l.request)l.inputs=List.of();
             if(n.contains("Outputs"))l.outputs=endpoints(RouteDraft.loadPorts(n,"Outputs"));
             if(l.outputs.isEmpty()||!l.request&&l.inputs.isEmpty())continue;
-            l.isolated=n.getBoolean("Isolated");l.pairCursor=n.getInt("PairCursor");
+            l.isolated=n.getBoolean("Isolated");l.pairCursor=n.getInt("PairCursor");l.pumpOutputCursor=n.getInt("PumpOutputCursor");l.pumpBuffer.readFromNBT(reg,n.getCompound("PumpBuffer"));
             if(n.hasUUID("TubeToken"))l.tubeToken=n.getUUID("TubeToken");l.tubePaid=Math.clamp(n.getInt("TubePaid"),0,TubeNetwork.MAX_PAID);l.tubePort=n.contains("TubePort")?BlockPos.of(n.getLong("TubePort")):null;
             l.tubeCells=Arrays.stream(n.getLongArray("TubeCells")).limit(TubeNetwork.MAX_CELLS).mapToObj(BlockPos::of).toList();int[] masks=n.getIntArray("TubeMasks");if(masks.length==l.tubeCells.size()&&Arrays.stream(masks).allMatch(m->m>0&&m<64)){Map<BlockPos,Integer> map=new LinkedHashMap<>();for(int j=0;j<masks.length;j++)map.put(l.tubeCells.get(j),masks[j]);l.tubeMasks=Map.copyOf(map);}else l.tubeMasks=TubeNetwork.legacyMasks(l);
             l.tubeStage=l.tube?Math.clamp(n.getInt("TubeStage"),0,TubeNetwork.RETURNING):0;l.tubeIndex=Math.clamp(n.getInt("TubeIndex"),0,l.tubeCells.size());l.tubeStep=Math.clamp(n.getInt("TubeStep"),0,TubeNetwork.STEP_TICKS-1);l.tubeEffectPosition=loadPos(n,"TubeEffectPosition");if(l.from.pos.equals(l.to.pos)&&!l.request)continue;l.enabled=n.getBoolean("Enabled");l.cargo=ItemStack.parseOptional(reg,n.getCompound("Cargo"));

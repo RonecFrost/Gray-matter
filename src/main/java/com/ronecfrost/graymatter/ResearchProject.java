@@ -31,7 +31,8 @@ public enum ResearchProject {
     FILE_MANAGEMENT("File management",false,200,700,0,2,"book",false),
     POWER_CABLES("Power cabling",false,800,1000,1,0,"redstone",false),
     DATA_CABLES("Data cabling",false,1000,1500,1,1,"tier1_memory",false),
-    LIQUID_PIPES("Liquid transport",false,1200,1500,1,2,"water_bucket",false);
+    LIQUID_PIPES("Liquid transport",false,1200,1500,2,2,"water_bucket",false),
+    FLUID_PUMP("Fluid pump",false,600,1000,1,2,"bucket",false);
 
     public final String label,icon; public final boolean hardware,planned;public final int cost,memory,column,row;
     public final ResearchProject[] requires;
@@ -39,8 +40,9 @@ public enum ResearchProject {
         this.label=label;this.hardware=hardware;this.cost=cost;this.memory=memory;this.column=column;this.row=row;this.icon=icon;this.planned=planned;this.requires=requires;
     }
     public long bit(){return 1L<<ordinal();}
-    public boolean prerequisites(long bits){for(var p:requires)if((bits&p.bit())==0)return false;return true;}
-    public boolean available(){return this==NANOTUBES||this==REQUESTS||this==FILE_MANAGEMENT||this==POWER_CABLES||this==DATA_CABLES||this==LIQUID_PIPES;}
+    public ResearchProject[] dependencies(){return this==LIQUID_PIPES?new ResearchProject[]{FLUID_PUMP}:requires;}
+    public boolean prerequisites(long bits){for(var p:dependencies())if((bits&p.bit())==0)return false;return true;}
+    public boolean available(){return this==NANOTUBES||this==REQUESTS||this==FILE_MANAGEMENT||this==POWER_CABLES||this==DATA_CABLES||this==LIQUID_PIPES||this==FLUID_PUMP;}
     public static long all(){long n=0;for(var p:values())if(p.available())n|=p.bit();return n;}
     public static long creativeAll(){long n=0;for(var p:values())if(!p.planned)n|=p.bit();return n;}
     public static int memory(long mask){int n=0;for(var p:values())if((mask&p.bit())!=0)n+=p.memory;return n;}

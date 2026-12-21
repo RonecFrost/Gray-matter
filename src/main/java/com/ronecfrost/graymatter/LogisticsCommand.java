@@ -99,15 +99,20 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
             else{String filter=msg.action==14?"*":net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(p.getInventory().getItem(msg.id).getItem()).toString();
                 draft=draft.filter(filter);ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();status="Filter selected";}
         }else if(msg.action==4||msg.action==5){
-            boolean input=msg.action==4;var type=ConduitType.of(draft.filter());var e=new CoreLogistics.Endpoint(msg.from,msg.fromFace);
+            boolean input=msg.action==4;var type=ConduitType.of(draft.filter());
+            boolean pump=input&&type==ConduitType.LIQUID&&!UtilityTransport.sourceFluid(core,msg.from).isEmpty();
+            var e=new CoreLogistics.Endpoint(msg.from,msg.fromFace,-1,pump);
+            // Existing intake heads remain selectable after the source dries up.
+            if(input)for(var port:draft.inputs())if(port.pump()&&port.pos().relative(port.face()).equals(msg.from)){e=new CoreLogistics.Endpoint(port);break;}
             boolean selected=draft.contains(input,e.pos());
-            if(!selected&&!endpoint(p,core,e,tablet,true,type,input))for(Direction face:Direction.values()){var candidate=new CoreLogistics.Endpoint(msg.from,face);if(endpoint(p,core,candidate,tablet,true,type,input)){e=candidate;break;}}
+            if(!selected&&!e.pump()&&!endpoint(p,core,e,tablet,true,type,input))for(Direction face:Direction.values()){var candidate=new CoreLogistics.Endpoint(msg.from,face);if(endpoint(p,core,candidate,tablet,true,type,input)){e=candidate;break;}}
             if(!edit)status="Only the core owner can configure routes";
             else if(input&&draft.request())status="Request mode searches for inputs automatically";
-            else if(!selected&&!endpoint(p,core,e,tablet,true,type,input))status="Select a compatible endpoint in the core's 32-block cube";
+            else if(!selected&&e.pump()&&!unlocked(p,core,ResearchProject.FLUID_PUMP))status="Research and install Fluid pump first";
+            else if(!selected&&!endpoint(p,core,e,tablet,true,type,input))status=type==ConduitType.LIQUID&&input?"Select a fluid tank or still liquid source in range":"Select a compatible endpoint in the core's 32-block cube";
             else if(draft.contains(!input,e.pos()))status="Input and output must be different blocks";
             else if(!selected&&draft.ports(input).size()>=RouteDraft.MAX_PORTS)status="Endpoint limit: "+RouteDraft.MAX_PORTS+" per side";
-            else{draft=draft.toggle(input,e.pos(),e.face());ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();status=(input?"Inputs: ":"Outputs: ")+draft.ports(input).size()+"/"+RouteDraft.MAX_PORTS+(selected?" | removed":" | added");}
+            else{draft=draft.toggle(input,e.pos(),e.face(),e.pump());ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();status=(input?"Inputs: ":"Outputs: ")+draft.ports(input).size()+"/"+RouteDraft.MAX_PORTS+(selected?" | removed":" | added");}
         }else if(msg.action==6){
             draft=RouteDraft.EMPTY;ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();status="Draft cleared";
         }else if(msg.action==7||msg.action==1||msg.action==15){
@@ -123,6 +128,8 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
                 if(!l.folders.exists(draft.folder()))draft=draft.inFolder(0);
                 if(msg.action==7)status="Draft saved";
                 else if(draft.output()==null||(!draft.request()&&draft.source()==null))status="Select the required inventories first";
+                else if(draft.inputs().stream().anyMatch(RouteDraft.Port::pump)&&type!=ConduitType.LIQUID)status="Remove pump inputs before changing transport type";
+                else if(draft.inputs().stream().anyMatch(RouteDraft.Port::pump)&&!unlocked(p,core,ResearchProject.FLUID_PUMP))status="Research and install Fluid pump first";
                 else if(draft.request()&&(draft.target()<=0||draft.filter().equals("*")))status="Request needs an item sample and positive target amount";
                 else{
                     boolean accessible=true;

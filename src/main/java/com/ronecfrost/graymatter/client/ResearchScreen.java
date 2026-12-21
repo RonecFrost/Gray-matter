@@ -66,7 +66,7 @@ public final class ResearchScreen extends AbstractContainerScreen<MachineMenu>{
         g.fill(x+8,y+49,x+w-8,y+49+viewH,TechUi.SLOT);
         g.enableScissor(x+8,y+49,x+w-8,y+49+viewH);
         for(var p:ResearchProject.values())if(p.available()&&p.hardware==hardware){
-            for(var req:p.requires)if(req.hardware==hardware){
+            for(var req:p.dependencies())if(req.hardware==hardware){
                 int ex=nx(req)+91,ey=ny(req)+nh()/2,sx=nx(p),sy=ny(p)+nh()/2,mid=(ex+sx)/2;
                 int color=completed(req)?TechUi.ACCENT:TechUi.EDGE;
                 g.fill(Math.min(ex,mid),ey,Math.max(ex,mid)+1,ey+1,color);
@@ -90,7 +90,7 @@ public final class ResearchScreen extends AbstractContainerScreen<MachineMenu>{
         g.drawString(font,font.plainSubstrByWidth(selected.label,w-100),x+8,dy,TechUi.ACCENT,false);
         String info=selected.planned?"Future upgrade":completed(selected)?"Completed":String.format(Locale.ROOT,"%,d / %,d RU | %s",progress(selected),selected.cost,MemorySize.format(selected.memory));
         g.drawString(font,font.plainSubstrByWidth(info,w-100),x+8,dy+11,TechUi.TEXT,false);
-        String req=selected.requires.length==0?"No prerequisites":"Requires: "+String.join(", ",Arrays.stream(selected.requires).map(p->p.label).toList());
+        String req=selected.dependencies().length==0?"No prerequisites":"Requires: "+String.join(", ",Arrays.stream(selected.dependencies()).map(p->p.label).toList());
         g.drawString(font,font.plainSubstrByWidth(message.isEmpty()?req:message,w-100),x+8,dy+23,message.isEmpty()?TechUi.MUTED:TechUi.AMBER,false);
     }
     @Override protected void renderLabels(GuiGraphics g,int mx,int my){}
@@ -100,7 +100,7 @@ public final class ResearchScreen extends AbstractContainerScreen<MachineMenu>{
         super.render(g,mx,my,partial);
         if(mx>=x+8&&mx<x+w-8&&my>=y+49&&my<y+49+viewH){
             for(var p:ResearchProject.values())if(p.available()&&p.hardware==hardware&&mx>=nx(p)&&mx<nx(p)+91&&my>=ny(p)&&my<ny(p)+nh()){
-                List<Component> lines=new ArrayList<>();lines.add(Component.literal(p.label));lines.add(Component.literal(p==ResearchProject.NANOTUBES?"Permanent item tubes; 5 N per stack":p==ResearchProject.REQUESTS?"Output-only exact inventory requests":p==ResearchProject.FILE_MANAGEMENT?"Universal program folders and organization":p==ResearchProject.POWER_CABLES?"Transmit Forge Energy between machines":p==ResearchProject.DATA_CABLES?"Connect remote racks, cores and research":p==ResearchProject.LIQUID_PIPES?"Transfer fluids and cool server racks":""));lines.add(Component.literal(p.planned?"Not yet implemented":p.cost+" RU | "+MemorySize.format(p.memory)));for(var req:p.requires)lines.add(Component.literal((completed(req)?"Complete: ":"Requires: ")+req.label));g.renderComponentTooltip(font,lines,mx,my);break;
+                List<Component> lines=new ArrayList<>();lines.add(Component.literal(p.label));lines.add(Component.literal(p==ResearchProject.NANOTUBES?"Permanent item tubes; 5 N per stack":p==ResearchProject.REQUESTS?"Output-only exact inventory requests":p==ResearchProject.FILE_MANAGEMENT?"Universal program folders and organization":p==ResearchProject.POWER_CABLES?"Transmit Forge Energy between machines":p==ResearchProject.DATA_CABLES?"Connect remote racks, cores and research":p==ResearchProject.LIQUID_PIPES?"Transfer fluids and cool server racks":p==ResearchProject.FLUID_PUMP?"Form a nanite intake at a liquid source":""));lines.add(Component.literal(p.planned?"Not yet implemented":p.cost+" RU | "+MemorySize.format(p.memory)));for(var req:p.dependencies())lines.add(Component.literal((completed(req)?"Complete: ":"Requires: ")+req.label));g.renderComponentTooltip(font,lines,mx,my);break;
             }
         }
     }

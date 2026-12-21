@@ -81,8 +81,9 @@ public final class TubeRenderer implements BlockEntityRenderer<TubeSegmentEntity
         int red=(int)(255-160*strength),blue=(int)(255-110*strength),lit=strength>.05?LightTexture.FULL_BRIGHT:light;
         double lo=.5-kind.radius,hi=.5+kind.radius;
         // The central hub omits connected faces. Each square arm meets it flush, with no overlapping side quads.
-        box(out,mat,sprite,lo,lo,lo,hi,hi,hi,TubeSegmentBlock.mask(state),lit,overlay,red,blue);
+        box(out,mat,sprite,lo,lo,lo,hi,hi,hi,TubeSegmentBlock.mask(state)&~segment.intakeMask(),lit,overlay,red,blue);
         for(Direction d:dirs){
+            if((segment.intakeMask()&(1<<d.get3DDataValue()))!=0)continue;
             int omit=1<<d.getOpposite().get3DDataValue();
             switch(d){
                 case WEST->box(out,mat,sprite,0,lo,lo,lo,hi,hi,omit,light,overlay,255,255);
@@ -94,9 +95,39 @@ public final class TubeRenderer implements BlockEntityRenderer<TubeSegmentEntity
             }
         }
     }
+    private static void rootLink(VertexConsumer out,Matrix4f mat,TextureAtlasSprite sprite,Vec3 a,Vec3 b,double radius,int light,int overlay){
+        Vec3 normal=b.subtract(a).normalize(),u=normal.cross(Math.abs(normal.y)>.9?new Vec3(1,0,0):new Vec3(0,1,0)).normalize().scale(radius),v=normal.cross(u).normalize().scale(radius);
+        Vec3[] offsets={u.add(v),v.subtract(u),u.add(v).scale(-1),u.subtract(v)};
+        for(int i=0;i<4;i++){
+            int j=(i+1)%4;Vec3 A=a.add(offsets[i]),B=a.add(offsets[j]),C=b.add(offsets[j]),D=b.add(offsets[i]);
+            Vec3 n=B.subtract(A).cross(D.subtract(A)).normalize();
+            vertex(out,mat,A,n,sprite.getU0(),sprite.getV0(),light,overlay,255,255);
+            vertex(out,mat,B,n,sprite.getU1(),sprite.getV0(),light,overlay,255,255);
+            vertex(out,mat,C,n,sprite.getU1(),sprite.getV1(),light,overlay,255,255);
+            vertex(out,mat,D,n,sprite.getU0(),sprite.getV1(),light,overlay,255,255);
+        }
+    }
+    private static void renderIntakes(TubeSegmentEntity segment,PoseStack pose,MultiBufferSource buffers,int light,int overlay){
+        var sprite=Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(TEXTURES.get(ConduitType.DATA));
+        var out=buffers.getBuffer(RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS));var mat=pose.last().pose();
+        for(Direction d:Direction.values()){
+            if((segment.intakeMask()&(1<<d.get3DDataValue()))==0)continue;
+            Vec3 axis=vector(d),u=axis.cross(Math.abs(axis.y)>.9?new Vec3(1,0,0):new Vec3(0,1,0)).normalize(),v=axis.cross(u);
+            for(int n=0;n<6;n++){
+                double angle=n*Math.PI/3;Vec3 radial=u.scale(Math.cos(angle)).add(v.scale(Math.sin(angle)));
+                Vec3 a=CENTER.add(axis.scale(.15)).add(radial.scale(.09));
+                Vec3 b=CENTER.add(axis.scale(.34)).add(radial.scale(.13+(n%2)*.025));
+                Vec3 c=CENTER.add(axis.scale(.48)).add(radial.scale(.21));
+                Vec3 end=CENTER.add(axis.scale(.59+(n%3)*.055)).add(radial.scale(.24+(n%2)*.045));
+                rootLink(out,mat,sprite,a,b,.046,light,overlay);
+                rootLink(out,mat,sprite,b,c,.033,light,overlay);
+                rootLink(out,mat,sprite,c,end,.022,light,overlay);
+            }
+        }
+    }
     @Override public void render(TubeSegmentEntity segment,float partial,PoseStack pose,MultiBufferSource buffers,int light,int overlay){
         var directions=TubeSegmentBlock.directions(segment.getBlockState());
-        if(directions.size()!=2){renderJunction(segment,directions,partial,pose,buffers,light,overlay);return;}
+        if(segment.intakeMask()!=0||directions.size()!=2){renderJunction(segment,directions,partial,pose,buffers,light,overlay);if(segment.intakeMask()!=0)renderIntakes(segment,pose,buffers,light,overlay);return;}
         Mesh mesh=MESHES.get(segment);
         if(mesh==null||mesh.state()!=segment.getBlockState()){
             mesh=build(segment,directions);MESHES.put(segment,mesh);

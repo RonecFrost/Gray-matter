@@ -6,14 +6,28 @@ import net.neoforged.neoforge.fluids.FluidStack;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler;
 import net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction;
 import net.minecraft.core.BlockPos;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.LiquidBlock;
 
 /** Directed point-to-point utility links. No transport entities or item escrow. */
 final class UtilityTransport {
     static final int PERIOD=5,POWER_RATE=80,FLUID_RATE=100;
     private static IEnergyStorage energy(MachineEntity core,CoreLogistics.Endpoint e){return core.machineLevel().getCapability(Capabilities.EnergyStorage.BLOCK,e.pos(),e.face());}
-    private static IFluidHandler liquid(MachineEntity core,CoreLogistics.Endpoint e){return core.machineLevel().getCapability(Capabilities.FluidHandler.BLOCK,e.pos(),e.face());}
+    private static IFluidHandler liquid(MachineEntity core,CoreLogistics.Endpoint e){return !core.machineLevel().hasChunkAt(e.pos())?null:core.machineLevel().getCapability(Capabilities.FluidHandler.BLOCK,e.pos(),e.face());}
+    /** Only extract whole, bucketable world sources; never drain waterlogged blocks or flowing liquid. */
+    static FluidStack sourceFluid(MachineEntity core,BlockPos pos){
+        var level=core.machineLevel();
+        if(!level.hasChunkAt(pos))return FluidStack.EMPTY;
+        var state=level.getBlockState(pos);var fluid=state.getFluidState();
+        return state.getBlock() instanceof LiquidBlock&&fluid.isSource()&&fluid.getType().getBucket()!=Items.AIR
+            ?new FluidStack(fluid.getType(),1000):FluidStack.EMPTY;
+    }
     static boolean endpoint(MachineEntity core,CoreLogistics.Endpoint e,ConduitType kind,boolean source){
         if(!CoreLogistics.range(core,e.pos())||!core.machineLevel().hasChunkAt(e.pos()))return false;
+        if(e.pump())return source&&kind==ConduitType.LIQUID;
         return switch(kind){
             case ITEMS->CoreLogistics.handler(core,e)!=null;
             case POWER->{var h=energy(core,e);yield h!=null&&(source?h.canExtract():h.canReceive());}
@@ -31,9 +45,38 @@ final class UtilityTransport {
         if(!TubeNetwork.ensure(core,line))return;
         ConduitType kind=ConduitType.of(line.filter);
         if(kind==ConduitType.DATA){line.status="Data link online";return;}
+        if(kind==ConduitType.LIQUID&&!line.pumpBuffer.isEmpty()){
+            for(int i=0;i<line.outputs.size();i++){
+                var to=liquid(core,line.outputs.get(Math.floorMod(line.pumpOutputCursor++,line.outputs.size())));
+                if(sendBuffered(core,line,to))return;
+            }
+            line.status="Pump buffer waiting for destination";return;
+        }
         // One throughput budget for the entire program, round-robin across all source/destination pairs.
         int pairs=line.pairs();
         for(int i=0;i<pairs;i++){line.choosePair(Math.floorMod(line.pairCursor++,pairs));if(transferPair(core,line,kind)){core.setChanged();return;}}
+    }
+    private static boolean sendBuffered(MachineEntity core,CoreLogistics.Line line,IFluidHandler to){
+        if(to==null||line.pumpBuffer.isEmpty())return false;
+        var sample=line.pumpBuffer.drain(FLUID_RATE*PERIOD,FluidAction.SIMULATE);
+        int sent=to.fill(sample,FluidAction.EXECUTE);
+        if(sent<=0)return false;
+        line.pumpBuffer.drain(sent,FluidAction.EXECUTE);
+        line.status="Pump: "+(sent/PERIOD)+" mB/t";core.setChanged();return true;
+    }
+    /** On dismantling, salvage liquid into existing destinations/ports; do not mint a free tank. */
+    static void recoverPumpBuffer(MachineEntity core,CoreLogistics.Line line){
+        if(line.pumpBuffer.isEmpty()||!(core.machineLevel() instanceof ServerLevel))return;
+        for(var output:line.outputs){
+            var h=liquid(core,output);
+            if(h!=null&&!line.pumpBuffer.isEmpty())line.pumpBuffer.drain(h.fill(line.pumpBuffer.getFluid().copy(),FluidAction.EXECUTE),FluidAction.EXECUTE);
+        }
+        for(var port:CoreLogistics.ports(core,false)){
+            if(line.pumpBuffer.isEmpty())break;
+            var h=port.fluidCapability();if(h!=null)line.pumpBuffer.drain(h.fill(line.pumpBuffer.getFluid().copy(),FluidAction.EXECUTE),FluidAction.EXECUTE);
+        }
+        // Tiny unaccepted remainder is vented when its pipe is deliberately dismantled.
+        line.pumpBuffer.drain(1000,FluidAction.EXECUTE);core.setChanged();
     }
     private static boolean transferPair(MachineEntity core,CoreLogistics.Line line,ConduitType type){
         switch(type){
@@ -47,7 +90,17 @@ final class UtilityTransport {
                 line.status="Power: "+(sent/PERIOD)+" FE/t";return sent>0;
             }
             case LIQUID->{
-                var from=liquid(core,line.from);var to=liquid(core,line.to);
+                var to=liquid(core,line.to);
+                if(line.from.pump()){
+                    var sample=sourceFluid(core,line.from.pos());
+                    if(sample.isEmpty()){line.status="Pump waiting for liquid source";return false;}
+                    if(to==null||to.fill(sample.copyWithAmount(FLUID_RATE*PERIOD),FluidAction.SIMULATE)<=0){line.status="Liquid destination full or incompatible";return false;}
+                    if(!core.machineLevel().setBlock(line.from.pos(),Blocks.AIR.defaultBlockState(),Block.UPDATE_ALL))return false;
+                    line.pumpBuffer.fill(sample,FluidAction.EXECUTE);core.setChanged();
+                    line.pumpOutputCursor=line.outputs.indexOf(line.to)+1;
+                    sendBuffered(core,line,to);return true;
+                }
+                var from=liquid(core,line.from);
                 if(from==null||to==null||from==to){line.status="Fluid endpoint unavailable";return false;}
                 FluidStack sample=from.drain(FLUID_RATE*PERIOD,FluidAction.SIMULATE);
                 if(sample.isEmpty()){line.status="Liquid pipe idle";return false;}

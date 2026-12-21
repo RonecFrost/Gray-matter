@@ -16,7 +16,7 @@ import java.util.*;
 
 /** Searchable route manager and persistent, per-tablet, per-network editor. */
 public final class LogisticsScreen extends Screen {
-    private static int selecting;private static RouteDraft selectionDraft;
+    private static int selecting;private static boolean selectingLiquid;private static RouteDraft selectionDraft;
     private static String selectionNetwork="";
     private static int viewMode,folderFilter=-1;
     private static String searchText="",viewNetwork="";
@@ -36,13 +36,13 @@ public final class LogisticsScreen extends Screen {
         var mc=Minecraft.getInstance();var s=ControllerClient.held(mc);
         return selecting>0&&mc.level!=null&&ControllerItem.hasNetwork(mc.player,s)&&selectionNetwork.equals(ControllerItem.linked(s));
     }
-    static void cancelSelection(){selecting=0;selectionNetwork="";selectionDraft=null;}
+    static void cancelSelection(){selecting=0;selectingLiquid=false;selectionNetwork="";selectionDraft=null;}
     static Screen finishSelection(Minecraft mc){RouteDraft saved=selectionDraft!=null?selectionDraft:heldDraft(mc);cancelSelection();return new LogisticsScreen(saved);}
     static RouteDraft heldDraft(Minecraft mc){return selecting()&&selectionDraft!=null?selectionDraft:mc.level==null?RouteDraft.EMPTY:ControllerItem.draft(ControllerClient.held(mc),mc.level);}
     static void capture(Minecraft mc){
         if(!selecting())return;
-        HitResult hit=mc.player.pick(24,1f,false);
-        if(!(hit instanceof BlockHitResult b)||hit.getType()!=HitResult.Type.BLOCK){ControllerClient.notifyPlayer("Aim at an inventory");return;}
+        HitResult hit=mc.player.pick(24,1f,selectingLiquid);
+        if(!(hit instanceof BlockHitResult b)||hit.getType()!=HitResult.Type.BLOCK){ControllerClient.notifyPlayer(selectingLiquid?"Aim at a liquid source or fluid tank":"Aim at a compatible endpoint");return;}
         PacketDistributor.sendToServer(new LogisticsCommand(selecting==1?4:5,0,b.getBlockPos(),b.getDirection(),BlockPos.ZERO,Direction.UP,"*",16,0,0));
     }
     public static void receive(LogisticsSnapshot p){
@@ -82,7 +82,7 @@ public final class LogisticsScreen extends Screen {
         return new ItemStack(e.request()?Items.HOPPER:e.tube()?Items.IRON_BARS:Items.CHEST);
     }
     private static String slotName(int slot){return slot<0?"Any slot":"Slot "+(slot+1);}
-    private void begin(int mode){if(!save(7))return;selecting=mode;selectionDraft=null;selectionNetwork=ControllerItem.linked(ControllerClient.held(minecraft));minecraft.setScreen(null);ControllerClient.notifyPlayer("Shift + right-click all "+(mode==1?"inputs":"outputs")+" | R: done");}
+    private void begin(int mode){if(!save(7))return;selecting=mode;selectingLiquid=mode==1&&conduit==ConduitType.LIQUID;selectionDraft=null;selectionNetwork=ControllerItem.linked(ControllerClient.held(minecraft));minecraft.setScreen(null);ControllerClient.notifyPlayer(selectingLiquid?"Shift + right-click fluid tanks or water sources | R: done":"Shift + right-click all "+(mode==1?"inputs":"outputs")+" | R: done");}
     @Override protected void init(){
         w=Math.min(410,width-8);h=Math.min(266,height-8);x=(width-w)/2;y=(height-h)/2;
         if(!initialized){current=heldDraft(minecraft);conduit=ConduitType.of(current.filter());tube=current.tube();requestMode=current.request();isolated=current.isolated();speed=current.speed();initialized=true;}
@@ -173,7 +173,7 @@ public final class LogisticsScreen extends Screen {
             filterButton.setMessage(Component.literal(font.plainSubstrByWidth(utility?conduit.label+" | no item filter":"Filter: "+filterName(current.filter())+" (choose sample)",w-45)));
             modeButton.active=tube||requestMode||tubeUnlocked()||requestUnlocked()||anyUtility();
             isolationButton.active=tube;isolationButton.setMessage(Component.literal(isolated?"Isolated":"Shared network"));
-            g.drawString(font,font.plainSubstrByWidth(requestMode?"Input: Any matching inventory":"Inputs: "+current.inputs().size()+"/"+RouteDraft.MAX_PORTS+(current.source()==null?"":" | "+current.source().toShortString()),w-135),x+8,y+55,TechUi.GREEN,false);
+            g.drawString(font,font.plainSubstrByWidth(requestMode?"Input: Any matching inventory":"Inputs: "+current.inputs().size()+"/"+RouteDraft.MAX_PORTS+(current.inputs().stream().anyMatch(RouteDraft.Port::pump)?" | "+current.inputs().stream().filter(RouteDraft.Port::pump).count()+" pump(s)":"")+(current.source()==null?"":" | "+current.source().toShortString()),w-135),x+8,y+55,TechUi.GREEN,false);
             g.drawString(font,font.plainSubstrByWidth("Outputs: "+current.outputs().size()+"/"+RouteDraft.MAX_PORTS+(current.output()==null?"":" | "+current.output().toShortString()),w-135),x+8,y+76,TechUi.BLUE,false);
             g.drawString(font,utility?"Utility endpoints use selected block faces":"Item filter (sample from your inventory)",x+8,y+93,TechUi.MUTED,false);
             TechUi.slot(g,x+8,y+104,19,19,false);var id=ResourceLocation.tryParse(current.filter());if(!utility&&!current.filter().equals("*")&&id!=null)g.renderItem(new ItemStack(BuiltInRegistries.ITEM.get(id)),x+9,y+105);
