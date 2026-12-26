@@ -189,7 +189,7 @@ public final class IndustryGameTests {
         table.refreshResearch();test.assertTrue(!r.completedOn(ResearchProject.NANOTUBES,c)&&r.capacity==8000,"Ejected drive removes its files");
         rack.itemCapability().insertItem(0,saved,false);
         table.refreshResearch();test.assertTrue(r.completedOn(ResearchProject.NANOTUBES,c)&&r.drives.get(0).name().equals("A: Archive"),"Reinserted drive keeps name and program");
-        test.assertTrue(r.importProgram(ResearchProject.NANOTUBES,d)&&r.completedOn(ResearchProject.NANOTUBES,d),"Copy program onto backup drive");
+        test.assertTrue(r.copyFile(ResearchProject.NANOTUBES,c,d,false)&&r.completedOn(ResearchProject.NANOTUBES,d),"Copy program onto backup drive");
         test.assertTrue(r.delete(ResearchProject.NANOTUBES,d)&&r.completedOn(ResearchProject.NANOTUBES,c),"Delete only selected file");
         var tablet=new ItemStack(GrayMatter.CONTROLLER.get());
         test.assertTrue(ControllerItem.storageCapacity(tablet)==8000&&!ControllerItem.allows(tablet,ResearchProject.NANOTUBES),"Fresh tablet has 8 GB and no upgrades");
@@ -198,11 +198,45 @@ public final class IndustryGameTests {
         test.assertTrue(ControllerItem.uninstall(tablet,ResearchProject.NANOTUBES)&&ControllerItem.storageUsed(tablet)==0,"Remove tablet file");
         var creative=new ItemStack(GrayMatter.CREATIVE_CONTROLLER.get());
         test.assertTrue(ControllerItem.allows(creative,ResearchProject.BUILD)&&ControllerItem.allows(creative,ResearchProject.REQUESTS),"Creative tablet retains all test apps");
-        test.assertTrue(Long.bitCount(ResearchProject.all())==20&&ResearchProject.FILE_MANAGEMENT.cost==200&&ResearchProject.FILE_MANAGEMENT.memory==700,"Universal file management costs 200 RU and 700 MB");
+        test.assertTrue(Long.bitCount(ResearchProject.all())==23&&ResearchProject.FILE_MANAGEMENT.cost==200&&ResearchProject.FILE_MANAGEMENT.memory==700,"Universal file management costs 200 RU and 700 MB");
         r.instant=true;
         test.assertTrue(r.start(ResearchProject.FILE_MANAGEMENT,d)&&r.completedOn(ResearchProject.FILE_MANAGEMENT,d),"File management research is a normal stored program");
         test.assertTrue(ControllerItem.install(tablet,ResearchProject.FILE_MANAGEMENT.bit())&&ControllerItem.storageUsed(tablet)==700,"File management installed on tablet requires 700 MB");
         test.succeed();
+    }
+    @GameTest(template="furnace_test")
+    public static void researchAtlasContinuity(GameTestHelper test){
+        var build=ResearchProject.BUILD;var line=ResearchProject.BUILD_LINE;var plane=ResearchProject.BUILD_PLANE;
+        test.assertTrue(plane.prerequisites(line.bit())&&!plane.canResearch(line.bit()),"An imported line file does not unlock plane without Build");
+        test.assertTrue(plane.canResearch(line.bit()|build.bit()),"Repairing the gap restores discovery");
+        test.assertTrue(ResearchProject.efficiency(ResearchProject.OPTIMIZATION_3.bit())==200,"Imported optimization works independently");
+        BlockPos pos=new BlockPos(1,1,1),rackPos=new BlockPos(2,1,1);
+        test.setBlock(pos,Industry.researchBlock());test.setBlock(rackPos,Industry.MACHINES.get(Industry.Kind.RACK).get());
+        var pc=(MachineEntity)test.getLevel().getBlockEntity(test.absolutePos(pos));var rack=(MachineEntity)test.getLevel().getBlockEntity(test.absolutePos(rackPos));
+        rack.itemCapability().insertItem(0,new ItemStack(Industry.PARTS.get("tier1_memory").get()),false);
+        rack.itemCapability().insertItem(1,new ItemStack(Industry.PARTS.get("tier1_memory").get()),false);
+        pc.refreshResearch();var r=pc.research;String a=r.drives.get(0).id(),b=r.drives.get(1).id();
+        test.assertTrue(r.importProgram(line,a)&&!r.start(plane,b),"Server denies forward discovery from disconnected file");
+        test.assertTrue(r.copyFile(line,a,b,true)&&!r.completedOn(line,a)&&r.completedOn(line,b),"Move preserves exactly one stored copy");
+        test.assertTrue(r.importProgram(build,a)&&r.start(plane,b),"Restored foundation allows scheduling");
+        test.assertTrue(r.importProgram(ResearchProject.OPTIMIZATION_1,a),"Optimization file stored");
+        r.cpu=1;for(int i=0;i<4;i++)r.advance();
+        test.assertTrue(r.progress[plane.ordinal()]==5,"25% improvement grants five RU over four seconds");
+        test.succeed();
+    }
+    @GameTest(template="furnace_test")
+    public static void removableTabletDrive(GameTestHelper test){
+        var player=new net.minecraft.server.level.ServerPlayer(test.getLevel().getServer(),test.getLevel(),new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(),"MemoryTest"),net.minecraft.server.level.ClientInformation.createDefault());
+        var tablet=new ItemStack(GrayMatter.CONTROLLER.get());player.setItemInHand(net.minecraft.world.InteractionHand.MAIN_HAND,tablet);
+        var drive=new ItemStack(Industry.PARTS.get("tier1_memory").get());
+        var files=new net.minecraft.nbt.CompoundTag();var file=new net.minecraft.nbt.CompoundTag();file.putBoolean("Done",true);files.put(ResearchProject.REQUESTS.name(),file);ResearchDriveItem.files(drive,files);
+        player.getInventory().setItem(1,drive);
+        test.assertTrue(ControllerItem.insertExternal(player,tablet,1)&&player.getInventory().getItem(1).isEmpty(),"Physical memory removed from inventory when inserted");
+        test.assertTrue(ControllerItem.storageCapacity(tablet)==16000&&ControllerItem.allows(tablet,ResearchProject.REQUESTS),"Drive adds memory and access to stored programs");
+        test.assertTrue(ControllerItem.storageUsed(tablet)==4000,"Drive memory consumption remains exact");
+        test.assertTrue(ControllerItem.ejectExternal(player,tablet)&&!ControllerItem.allows(tablet,ResearchProject.REQUESTS)&&ControllerItem.storageCapacity(tablet)==8000,"Eject removes access and restores base capacity");
+        boolean found=false;for(int i=0;i<36;i++){var item=player.getInventory().getItem(i);if(ResearchDriveItem.isDrive(item)&&ResearchDriveItem.files(item).getCompound(ResearchProject.REQUESTS.name()).getBoolean("Done"))found=true;}
+        test.assertTrue(found,"Ejection returns original drive with file");test.succeed();
     }
     @GameTest(template="furnace_test")
     public static void tabletMemoryUpgrades(GameTestHelper test){

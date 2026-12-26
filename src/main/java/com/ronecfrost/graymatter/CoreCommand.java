@@ -26,7 +26,12 @@ public record CoreCommand(int action,BlockPos pos,String name) implements Custom
             if(p.containerMenu instanceof MachineMenu menu&&menu.machine!=null&&menu.machine.isCore()&&menu.stillValid(p)&&m.name.chars().allMatch(c->c>=32&&c<127))menu.machine.nameCore(m.name);
             return;
         }
-        ItemStack tablet=held(p);if(!ControllerItem.ready(tablet))return;
+        ItemStack tablet=held(p);
+        if(m.action==7||m.action==8){
+            boolean ok=m.action==7?ControllerItem.insertExternal(p,tablet,m.pos.getX()):ControllerItem.ejectExternal(p,tablet);
+            p.displayClientMessage(net.minecraft.network.chat.Component.literal(ok?(m.action==7?"Memory inserted":"Memory ejected"):"Memory action unavailable (check free inventory space)"),true);return;
+        }
+        if(!ControllerItem.ready(tablet))return;
         var level=p.serverLevel();
         if(m.action==2&&inRange(p,m.pos)&&level.hasChunkAt(m.pos)&&level.getBlockEntity(m.pos) instanceof MachineEntity core&&core.isCore()){
             ControllerItem.bind(tablet,level,m.pos);ControllerItem.syncNetwork(p,tablet);p.getInventory().setChanged();

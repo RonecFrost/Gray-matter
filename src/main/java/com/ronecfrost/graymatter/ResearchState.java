@@ -15,7 +15,7 @@ final class ResearchState {
     }
     long completed,active;
     final int[] progress=new int[ResearchProject.values().length];
-    int cpu,capacity,racks,cursor;
+    int cpu,capacity,racks,cursor,computeRemainder;
     boolean instant,unlimited;
     List<Drive> drives=List.of();
     private CompoundTag legacy=new CompoundTag();
@@ -52,7 +52,7 @@ final class ResearchState {
             }
         }
         active&=~completed;
-        for(var p:ResearchProject.values())if(!p.prerequisites(completed))active&=~p.bit();
+        for(var p:ResearchProject.values())if(!p.canResearch(completed))active&=~p.bit();
     }
     Drive drive(String id){if(id==null||id.isBlank())return null;for(var d:drives)if(d.id().equals(id))return d;return null;}
     private Drive choose(ResearchProject p,String id){
@@ -63,7 +63,7 @@ final class ResearchState {
     private static CompoundTag file(boolean done,boolean running,int progress){var t=new CompoundTag();t.putBoolean("Done",done);t.putBoolean("Running",running);t.putInt("Progress",progress);return t;}
     boolean start(ResearchProject p){return start(p,"");}
     boolean start(ResearchProject p,String id){
-        if(!p.available()||(completed&p.bit())!=0||!p.prerequisites(completed)||Long.bitCount(active)>=8&&(active&p.bit())==0)return false;
+        if(!p.available()||(completed&p.bit())!=0||!p.canResearch(completed)||Long.bitCount(active)>=8&&(active&p.bit())==0)return false;
         Drive d=choose(p,id);if(d==null)return false;
         for(var other:drives)if(other!=d&&other.files().contains(p.name())&&!d.files().contains(p.name()))return false;
         var files=d.files();var old=files.getCompound(p.name());files.put(p.name(),file(instant,!instant,instant?p.cost:Math.clamp(old.getInt("Progress"),0,p.cost)));
@@ -74,9 +74,11 @@ final class ResearchState {
         recount();
     }
     boolean advance(){
-        if(active==0||cpu<=0&&!instant)return false;
+        if(active==0||cpu<=0&&!instant){computeRemainder=0;return false;}
+        long scaled=(long)cpu*ResearchProject.efficiency(completed)+computeRemainder;
+        int effective=(int)Math.min(Integer.MAX_VALUE,scaled/100);computeRemainder=(int)(scaled%100);
         List<ResearchProject> jobs=new ArrayList<>();for(var p:ResearchProject.values())if((active&p.bit())!=0)jobs.add(p);
-        int count=jobs.size(),base=cpu/count,extra=cpu%count;boolean changed=false;
+        int count=jobs.size(),base=effective/count,extra=effective%count;boolean changed=false;
         for(int i=0;i<count;i++){
             var p=jobs.get((cursor+i)%count);int budget=base+(i<extra?1:0);if(!instant&&budget==0)continue;
             for(var d:drives){
@@ -90,6 +92,15 @@ final class ResearchState {
     boolean importProgram(ResearchProject p,String id){
         if(!p.available())return false;var d=choose(p,id);if(d==null)return false;
         var files=d.files();files.put(p.name(),file(true,false,p.cost));d.write(files);recount();return true;
+    }
+    boolean copyFile(ResearchProject p,String source,String target,boolean move){
+        var from=drive(source);var to=drive(target);
+        if(from==null||to==null||from==to||!p.available()||!to.fits(p))return false;
+        var sourceFiles=from.files();var destFiles=to.files();
+        if(!sourceFiles.getCompound(p.name()).getBoolean("Done"))return false;
+        destFiles.put(p.name(),file(true,false,p.cost));to.write(destFiles);
+        if(move){sourceFiles.remove(p.name());from.write(sourceFiles);}
+        recount();return true;
     }
     boolean completedOn(ResearchProject p,String id){
         if(id==null||id.isBlank())return (completed&p.bit())!=0;
@@ -126,3 +137,4 @@ final class ResearchState {
         if(changed)recount();return changed;
     }
 }
+

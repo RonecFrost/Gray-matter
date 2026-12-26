@@ -7,135 +7,259 @@ import net.minecraft.client.gui.components.*;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.*;
 import net.neoforged.neoforge.network.PacketDistributor;
+import com.mojang.math.Axis;
 import java.util.*;
+import static com.ronecfrost.graymatter.ResearchProject.*;
 
-public final class ResearchScreen extends AbstractContainerScreen<MachineMenu>{
+/** Original desktop shell and a single, spatial research atlas. Research state comes from real drives. */
+public final class ResearchScreen extends AbstractContainerScreen<MachineMenu> {
+    private enum View { DESKTOP, RESEARCH, SETTINGS, DIAGNOSTICS }
+    private record Node(String label,int x,int y,int size,ResearchProject... ranks){}
+    private static final Node FOUNDATION=new Node("Foundations",0,0,50);
+    private static final List<Node> NODES=List.of(
+        FOUNDATION,
+        new Node("Build",-158,-78,46,BUILD,BUILD_LINE,BUILD_PLANE,BUILD_CUBOID),
+        new Node("Curved forms",-304,-140,34,BUILD_CIRCLE,BUILD_CYLINDER,BUILD_SPHERE),
+        new Node("Hollow",-310,-58,34,BUILD_HOLLOW),
+        new Node("Mimicry",-158,-180,34,APPEARANCE),
+        new Node("State brush",-158,-265,34,STATE),
+        new Node("Placement",-300,18,42,PLACEMENT),
+        new Node("Blueprints",-380,-225,44,BLUEPRINTS),
+        new Node("Spatial mapping",-60,-220,34,MAPPING),
+        new Node("Mining",-55,-330,44,MINING),
+        new Node("Disassembly",-55,-425,34,DISASSEMBLY),
+        new Node("Harvester",-55,-515,44,HARVEST),
+        new Node("Destructive build",-280,-330,34,DESTRUCTIVE),
+        new Node("Nanotubes",152,-72,44,NANOTUBES),
+        new Node("Power cable",290,-150,34,POWER_CABLES),
+        new Node("Data cable",305,-67,34,DATA_CABLES),
+        new Node("Bundling",440,-67,34,BUNDLED_CONDUITS),
+        new Node("Pump",-142,52,34,FLUID_PUMP),
+        new Node("Liquid transport",152,34,34,LIQUID_PIPES),
+        new Node("Requests",140,151,44,REQUESTS),
+        new Node("Folders",10,139,34,FILE_MANAGEMENT),
+        new Node("Compute speed",0,-120,26,OPTIMIZATION_1,OPTIMIZATION_2,OPTIMIZATION_3),
+        new Node("Power systems",-96,182,34,POWER),
+        new Node("Fabrication",-192,182,44,FABRICATION),
+        new Node("Compute hardware",-192,288,44,COMPUTE),
+        new Node("Silicon wafers",-192,390,34,WAFERS),
+        new Node("Power density",-88,286,34,POWER_2),
+        new Node("Mobility hardware",-320,180,34,MOBILITY),
+        new Node("Movement",-320,280,44,MOVEMENT),
+        new Node("Interconnects",130,268,44,INTERCONNECT),
+        new Node("Gathering",260,268,44,GATHER),
+        new Node("Relays",130,368,34,NETWORK_2),
+        new Node("Advanced logistics",260,368,34,LOGISTICS_2)
+    );
+    private static final String[] APPS={"Research","Files","Diagnostics","Settings"};
+    private static final Item[] ICONS={Items.BOOK,Items.CHEST,Items.COMPARATOR,Items.REDSTONE};
+    private View view=View.DESKTOP;
     private ResearchSnapshot state;
-    private boolean hardware=true,focused;
-    private int x,y,w,h,scroll,clock,viewW,viewH=94;
-    private ResearchProject selected=ResearchProject.NANOTUBES;
+    private Node selected=FOUNDATION;
+    private int rank,clock,x,y,w,h,mapX,mapY,mapW,mapH,dragIcon=-1,lastIcon=-1;
+    private long lastClick;
+    private double panX,panY,zoom=.85,downX,downY;
+    private boolean dragging,iconMoved;
+    private String driveId="",message="",query="";
     private EditBox search;
-    private Button run,download,upload,driveChoice,crossTab;
-    private String driveId="";
+    private Button run,install,drive,previous,next;
+    public ResearchScreen(MachineMenu menu,Inventory inventory,Component title){super(menu,inventory,title);}
     void selectDrive(String id){driveId=id;}
-    private String driveName(){if(state!=null)for(var d:state.drives())if(d.id().equals(driveId))return d.name();return "Auto";}
-    private String message="",query="";
-    public ResearchScreen(MachineMenu menu,Inventory inventory,Component title){super(menu,inventory,title);imageWidth=320;imageHeight=228;}
-    private void send(int action,int project){PacketDistributor.sendToServer(new ResearchCommand(action,project,driveId,""));}
+    private void send(int a,int p){PacketDistributor.sendToServer(new ResearchCommand(a,p,driveId,""));}
     public static void receive(ResearchSnapshot m){
         if(Minecraft.getInstance().screen instanceof ResearchScreen s&&s.menu.containerId==m.menu()){
-            s.state=m;if(m.drives().stream().noneMatch(d->d.id().equals(s.driveId)))s.driveId="";if(!m.status().isEmpty())s.message=m.status();
+            s.state=m;if(m.drives().stream().noneMatch(d->d.id().equals(s.driveId)))s.driveId="";
+            if(!m.status().isEmpty())s.message=m.status();
         }
     }
+    private void open(View v){view=v;message="";rebuildWidgets();}
+    private void app(int i){switch(i){case 0->open(View.RESEARCH);case 1->minecraft.setScreen(new DriveScreen(menu,this,driveId));case 2->open(View.DIAGNOSTICS);case 3->open(View.SETTINGS);}}
+    private Button button(String t,int bx,int by,int bw,int bh,Runnable r){return addRenderableWidget(TechUi.button(Component.literal(t),b->r.run()).bounds(bx,by,bw,bh).build());}
     @Override protected void init(){
-        imageWidth=Math.min(480,width-8);imageHeight=Math.min(250,height-8);
-        super.init();x=leftPos;y=topPos;w=imageWidth;h=imageHeight;viewW=w-16;viewH=Math.max(65,h-137);
-        button("Drives",x+w-60,y+5,52,18,()->minecraft.setScreen(new DriveScreen(menu,this,driveId)));
-        button("Hardware",x+8,y+28,66,18,()->{hardware=true;scroll=0;focused=false;selected=ResearchProject.NANOTUBES;});
-        button("Software",x+77,y+28,66,18,()->{hardware=false;scroll=0;focused=false;selected=ResearchProject.BUILD;});
-        search=addRenderableWidget(new EditBox(font,x+149,y+28,w-157,18,Component.literal("Search technology")));
-        search.setTextColor(TechUi.TEXT);search.setHint(Component.literal("Search..."));search.setMaxLength(40);search.setValue(query);
-        search.setResponder(s->{query=s;scroll=0;for(var p:ResearchProject.values())if(p.available()&&!s.isBlank()&&matches(p)){focus(p);break;}});
-        button("<",x+8,y+50+viewH,22,17,()->scroll=Math.max(0,scroll-100));
-        button(">",x+w-30,y+50+viewH,22,17,()->scroll=Math.min(maxScroll(),scroll+100));
-        crossTab=button("",x+35,y+50+viewH,w-70,17,()->{var req=crossRequirement();if(req!=null)focus(req);});
-        driveChoice=button("Save: Auto",x+w-89,y+h-74,81,18,()->{if(state==null)return;var ds=state.drives();int i=-1;for(int j=0;j<ds.size();j++)if(ds.get(j).id().equals(driveId))i=j;driveId=i+1<ds.size()?ds.get(i+1).id():"";});
-        run=button("Start",x+w-89,y+h-53,81,20,()->{if(state!=null&&(state.active()&selected.bit())!=0)send(2,selected.ordinal());else send(1,selected.ordinal());});
-        int bw=(w-28)/2;
-        download=button("Install to tablet",x+8,y+h-25,bw,19,()->send(3,selected.ordinal()));
-        upload=button("Import from tablet",x+12+bw,y+h-25,bw,19,()->send(4,selected.ordinal()));
+        imageWidth=Math.max(180,width-12);imageHeight=Math.max(150,height-12);
+        super.init();x=leftPos;y=topPos;w=imageWidth;h=imageHeight;
+        run=install=drive=previous=next=null;search=null;
+        button("Close",x+w-55,y+h-23,48,18,this::onClose);
+        if(view==View.DESKTOP){
+            for(int i=0;i<APPS.length;i++){int n=i;button(APPS[i],x+7+i*Math.max(33,Math.min(66,(w-70)/4)),y+h-23,Math.max(31,Math.min(64,(w-70)/4)),18,()->app(n));}
+        }else{
+            button("Desktop",x+7,y+h-23,65,18,()->open(View.DESKTOP));
+            if(view==View.SETTINGS)button(DesktopPreferences.crt()?"CRT effect: ON":"CRT effect: OFF",x+15,y+59,Math.min(170,w-30),22,()->{DesktopPreferences.crt(!DesktopPreferences.crt());rebuildWidgets();});
+            if(view==View.RESEARCH){
+                int side=Math.min(174,Math.max(112,w/3));
+                mapX=x+7;mapY=y+48;mapW=w-side-20;mapH=h-80;
+                search=addRenderableWidget(new EditBox(font,mapX,y+26,Math.max(40,mapW-94),18,Component.literal("Search revealed research")));
+                search.setTextColor(TechUi.TEXT);search.setMaxLength(40);search.setValue(query);search.setHint(Component.literal("Search research..."));
+                search.setResponder(q->{query=q;if(!q.isBlank())for(Node n:NODES)if(revealed(n)&&matches(n)){select(n);panX=-n.x*zoom;panY=-n.y*zoom;break;}});
+                button("Center",mapX+mapW-88,y+26,46,18,()->{panX=panY=0;zoom=.85;});
+                button("Files",mapX+mapW-39,y+26,39,18,()->minecraft.setScreen(new DriveScreen(menu,this,driveId)));
+                int sx=mapX+mapW+8,sw=x+w-sx-8;
+                previous=button("<",sx,y+Math.min(79,h-119),22,18,()->{rank=Math.max(0,rank-1);message="";});
+                next=button(">",sx+sw-22,y+Math.min(79,h-119),22,18,()->{rank=Math.min(selected.ranks.length-1,rank+1);message="";});
+                drive=button("Save: Auto",sx,y+h-94,sw,18,()->{if(state==null)return;int i=-1;for(int j=0;j<state.drives().size();j++)if(state.drives().get(j).id().equals(driveId))i=j;driveId=i+1<state.drives().size()?state.drives().get(i+1).id():"";});
+                run=button("Research",sx,y+h-72,sw,18,()->{var p=project();if(p!=null)send(active(p)?2:1,p.ordinal());});
+                install=button("Install to tablet",sx,y+h-50,sw,18,()->{var p=project();if(p!=null)send(3,p.ordinal());});
+            }
+        }
         send(0,0);
     }
-    private Button button(String t,int bx,int by,int bw,int bh,Runnable f){return addRenderableWidget(TechUi.button(Component.literal(t),b->f.run()).bounds(bx,by,bw,bh).build());}
     @Override protected void containerTick(){super.containerTick();if(++clock%20==0)send(0,0);}
-    private boolean completed(ResearchProject p){return state!=null&&(state.completed()&p.bit())!=0;}
+    private long bits(){return state==null?0:state.completed();}
+    private boolean done(ResearchProject p){return (bits()&p.bit())!=0;}
     private boolean active(ResearchProject p){return state!=null&&(state.active()&p.bit())!=0;}
+    private boolean revealed(Node n){
+        if(n==FOUNDATION)return true;for(var p:n.ranks){
+            if(done(p)||active(p))return true;
+            var deps=p.dependencies();if(deps.length==0)return true;
+            for(var d:deps)if(done(d))return true;
+        }return false;
+    }
+    private boolean matches(Node n){String q=query.toLowerCase(Locale.ROOT).trim();if(q.isEmpty()||n.label.toLowerCase(Locale.ROOT).contains(q))return true;for(var p:n.ranks)if(p.label.toLowerCase(Locale.ROOT).contains(q))return true;return false;}
+    private ResearchProject project(){return selected.ranks.length==0?null:selected.ranks[Math.clamp(rank,0,selected.ranks.length-1)];}
+    private void select(Node n){selected=n;rank=0;while(rank+1<n.ranks.length&&done(n.ranks[rank]))rank++;message="";}
+    private Node node(ResearchProject p){for(Node n:NODES)for(var r:n.ranks)if(r==p)return n;return FOUNDATION;}
+    private boolean ancestor(ResearchProject p,ResearchProject req){if(p==req)return true;for(var d:p.dependencies())if(ancestor(d,req))return true;return false;}
+    private boolean relevant(Node n){if(selected==FOUNDATION||n==selected||n==FOUNDATION)return true;for(var a:selected.ranks)for(var b:n.ranks)if(ancestor(a,b)||ancestor(b,a))return true;return false;}
+    private int nx(Node n){return (int)Math.round(mapX+mapW/2.+panX+n.x*zoom);}
+    private int ny(Node n){return (int)Math.round(mapY+mapH/2.+panY+n.y*zoom);}
+    private int ns(Node n){return Math.max(12,(int)Math.round(n.size*zoom));}
+    private boolean inMap(double mx,double my){return mx>=mapX&&mx<mapX+mapW&&my>=mapY&&my<mapY+mapH;}
     private int progress(ResearchProject p){return state==null?0:state.progress()[p.ordinal()];}
-    private static String nodeName(ResearchProject p){return switch(p){
-        case BUILD->"Build / Areas";case BUILD_LINE->"Line";case BUILD_PLANE->"Plane";case BUILD_CUBOID->"Cuboid";case BUILD_CIRCLE->"Circle";case BUILD_HOLLOW->"Hollow";case BUILD_CYLINDER->"Cylinder";case BUILD_SPHERE->"Sphere";case REQUESTS->"Requests";case FILE_MANAGEMENT->"Folders";case BUNDLED_CONDUITS->"Bundling";case LIQUID_PIPES->"Liquid pipes";default->p.label;
-    };}
-    private boolean matches(ResearchProject p){String q=query.toLowerCase(Locale.ROOT);return q.isBlank()||(p.label+" "+nodeName(p)).toLowerCase(Locale.ROOT).contains(q);}
-    private int maxScroll(){int cols=0;for(var p:ResearchProject.values())if(visible(p))cols=Math.max(cols,p.column+1);return Math.max(0,cols*100+5-viewW);}
-    private void focus(ResearchProject p){selected=p;focused=true;hardware=p.hardware;message="";scroll=Math.clamp(p.column*100+45-viewW/2,0,maxScroll());}
-    private ResearchProject crossRequirement(){for(var req:selected.dependencies())if(req.hardware!=selected.hardware)return req;return null;}
-    private int nx(ResearchProject p){return x+13+p.column*100-scroll;}
-    private boolean visible(ResearchProject p){return p.available()&&p.hardware==hardware;}
-    private int ny(ResearchProject p){return y+51+p.row*(viewH/4);}
-    private boolean depends(ResearchProject p,ResearchProject req){if(p==req)return true;for(var r:p.dependencies())if(depends(r,req))return true;return false;}
-    private boolean relevant(ResearchProject p){return !focused||depends(selected,p)||depends(p,selected);}
-    private int linkColor(ResearchProject from,ResearchProject to){return relevant(from)&&relevant(to)?completed(from)?TechUi.ACCENT:0xff547a8b:0xff26333b;}
-    private int nh(){return Math.max(16,viewH/4-3);}
+    private String driveName(){if(state!=null)for(var d:state.drives())if(d.id().equals(driveId))return d.name();return "Auto";}
+    private void text(GuiGraphics g,String s,int xx,int yy,int max,int color){g.drawString(font,font.plainSubstrByWidth(s,Math.max(0,max)),xx,yy,color,false);}
+    private void line(GuiGraphics g,int ax,int ay,int bx,int by,int c){
+        double length=Math.hypot(bx-ax,by-ay);if(length<1)return;
+        g.pose().pushPose();g.pose().translate(ax,ay,0);g.pose().mulPose(Axis.ZP.rotation((float)Math.atan2(by-ay,bx-ax)));g.fill(0,0,(int)length,1,c);g.pose().popPose();
+    }
+    private static int totalDone(Node n,long mask){int i=0;for(var p:n.ranks)if((mask&p.bit())!=0)i++;return i;}
+    private int color(Node n){
+        if(n==FOUNDATION)return TechUi.ACCENT;
+        int count=totalDone(n,bits());if(count==n.ranks.length)return TechUi.GREEN;
+        for(var p:n.ranks)if(active(p))return TechUi.AMBER;
+        for(var p:n.ranks)if(!done(p)&&p.available()&&p.canResearch(bits()))return TechUi.ACCENT;
+        return TechUi.MUTED;
+    }
+    private int desktopCols(){return Math.max(2,(w-16)/70);}
+    private int desktopRows(){return Math.max(1,(h-60)/56);}
+    private int desktopSlot(int i){return Math.clamp(DesktopPreferences.slot("pc",APPS[i],i),0,desktopCols()*desktopRows()-1);}
+    private int iconX(int i){return x+10+(desktopSlot(i)%desktopCols())*70;}
+    private int iconY(int i){return y+34+(desktopSlot(i)/desktopCols())*56;}
     @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial){g.fill(0,0,width,height,0x84070c13);renderBg(g,partial,mx,my);}
     @Override protected void renderBg(GuiGraphics g,float partial,int mx,int my){
         TechUi.panel(g,x,y,w,h);
-        g.drawString(font,"RESEARCH TABLE",x+8,y+6,TechUi.ACCENT,false);
-        String cpu=state==null?"--":state.instant()?"Instant":String.format(Locale.ROOT,"%,d RU/s",state.cpu());
-        String ram=state==null?"--":MemorySize.format(state.used())+" / "+MemorySize.format(state.unlimited()?Long.MAX_VALUE:state.capacity());
-        g.drawString(font,font.plainSubstrByWidth(cpu+"   |   Memory: "+ram,w-76),x+8,y+17,TechUi.TEXT,false);
-        g.fill(x+8,y+49,x+w-8,y+49+viewH,TechUi.SLOT);
-        g.enableScissor(x+8,y+49,x+w-8,y+49+viewH);
-        for(var p:ResearchProject.values())if(visible(p)){
-            for(var req:p.dependencies())if(visible(req)){
-                int ex=nx(req)+91,ey=ny(req)+nh()/2,sx=nx(p),sy=ny(p)+nh()/2,mid=ex+4;
-                int color=linkColor(req,p);
-                if(p.column-req.column>1){
-                    int lane=ny(p)-2,entry=sx-4;
-                    g.fill(ex,ey,mid+1,ey+1,color);
-                    g.fill(mid,Math.min(ey,lane),mid+1,Math.max(ey,lane)+1,color);
-                    g.fill(mid,lane,entry+1,lane+1,color);
-                    g.fill(entry,lane,entry+1,sy+1,color);
-                    g.fill(entry,sy,sx+1,sy+1,color);continue;
-                }
-                g.fill(Math.min(ex,mid),ey,Math.max(ex,mid)+1,ey+1,color);
-                g.fill(mid,Math.min(ey,sy),mid+1,Math.max(ey,sy)+1,color);
-                g.fill(Math.min(mid,sx),sy,Math.max(mid,sx)+1,sy+1,color);
+        text(g,"GRAY MATTER  /  "+switch(view){case DESKTOP->"WORKSTATION";case RESEARCH->"RESEARCH ATLAS";case SETTINGS->"SETTINGS";case DIAGNOSTICS->"DIAGNOSTICS";},x+8,y+8,w-16,TechUi.ACCENT);
+        if(view==View.DESKTOP){
+            g.fillGradient(x+2,y+30,x+w-2,y+h-28,0xff152e3b,0xff08151e);
+            for(int n=0;n<7;n++){int off=n*19;line(g,x+w/2+off,y+31,x+w-3,y+h/2+off/3,0xff204653);line(g,x+w/2+off,y+31,x+w/2+off-35,y+77,0xff204653);}
+            g.drawCenteredString(font,"GRAY MATTER",x+w*3/4,y+h/2,0xff487780);
+            for(int i=0;i<APPS.length;i++){
+                int xx=iconX(i),yy=iconY(i);if(i==dragIcon&&iconMoved){xx=mx-30;yy=my-16;}
+                boolean hover=mx>=xx&&mx<xx+62&&my>=yy&&my<yy+48;
+                if(hover||i==lastIcon)g.fill(xx,yy,xx+62,yy+48,0x88437180);
+                g.fill(xx+19,yy+4,xx+43,yy+28,0xff294e60);g.renderItem(new ItemStack(ICONS[i]),xx+23,yy+8);
+                g.drawCenteredString(font,APPS[i],xx+31,yy+33,TechUi.TEXT);
+            }
+            text(g,"Double-click to open  |  Drag to arrange",x+10,y+h-39,w-20,TechUi.MUTED);
+        }else if(view==View.SETTINGS){
+            text(g,"Display",x+15,y+38,w-30,TechUi.TEXT);
+            text(g,"Optional scanlines and subtle phosphor tint.",x+15,y+87,w-30,TechUi.MUTED);
+            text(g,"Saved locally. Default: off.",x+15,y+100,w-30,TechUi.MUTED);
+        }else if(view==View.DIAGNOSTICS){
+            String[] rows=state==null?new String[]{"Scanning connected hardware..."}:new String[]{
+                "Connected racks: "+state.racks(),"Physical drives: "+state.drives().size(),"Compute: "+(state.instant()?"Instant":state.cpu()+" RU/s"),
+                "Optimization: "+ResearchProject.efficiency(bits())+"%","Storage: "+MemorySize.format(state.used())+" / "+MemorySize.format(state.unlimited()?Long.MAX_VALUE:state.capacity()),
+                "Active simulations: "+Long.bitCount(state.active()),"Stored programs: "+Long.bitCount(bits())};
+            for(int i=0;i<rows.length;i++)text(g,rows[i],x+16,y+40+i*15,w-30,TechUi.TEXT);
+        }else drawMap(g,mx,my);
+    }
+    private void drawMap(GuiGraphics g,int mx,int my){
+        g.fill(mapX,mapY,mapX+mapW,mapY+mapH,0xff09141e);
+        g.enableScissor(mapX,mapY,mapX+mapW,mapY+mapH);
+        for(int i=mapX+Math.floorMod((int)panX,26);i<mapX+mapW;i+=26)for(int j=mapY+Math.floorMod((int)panY,26);j<mapY+mapH;j+=26)g.fill(i,j,i+1,j+1,0xff223743);
+        Set<String> edges=new HashSet<>();
+        for(Node n:NODES)if(n!=FOUNDATION&&revealed(n)){
+            for(var p:n.ranks){
+                var deps=p.dependencies();if(deps.length==0)edge(g,FOUNDATION,n,edges);
+                for(var d:deps){Node a=node(d);if(a!=n&&revealed(a))edge(g,a,n,edges);}
             }
         }
-        for(var p:ResearchProject.values())if(visible(p)){
-            int bx=nx(p),by=ny(p),bh=nh();boolean hilite=p==selected;
-            TechUi.strip(g,bx,by,91,bh,hilite);
-            int c=p.planned?TechUi.MUTED:completed(p)?TechUi.GREEN:active(p)?TechUi.AMBER:state!=null&&p.prerequisites(state.completed())?TechUi.ACCENT:TechUi.MUTED;
-            g.fill(bx,by,bx+2,by+bh,c);g.renderItem(new ItemStack(p.iconItem()),bx+4,by+Math.max(0,(bh-16)/2));
-            g.drawString(font,font.plainSubstrByWidth((Arrays.stream(p.dependencies()).anyMatch(req->req.hardware!=p.hardware)?"> ":"")+nodeName(p),66),bx+22,by+Math.max(2,(bh-8)/2),matches(p)?TechUi.TEXT:0xff677b86,false);
-            
-            if(active(p))TechUi.meter(g,bx+3,by+bh-3,85,3,progress(p),p.cost,c,false);
-            if(!relevant(p)||!matches(p))g.fill(bx,by,bx+91,by+bh,0xb0081018);
+        for(Node n:NODES)if(revealed(n)){
+            int a=nx(n),b=ny(n),r=ns(n)/2,c=color(n);boolean hi=n==selected;
+            g.fill(a-r-2,b-r-2,a+r+2,b+r+2,hi?TechUi.TEXT:0xff25404d);
+            g.fill(a-r,b-r,a+r,b+r,0xff182b37);
+            g.fill(a-r,b-r,a+r,b-r+2,c);
+            if(n==FOUNDATION)g.drawCenteredString(font,"F",a,b-4,c);
+            else if(r>=9)g.renderItem(new ItemStack(n.ranks[0].iconItem()),a-8,b-8);
+            if(n.ranks.length>1)g.drawCenteredString(font,totalDone(n,bits())+"/"+n.ranks.length,a,b+r-7,TechUi.TEXT);
+            if(!matches(n)||!relevant(n))g.fill(a-r-2,b-r-2,a+r+2,b+r+2,0x9909141e);
+            g.drawCenteredString(font,n.label,a,b+r+3,matches(n)&&relevant(n)?TechUi.TEXT:0xff536d79);
         }
         g.disableScissor();
-        if(crossRequirement()==null)g.drawCenteredString(font,hardware?"HARDWARE / CONDUITS & MEMORY":"SOFTWARE / CONSTRUCTION & LOGISTICS",x+w/2,y+53+viewH,TechUi.MUTED);
-        int dy=y+h-70;
-        g.drawString(font,font.plainSubstrByWidth(selected.label,w-100),x+8,dy,TechUi.ACCENT,false);
-        String info=selected.planned?"Future upgrade":completed(selected)?"Completed":String.format(Locale.ROOT,"%,d / %,d RU | %s",progress(selected),selected.cost,MemorySize.format(selected.memory));
-        g.drawString(font,font.plainSubstrByWidth(info,w-100),x+8,dy+11,TechUi.TEXT,false);
-        String req=selected.dependencies().length==0?"No prerequisites":"Requires: "+String.join(" + ",Arrays.stream(selected.dependencies()).map(p->p==ResearchProject.FLUID_PUMP?"Pump":p==ResearchProject.NANOTUBES?"Nanotubes":p.label).toList());
-        g.drawString(font,font.plainSubstrByWidth(message.isEmpty()?req:message,w-100),x+8,dy+23,message.isEmpty()?TechUi.MUTED:TechUi.AMBER,false);
+        int sx=mapX+mapW+8,sw=x+w-sx-8;
+        var p=project();
+        text(g,selected.label,sx,y+30,sw,TechUi.ACCENT);
+        if(p==null){text(g,"Handcrafted systems",sx,y+46,sw,TechUi.TEXT);text(g,"Explore revealed branches.",sx,y+59,sw,TechUi.MUTED);}
+        else{
+            text(g,p.label,sx,y+45,sw,TechUi.TEXT);
+            String status=done(p)?p.continuous(bits())?"Stored / complete":"Stored / missing ancestry":active(p)?"Researching":!p.available()?"Future technology":p.canResearch(bits())?"Available":"Prerequisites missing";
+            text(g,status,sx,y+58,sw,done(p)?TechUi.GREEN:TechUi.AMBER);
+            g.drawCenteredString(font,(rank+1)+" / "+selected.ranks.length,sx+sw/2,y+Math.min(79,h-119)+5,TechUi.TEXT);
+            if(h>=207)text(g,String.format(Locale.ROOT,"%,d / %,d RU",progress(p),p.cost),sx,y+101,sw,TechUi.TEXT);
+            if(h>=220)text(g,MemorySize.format(p.memory)+" storage",sx,y+112,sw,TechUi.MUTED);
+            if(h>=235)TechUi.meter(g,sx,y+124,sw,6,progress(p),p.cost,TechUi.GREEN,false);
+            if(h>=250){int yy=y+138;for(var d:p.dependencies()){text(g,(d.continuous(bits())?"OK: ":"Need: ")+d.label,sx,yy,sw,d.continuous(bits())?TechUi.GREEN:TechUi.AMBER);yy+=10;if(yy>y+h-110)break;}}
+        }
+        if(!message.isBlank())text(g,message,x+80,y+h-18,w-141,TechUi.AMBER);
+        else text(g,"Drag map  |  Scroll zoom  |  "+Math.round(zoom*100)+"%",x+80,y+h-18,w-141,TechUi.MUTED);
+        if(state!=null)text(g,(state.instant()?"Instant":state.cpu()+" RU/s")+" | "+MemorySize.format(state.used())+" / "+MemorySize.format(state.unlimited()?Long.MAX_VALUE:state.capacity()),mapX,y+15,mapW,TechUi.MUTED);
+    }
+    private void edge(GuiGraphics g,Node a,Node b,Set<String> edges){
+        if(!edges.add(a.label+"|"+b.label))return;
+        line(g,nx(a),ny(a),nx(b),ny(b),relevant(a)&&relevant(b)?color(a):0xff263743);
     }
     @Override protected void renderLabels(GuiGraphics g,int mx,int my){}
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
-        if(run!=null){var cross=crossRequirement();crossTab.visible=cross!=null;crossTab.active=cross!=null;if(cross!=null)crossTab.setMessage(Component.literal(font.plainSubstrByWidth("Requires "+(cross.hardware?"Hardware: ":"Software: ")+nodeName(cross)+" >",crossTab.getWidth()-6)));run.setMessage(Component.literal(active(selected)?"Pause":completed(selected)?"Complete":selected.planned?"Planned":"Research"));
-            run.active=state!=null&&selected.available()&&!selected.planned&&!completed(selected)&&(active(selected)||selected.prerequisites(state.completed()));driveChoice.setMessage(Component.literal(font.plainSubstrByWidth("Save: "+driveName(),75)));driveChoice.active=state!=null&&!state.drives().isEmpty();download.setMessage(Component.literal(selected.tabletTier()>0?"Upgrade tablet":"Install to tablet"));
-            download.active=state!=null&&state.hasTablet()&&state.tabletCapacity()!=Long.MAX_VALUE&&completed(selected)&&(selected.tabletTier()==0||state.tabletCapacity()==((long)MemorySize.TIER1<<(selected.tabletTier()-2)));
-            upload.active=state!=null&&state.hasTablet()&&(state.tablet()&selected.bit())!=0;}
+        if(run!=null){
+            var p=project();run.active=p!=null&&state!=null&&p.available()&&!done(p)&&(active(p)||p.canResearch(bits()));run.setMessage(Component.literal(p!=null&&active(p)?"Pause":p!=null&&done(p)?"Complete":"Research"));
+            install.active=p!=null&&state!=null&&state.hasTablet()&&state.tabletCapacity()!=Long.MAX_VALUE&&done(p);
+            drive.active=state!=null&&!state.drives().isEmpty();drive.setMessage(Component.literal(font.plainSubstrByWidth("Save: "+driveName(),drive.getWidth()-10)));
+            previous.active=rank>0;next.active=rank+1<selected.ranks.length;
+        }
         super.render(g,mx,my,partial);
-        if(mx>=x+8&&mx<x+w-8&&my>=y+49&&my<y+49+viewH){
-            for(var p:ResearchProject.values())if(visible(p)&&mx>=nx(p)&&mx<nx(p)+91&&my>=ny(p)&&my<ny(p)+nh()){
-                List<Component> lines=new ArrayList<>();lines.add(Component.literal(p.label));lines.add(Component.literal(p==ResearchProject.NANOTUBES?"Permanent item tubes; 5 N per stack":p==ResearchProject.REQUESTS?"Output-only exact inventory requests":p==ResearchProject.FILE_MANAGEMENT?"Universal program folders and organization":p==ResearchProject.POWER_CABLES?"Transmit Forge Energy between machines":p==ResearchProject.DATA_CABLES?"Connect remote racks, cores and research":p==ResearchProject.LIQUID_PIPES?"Transfer fluids and cool server racks":p==ResearchProject.FLUID_PUMP?"Convert a placed nanomaterial cube into a pump":p==ResearchProject.BUNDLED_CONDUITS?"Share a physical network across conduit types":p==ResearchProject.BUILD?"Unlock Build & Areas: Single, Reclaim, Select":p==ResearchProject.BUILD_HOLLOW?"Adds hollow outlines/shells to researched forms":p==ResearchProject.APPEARANCE?"Apply or restore the appearance of nanomaterial":p.name().startsWith("BUILD_")?"Unlock "+nodeName(p)+" in the Build app":p.tabletTier()>0?"Permanent upgrade | deploy 10 N, consume 1 N":""));lines.add(Component.literal(p.planned?"Not yet implemented":p.cost+" RU | "+MemorySize.format(p.memory)));for(var req:p.dependencies())lines.add(Component.literal((completed(req)?"Complete: ":"Requires: ")+req.label+(req.hardware!=p.hardware?(req.hardware?" (Hardware)":" (Software)"):"")));g.renderComponentTooltip(font,lines,mx,my);break;
-            }
+        DesktopPreferences.overlay(g,x,y,w,h);
+        if(view==View.RESEARCH&&inMap(mx,my))for(Node n:NODES)if(revealed(n)&&Math.abs(mx-nx(n))<=ns(n)/2+2&&Math.abs(my-ny(n))<=ns(n)/2+2){
+            List<Component> tooltip=new ArrayList<>();tooltip.add(Component.literal(n.label));for(var p:n.ranks)tooltip.add(Component.literal((done(p)?"Stored: ":p.available()?"Research: ":"Planned: ")+p.label+" | "+p.cost+" RU | "+MemorySize.format(p.memory)));g.renderComponentTooltip(font,tooltip,mx,my);break;
         }
     }
     @Override public boolean mouseClicked(double mx,double my,int button){
-        if(button==0&&mx>=x+8&&mx<x+w-8&&my>=y+49&&my<y+49+viewH){
-            for(var p:ResearchProject.values())if(visible(p)&&mx>=nx(p)&&mx<nx(p)+91&&my>=ny(p)&&my<ny(p)+nh()){selected=p;focused=true;message="";return true;}
+        if(button==0&&view==View.DESKTOP){for(int i=0;i<APPS.length;i++)if(mx>=iconX(i)&&mx<iconX(i)+62&&my>=iconY(i)&&my<iconY(i)+48){dragIcon=i;downX=mx;downY=my;iconMoved=false;return true;}}
+        if(button==0&&view==View.RESEARCH&&inMap(mx,my)){
+            for(Node n:NODES)if(revealed(n)&&Math.abs(mx-nx(n))<=ns(n)/2+2&&Math.abs(my-ny(n))<=ns(n)/2+2){select(n);return true;}
+            dragging=true;return true;
         }
-        if(button==0&&mx>=x+8&&mx<x+w-8&&my>=y+49&&my<y+49+viewH){focused=false;return true;}
         return super.mouseClicked(mx,my,button);
     }
+    @Override public boolean mouseDragged(double mx,double my,int button,double dx,double dy){
+        if(button==0&&dragging){panX+=dx;panY+=dy;return true;}
+        if(button==0&&dragIcon>=0){iconMoved|=Math.hypot(mx-downX,my-downY)>4;return true;}
+        return super.mouseDragged(mx,my,button,dx,dy);
+    }
+    @Override public boolean mouseReleased(double mx,double my,int button){
+        if(button==0&&dragging){dragging=false;return true;}
+        if(button==0&&dragIcon>=0){int i=dragIcon;dragIcon=-1;
+            if(iconMoved){int target=Math.clamp((int)((mx-x-10)/70),0,desktopCols()-1)+Math.clamp((int)((my-y-34)/56),0,desktopRows()-1)*desktopCols();int prior=desktopSlot(i);for(int j=0;j<APPS.length;j++)if(j!=i&&desktopSlot(j)==target)DesktopPreferences.setSlot("pc",APPS[j],prior);DesktopPreferences.setSlot("pc",APPS[i],target);lastIcon=-1;}
+            else{long now=System.currentTimeMillis();if(lastIcon==i&&now-lastClick<420){lastIcon=-1;app(i);}else{lastIcon=i;lastClick=now;}}return true;
+        }
+        return super.mouseReleased(mx,my,button);
+    }
     @Override public boolean mouseScrolled(double mx,double my,double dx,double dy){
-        if(mx>=x&&mx<x+w&&my>=y+49&&my<y+49+viewH+20&&(dy!=0||dx!=0)){scroll=Math.clamp(scroll+(dy>0||dx<0?-70:70),0,maxScroll());return true;}
+        if(view==View.RESEARCH&&inMap(mx,my)&&dy!=0){
+            double old=zoom;zoom=Math.clamp(zoom*Math.pow(1.16,dy),.35,1.8);
+            double cx=mx-mapX-mapW/2.,cy=my-mapY-mapH/2.;
+            panX=cx-(cx-panX)*zoom/old;panY=cy-(cy-panY)*zoom/old;return true;
+        }
         return super.mouseScrolled(mx,my,dx,dy);
     }
 }
-
-

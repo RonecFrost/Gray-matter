@@ -573,7 +573,7 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
             case CREATIVE_FABRICATOR -> "Creative fabricator | unlimited nanites";
             case CORE -> coreName+" | "+energy+" FE | "+worldPosition.toShortString();
             case CREATIVE_CORE -> coreName+" | all programs available";
-            case RESEARCH -> "Research table";
+            case RESEARCH -> "PC";
             case RACK -> "Rack | "+componentCount("tier1_processor")+" CPU | "+componentCount("tier1_memory")+" RAM | "+(active?"Powered":"Idle");
             case NANITE_TANK, MATERIAL_TANK, CREATIVE_NANITE_TANK, CREATIVE_MATERIAL_TANK -> "Universal Tank | "+describeNetwork(connected(this));
             case PORT -> {var ns=networks();yield ns.isEmpty()?"Port | No adjacent tank":"Port | "+String.join(" ; ",ns.stream().map(MachineEntity::describeNetwork).toList());}

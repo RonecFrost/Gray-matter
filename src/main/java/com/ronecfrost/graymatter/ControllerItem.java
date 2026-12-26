@@ -19,7 +19,7 @@ public final class ControllerItem extends Item {
     public static long programs(ItemStack s){
         if(!(s.getItem() instanceof ControllerItem c))return 0;
         if(c.creative)return ResearchProject.creativeAll();
-        long bits=data(s).getLong("Programs")&ResearchProject.all()&~ResearchProject.upgradeMask();
+        long bits=(data(s).getLong("Programs")|data(s).getLong("ExternalPrograms"))&ResearchProject.all()&~ResearchProject.upgradeMask();
         for(var project:ResearchProject.values())if(project.tabletTier()>0&&project.tabletTier()<=tabletTier(s))bits|=project.bit();
         return bits;
     }
@@ -45,7 +45,33 @@ public final class ControllerItem extends Item {
         return false;
     }
     public static int tabletTier(ItemStack s){return s.getItem() instanceof ControllerItem c?(c.creative?4:Math.clamp(data(s).getInt("TabletTier"),1,4)):0;}
-    public static long storageCapacity(ItemStack s){return s.getItem() instanceof ControllerItem c?(c.creative?Long.MAX_VALUE:(long)MemorySize.TIER1<<(tabletTier(s)-1)):0;}
+    public static long internalCapacity(ItemStack s){return s.getItem() instanceof ControllerItem c?(c.creative?Long.MAX_VALUE:(long)MemorySize.TIER1<<(tabletTier(s)-1)):0;}
+    public static boolean hasExternal(ItemStack s){return s.getItem() instanceof ControllerItem&&data(s).contains("ExternalMemory");}
+    public static long externalCapacity(ItemStack s){return data(s).getBoolean("ExternalUnlimited")?Long.MAX_VALUE:data(s).getInt("ExternalCapacity");}
+    public static long storageCapacity(ItemStack s){long base=internalCapacity(s),extra=externalCapacity(s);return base==Long.MAX_VALUE||extra==Long.MAX_VALUE?Long.MAX_VALUE:base+extra;}
+    public static String externalName(ItemStack s){return data(s).getString("ExternalName");}
+    private static long internalPrograms(ItemStack s){return data(s).getLong("Programs")&ResearchProject.all()&~ResearchProject.upgradeMask();}
+    private static ItemStack external(ItemStack s,net.minecraft.core.HolderLookup.Provider reg){return ItemStack.parseOptional(reg,data(s).getCompound("ExternalMemory"));}
+    private static void setExternal(ItemStack s,ItemStack drive,net.minecraft.core.HolderLookup.Provider reg){
+        var tag=data(s);
+        if(drive.isEmpty()){for(String k:List.of("ExternalMemory","ExternalPrograms","ExternalCapacity","ExternalUnlimited","ExternalUsed","ExternalName"))tag.remove(k);}
+        else{
+            tag.put("ExternalMemory",drive.saveOptional(reg));var files=ResearchDriveItem.files(drive);long bits=0;
+            for(var p:ResearchProject.values())if(p.available()&&files.getCompound(p.name()).getBoolean("Done"))bits|=p.bit();
+            tag.putLong("ExternalPrograms",bits);tag.putInt("ExternalCapacity",ResearchDriveItem.capacity(drive));tag.putBoolean("ExternalUnlimited",ResearchDriveItem.unlimited(drive));tag.putInt("ExternalUsed",ResearchDriveItem.used(files));tag.putString("ExternalName",ResearchDriveItem.name(drive));
+        }
+        s.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.of(tag));
+    }
+    static boolean insertExternal(Player p,ItemStack tablet,int slot){
+        if(!(tablet.getItem() instanceof ControllerItem c)||c.creative||hasExternal(tablet)||slot<0||slot>=36)return false;
+        var item=p.getInventory().getItem(slot);if(!ResearchDriveItem.isDrive(item))return false;
+        setExternal(tablet,item.copyWithCount(1),p.registryAccess());item.shrink(1);p.getInventory().setChanged();return true;
+    }
+    static boolean ejectExternal(Player p,ItemStack tablet){
+        if(!hasExternal(tablet))return false;var drive=external(tablet,p.registryAccess());
+        if(!ResearchDriveItem.isDrive(drive)||!p.getInventory().add(drive))return false;
+        setExternal(tablet,ItemStack.EMPTY,p.registryAccess());p.getInventory().setChanged();return true;
+    }
     public static ResearchProject nextUpgrade(ItemStack s){
         if(!(s.getItem() instanceof ControllerItem c)||c.creative)return null;
         int next=tabletTier(s)+1;for(var pr:ResearchProject.values())if(pr.tabletTier()==next)return pr;return null;
@@ -55,18 +81,30 @@ public final class ControllerItem extends Item {
         var tag=data(s);tag.putInt("TabletTier",project.tabletTier());
         s.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.of(tag));return true;
     }
-    public static int storageUsed(ItemStack s){return ResearchProject.memory(programs(s)&ResearchProject.all());}
+    public static int storageUsed(ItemStack s){return ResearchProject.memory(internalPrograms(s))+data(s).getInt("ExternalUsed");}
     static boolean install(ItemStack s,long programs){
         if(!(s.getItem() instanceof ControllerItem c)||c.creative)return false;
         long requested=programs&ResearchProject.all()&~ResearchProject.upgradeMask();
         if(requested==0)return false;
-        long next=(programs(s)|requested)&ResearchProject.all()&~ResearchProject.upgradeMask();
-        if(ResearchProject.memory(next)>storageCapacity(s))return false;
+        long next=internalPrograms(s)|requested;
+        if(ResearchProject.memory(next)>internalCapacity(s))return false;
         var tag=data(s);tag.putLong("Programs",next);s.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.of(tag));return true;
     }
+    static boolean install(ItemStack s,long requested,net.minecraft.core.HolderLookup.Provider reg){
+        if(!(s.getItem() instanceof ControllerItem c)||c.creative)return false;
+        requested&=ResearchProject.all()&~ResearchProject.upgradeMask();if(requested==0)return false;
+        if((programs(s)&requested)==requested)return true;
+        if(install(s,requested))return true;
+        var drive=external(s,reg);if(!ResearchDriveItem.isDrive(drive))return false;var files=ResearchDriveItem.files(drive);
+        for(var p:ResearchProject.values())if((requested&p.bit())!=0&&!files.getCompound(p.name()).getBoolean("Done")){
+            var f=new net.minecraft.nbt.CompoundTag();f.putBoolean("Done",true);f.putInt("Progress",p.cost);files.put(p.name(),f);
+        }
+        if(!ResearchDriveItem.unlimited(drive)&&ResearchDriveItem.used(files)>ResearchDriveItem.capacity(drive))return false;
+        ResearchDriveItem.files(drive,files);setExternal(s,drive,reg);return true;
+    }
     static boolean uninstall(ItemStack s,ResearchProject p){
-        if(!(s.getItem() instanceof ControllerItem c)||c.creative||p.tabletTier()>0||!allows(s,p))return false;
-        var tag=data(s);tag.putLong("Programs",programs(s)&~p.bit());s.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.of(tag));return true;
+        if(!(s.getItem() instanceof ControllerItem c)||c.creative||p.tabletTier()>0||(internalPrograms(s)&p.bit())==0)return false;
+        var tag=data(s);tag.putLong("Programs",internalPrograms(s)&~p.bit());s.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.of(tag));return true;
     }
     static ItemStack findTablet(Player p){
         if(p.getMainHandItem().getItem() instanceof ControllerItem)return p.getMainHandItem();
