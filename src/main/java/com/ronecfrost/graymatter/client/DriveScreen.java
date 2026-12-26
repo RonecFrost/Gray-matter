@@ -86,7 +86,7 @@ public final class DriveScreen extends Screen {
             text(g,status+" | "+MemorySize.format(p.memory),rx+22,yy+9,rw-29,TechUi.MUTED);
         }
         text(g,message.isEmpty()?"Click a file to manage it":message,rx,y+h-24,rw,message.isEmpty()?TechUi.MUTED:TechUi.AMBER);
-        boolean tablet=state!=null&&state.hasTablet()&&state.tabletCapacity()!=Long.MAX_VALUE;
+        boolean tablet=state!=null&&state.hasTablet();
         var destination=state==null?null:state.drives().stream().filter(t->t.id().equals(targetId)&&!t.id().equals(selectedId)).findFirst().orElse(null);
         target.active=state!=null&&state.drives().size()>1;target.setMessage(Component.literal(font.plainSubstrByWidth("Target: "+(destination==null?"none":destination.name()),rw-10)));
         copyDrive.active=moveDrive.active=destination!=null&&d!=null&&(d.completed()&project.bit())!=0;

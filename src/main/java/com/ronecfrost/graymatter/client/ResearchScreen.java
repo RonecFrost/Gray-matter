@@ -60,7 +60,7 @@ public final class ResearchScreen extends AbstractContainerScreen<MachineMenu> {
     private Node selected=FOUNDATION;
     private int rank,clock,x,y,w,h,mapX,mapY,mapW,mapH,dragIcon=-1,lastIcon=-1;
     private long lastClick;
-    private double panX,panY,zoom=.85,downX,downY;
+    private double panX,panY,zoom=.5,downX,downY;
     private boolean dragging,iconMoved;
     private String driveId="",message="",query="";
     private EditBox search;
@@ -93,7 +93,7 @@ public final class ResearchScreen extends AbstractContainerScreen<MachineMenu> {
                 search=addRenderableWidget(new EditBox(font,mapX,y+26,Math.max(40,mapW-94),18,Component.literal("Search revealed research")));
                 search.setTextColor(TechUi.TEXT);search.setMaxLength(40);search.setValue(query);search.setHint(Component.literal("Search research..."));
                 search.setResponder(q->{query=q;if(!q.isBlank())for(Node n:NODES)if(revealed(n)&&matches(n)){select(n);panX=-n.x*zoom;panY=-n.y*zoom;break;}});
-                button("Center",mapX+mapW-88,y+26,46,18,()->{panX=panY=0;zoom=.85;});
+                button("Fit",mapX+mapW-88,y+26,46,18,this::fit);
                 button("Files",mapX+mapW-39,y+26,39,18,()->minecraft.setScreen(new DriveScreen(menu,this,driveId)));
                 int sx=mapX+mapW+8,sw=x+w-sx-8;
                 previous=button("<",sx,y+Math.min(79,h-119),22,18,()->{rank=Math.max(0,rank-1);message="";});
@@ -118,6 +118,12 @@ public final class ResearchScreen extends AbstractContainerScreen<MachineMenu> {
     }
     private boolean matches(Node n){String q=query.toLowerCase(Locale.ROOT).trim();if(q.isEmpty()||n.label.toLowerCase(Locale.ROOT).contains(q))return true;for(var p:n.ranks)if(p.label.toLowerCase(Locale.ROOT).contains(q))return true;return false;}
     private ResearchProject project(){return selected.ranks.length==0?null:selected.ranks[Math.clamp(rank,0,selected.ranks.length-1)];}
+    private void fit(){
+        int minX=0,maxX=0,minY=0,maxY=0;
+        for(Node n:NODES)if(revealed(n)){minX=Math.min(minX,n.x);maxX=Math.max(maxX,n.x);minY=Math.min(minY,n.y);maxY=Math.max(maxY,n.y);}
+        zoom=Math.clamp(Math.min((mapW-55.)/Math.max(1,maxX-minX),(mapH-40.)/Math.max(1,maxY-minY)),.20,1.0);
+        panX=-(minX+maxX)*zoom/2;panY=-(minY+maxY)*zoom/2;
+    }
     private void select(Node n){selected=n;rank=0;while(rank+1<n.ranks.length&&done(n.ranks[rank]))rank++;message="";}
     private Node node(ResearchProject p){for(Node n:NODES)for(var r:n.ranks)if(r==p)return n;return FOUNDATION;}
     private boolean ancestor(ResearchProject p,ResearchProject req){if(p==req)return true;for(var d:p.dependencies())if(ancestor(d,req))return true;return false;}
@@ -223,7 +229,7 @@ public final class ResearchScreen extends AbstractContainerScreen<MachineMenu> {
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
         if(run!=null){
             var p=project();run.active=p!=null&&state!=null&&p.available()&&!done(p)&&(active(p)||p.canResearch(bits()));run.setMessage(Component.literal(p!=null&&active(p)?"Pause":p!=null&&done(p)?"Complete":"Research"));
-            install.active=p!=null&&state!=null&&state.hasTablet()&&state.tabletCapacity()!=Long.MAX_VALUE&&done(p);
+            install.active=p!=null&&state!=null&&state.hasTablet()&&done(p);
             drive.active=state!=null&&!state.drives().isEmpty();drive.setMessage(Component.literal(font.plainSubstrByWidth("Save: "+driveName(),drive.getWidth()-10)));
             previous.active=rank>0;next.active=rank+1<selected.ranks.length;
         }
@@ -256,7 +262,7 @@ public final class ResearchScreen extends AbstractContainerScreen<MachineMenu> {
     }
     @Override public boolean mouseScrolled(double mx,double my,double dx,double dy){
         if(view==View.RESEARCH&&inMap(mx,my)&&dy!=0){
-            double old=zoom;zoom=Math.clamp(zoom*Math.pow(1.16,dy),.35,1.8);
+            double old=zoom;zoom=Math.clamp(zoom*Math.pow(1.16,dy),.20,1.8);
             double cx=mx-mapX-mapW/2.,cy=my-mapY-mapH/2.;
             panX=cx-(cx-panX)*zoom/old;panY=cy-(cy-panY)*zoom/old;return true;
         }

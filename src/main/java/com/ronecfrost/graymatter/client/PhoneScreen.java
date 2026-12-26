@@ -37,6 +37,7 @@ public final class PhoneScreen extends Screen {
     private void push(String name,ResearchProject program,ItemStack icon,Runnable fn){if(program==null||ControllerItem.allows(minecraft.player,tablet(),program))apps.add(new App(name,program,icon,fn));}
     private void app(String name,ResearchProject program,ToolWheel.Page page){push(name,program,new ItemStack(program.iconItem()),()->minecraft.setScreen(new ToolWheel(page)));}
     @Override protected void init(){
+        pressed=-1;swiping=false;last=-1;
         w=Math.min(286,width-8);h=Math.min(240,height-8);x=(width-w)/2;y=(height-h)/2;
         var stack=tablet();externalPresent=ControllerItem.hasExternal(stack);linked=ControllerItem.linked(stack);home=ControllerItem.home(stack);auto=ControllerItem.autoConnect(stack);network=ControllerItem.hasNetwork(minecraft.player,stack);availablePrograms=ControllerItem.accessiblePrograms(minecraft.player,stack);upgrade=availableUpgrade();
         addRenderableWidget(TechUi.button(Component.literal(drawer?"Apps":"Networks v"),b->{if(search!=null)query=search.getValue();drawer=!drawer;memoryDrawer=false;rebuildWidgets();if(drawer)request(1,BlockPos.ZERO);}).bounds(x+w-94,y+7,85,20).build());

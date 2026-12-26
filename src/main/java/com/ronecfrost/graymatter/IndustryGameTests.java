@@ -590,14 +590,14 @@ public final class IndustryGameTests {
     @GameTest(template="furnace_test")
     public static void preciseLogisticsSlots(GameTestHelper test){
         var level=test.getLevel();BlockPos cp=new BlockPos(1,1,1),src=new BlockPos(2,1,1),dst=new BlockPos(2,1,2);
-        test.setBlock(cp,Industry.MACHINES.get(Industry.Kind.CREATIVE_CORE).get());test.setBlock(src,Blocks.BARREL);test.setBlock(dst,Blocks.BARREL);
+        test.setBlock(cp,Industry.MACHINES.get(Industry.Kind.CREATIVE_CORE).get());test.setBlock(src,Blocks.BARREL);test.setBlock(dst,Blocks.BARREL);test.setBlock(cp.above(),Industry.MACHINES.get(Industry.Kind.PORT).get());
         var core=(MachineEntity)level.getBlockEntity(test.absolutePos(cp));
         var source=(net.minecraft.world.Container)level.getBlockEntity(test.absolutePos(src));var output=(net.minecraft.world.Container)level.getBlockEntity(test.absolutePos(dst));
         source.setItem(0,new ItemStack(Items.STONE,9));source.setItem(4,new ItemStack(Items.STONE,7));output.setItem(0,new ItemStack(Items.STONE,20));
         var a=new CoreLogistics.Endpoint(test.absolutePos(src),Direction.UP,4);var b=new CoreLogistics.Endpoint(test.absolutePos(dst),Direction.UP,6);
         test.assertTrue(core.logistics.add(java.util.UUID.randomUUID(),a,b,"minecraft:stone",4,3,0,false,80),"Set up exact-slot courier");
-        for(int i=0;i<100;i++)core.logistics.tick(core);
-        test.assertTrue(source.getItem(0).getCount()==9&&source.getItem(4).getCount()==4,"Only selected extraction slot used");
+        for(int i=0;i<160;i++)core.logistics.tick(core);
+        test.assertTrue(source.getItem(0).getCount()==9&&source.getItem(4).getCount()==4,"Only selected extraction slot used: "+core.logistics.lines.getFirst().status+" (slot 0="+source.getItem(0).getCount()+", slot 4="+source.getItem(4).getCount()+")");
         test.assertTrue(output.getItem(0).getCount()==20&&output.getItem(6).getCount()==3,"Target counts only selected output slot");
         var saved=core.logistics.save(level.registryAccess());core.logistics.load(saved,level.registryAccess());
         var line=core.logistics.lines.getFirst();test.assertTrue(line.from.slot()==4&&line.to.slot()==6,"Exact slots survive save/load");

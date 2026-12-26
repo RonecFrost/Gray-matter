@@ -69,7 +69,8 @@ public final class ControllerItem extends Item {
     }
     static boolean ejectExternal(Player p,ItemStack tablet){
         if(!hasExternal(tablet))return false;var drive=external(tablet,p.registryAccess());
-        if(!ResearchDriveItem.isDrive(drive)||!p.getInventory().add(drive))return false;
+        int slot=p.getInventory().getFreeSlot();if(!ResearchDriveItem.isDrive(drive)||slot<0)return false;
+        p.getInventory().setItem(slot,drive);
         setExternal(tablet,ItemStack.EMPTY,p.registryAccess());p.getInventory().setChanged();return true;
     }
     public static ResearchProject nextUpgrade(ItemStack s){
