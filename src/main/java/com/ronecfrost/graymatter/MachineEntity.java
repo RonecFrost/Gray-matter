@@ -35,6 +35,7 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
     private String coreName="Nanite Core";
     private boolean needsMigration;
     private int[] portData=new int[6];
+    private int syncedTankFill=-1;private String syncedTankKey="";
     private long portDataTick=Long.MIN_VALUE, networkProgramTick=Long.MIN_VALUE;
     private long networkProgramMask;
     final SimpleContainer recovery=new SimpleContainer(9){
@@ -157,6 +158,7 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
             case MachineMenu.COOLANT->liquid.getFluidAmount();case MachineMenu.COMPUTE->processingRate();
             case MachineMenu.PORT_FLUID->kind()==Industry.Kind.PORT?fluidCells().stream().mapToInt(c->c.liquid.getFluidAmount()).sum():0;
             case MachineMenu.PORT_FLUID_CAP->kind()==Industry.Kind.PORT?fluidCells().size()*LIQUID_CAP:0;
+            case MachineMenu.PORT_FLUID_TYPE->kind()==Industry.Kind.PORT?fluidCells().stream().filter(c->!c.liquid.isEmpty()).findFirst().map(c->BuiltInRegistries.FLUID.getId(c.liquid.getFluid().getFluid())).orElse(0):0;
             case MachineMenu.PORT_N,MachineMenu.PORT_N_CAP,MachineMenu.PORT_M,MachineMenu.PORT_M_CAP,MachineMenu.PORT_TYPE,MachineMenu.CONNECTED->{if(kind()==Industry.Kind.PORT)refreshPortData();yield portData[i-MachineMenu.PORT_N];}
             default->0;
         };
@@ -168,7 +170,7 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
         };
     }
     int processingRate(){return active?componentCount("tier1_processor")*(cooled?2:1):0;}
-    IFluidHandler fluidCapability(){return kind()==Industry.Kind.RACK?liquid:kind()==Industry.Kind.PORT?portFluids:null;}
+    IFluidHandler fluidCapability(){return kind()==Industry.Kind.RACK?liquid:kind()==Industry.Kind.PORT||tank()?portFluids:null;}
 
     Industry.Kind kind(){return ((MachineBlock)getBlockState().getBlock()).kind;}
     private boolean gen(){return kind()==Industry.Kind.BURNER||kind()==Industry.Kind.CREATIVE_BURNER;}
@@ -255,10 +257,11 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
                 int n=(int)Math.min(128,Math.min(stock,ReservoirItem.CAPACITY-ReservoirItem.amount(out)));
                 if(n>0){ReservoirItem.set(out,ReservoirItem.amount(out)+n);if(!creative())stock-=n;inventory.setChanged();}
             }
+            // Direct machine-to-tank connections bootstrap survival before fluid pipes are researched.
             if(stock>0)for(Direction d:Direction.values()){
                 var pos=worldPosition.relative(d);if(!level.hasChunkAt(pos))continue;
-                if(level.getBlockEntity(pos) instanceof MachineEntity port&&port.kind()==Industry.Kind.PORT){
-                    int n=port.insertNanites(Math.min(stock,128));if(!creative()&&n>0){stock-=n;setChanged();}
+                if(level.getBlockEntity(pos) instanceof MachineEntity target&&(target.tank()||target.kind()==Industry.Kind.PORT)){
+                    moveBulkTo(target,128);
                 }
             }
         }
@@ -336,7 +339,8 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
         if(amount<=0||id.isEmpty()||id.equals(MIXED_RESOURCE))return 0;
         TankNetwork n=selectInsert(id);if(n==null)return 0;
         int remaining=amount;
-        for(var c:n.cells()){
+        var ordered=new ArrayList<>(n.cells());ordered.sort(Comparator.comparingInt((MachineEntity c)->c.worldPosition.getY()).thenComparing(c->c.worldPosition));
+        for(var c:ordered){
             int add=Math.min(remaining,capacity(id)-c.stock);
             if(add>0&&!simulate){c.material=id;c.stock+=add;c.setChanged();}
             remaining-=add;if(remaining==0)break;
@@ -347,7 +351,8 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
         if(amount<=0||id.isEmpty())return 0;
         TankNetwork n=selectWithdraw(id);if(n==null)return 0;
         int remaining=amount;
-        for(var c:n.cells()){
+        var ordered=new ArrayList<>(n.cells());ordered.sort(Comparator.comparingInt((MachineEntity c)->c.worldPosition.getY()).reversed().thenComparing(c->c.worldPosition));
+        for(var c:ordered){
             if(!c.resource().equals(id))continue;
             if(c.infiniteTank())return amount;
             int take=Math.min(remaining,c.stock);
@@ -357,6 +362,46 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
         return amount-remaining;
     }
     int insertNanites(int amount){return insertStock(NANITE_RESOURCE,amount,false);}
+    // Gray Matter bulk contents remain exact integer nanite/material units, rather than lossy mB conversions.
+    public boolean bulkEndpoint(){return tank()||kind()==Industry.Kind.PORT||fab();}
+    String bulkResource(){
+        if(fab())return stock>0||creative()?NANITE_RESOURCE:"";
+        if(!bulkEndpoint())return "";
+        for(var network:networks())for(var c:network.cells())if(!c.resource().isEmpty())return c.resource();
+        return "";
+    }
+    private int bulkAvailable(String id,int max){
+        if(fab())return id.equals(NANITE_RESOURCE)?(creative()?max:Math.min(stock,max)):0;
+        return withdrawStock(id,max,true);
+    }
+    private int acceptBulk(String id,int max,boolean simulate){
+        if(fab()){
+            if(!id.equals("minecraft:coal")&&!id.equals("minecraft:charcoal")&&!id.equals(GrayMatter.ID+":silicon"))return 0;
+            if(simulate)return feedstock.containsKey(id)||feedstock.size()<FAB_TYPES?Math.min(max,FAB_MATERIAL_CAP-materialTotal()):0;
+            return feed(id,max);
+        }
+        return insertStock(id,max,simulate);
+    }
+    private int extractBulk(String id,int n){
+        if(fab()){
+            if(!id.equals(NANITE_RESOURCE))return 0;
+            if(creative())return n;int amount=Math.min(stock,n);stock-=amount;if(amount>0)setChanged();return amount;
+        }
+        return withdrawStock(id,n,false);
+    }
+    int moveBulkTo(MachineEntity target,int max){
+        if(target==this||max<=0||!bulkEndpoint()||!target.bulkEndpoint())return 0;
+        String id=bulkResource();if(id.isEmpty())return 0;
+        if(!fab()&&!target.fab()){
+            var sourceCells=new HashSet<BlockPos>();for(var n:networks())for(var c:n.cells())sourceCells.add(c.worldPosition);
+            for(var n:target.networks())for(var c:n.cells())if(sourceCells.contains(c.worldPosition))return 0;
+        }
+        int n=target.acceptBulk(id,bulkAvailable(id,max),true);if(n<=0)return 0;
+        // All state changes are on the server thread. Insertion and extraction share the same exact unit count.
+        int moved=target.acceptBulk(id,n,false);
+        if(moved>0)extractBulk(id,moved);
+        return moved;
+    }
     // Returning a live swarm can dock in either a finite tank with capacity or an infinite nanite tank.
     int returnNanites(int amount,boolean simulate){
         if(amount<=0)return 0;
@@ -532,6 +577,7 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
         for(var network:networks()){
             var cells=network.cells();stats[5]+=cells.size();
             String type=type(cells);
+            if(cells.stream().anyMatch(c->!c.liquid.isEmpty()))continue;
             if(type.isEmpty()){stats[1]=(int)Math.min(Integer.MAX_VALUE,(long)stats[1]+cells.size()*NANITE_CAP);stats[3]=(int)Math.min(Integer.MAX_VALUE,(long)stats[3]+cells.size()*MAT_CAP);continue;}
             if(type.equals(NANITE_RESOURCE))stats[1]=(int)Math.min(Integer.MAX_VALUE,(long)stats[1]+cells.size()*NANITE_CAP);
             else if(!type.equals(MIXED_RESOURCE))stats[3]=(int)Math.min(Integer.MAX_VALUE,(long)stats[3]+cells.size()*MAT_CAP);
@@ -579,6 +625,30 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
             case PORT -> {var ns=networks();yield ns.isEmpty()?"Port | No adjacent tank":"Port | "+String.join(" ; ",ns.stream().map(MachineEntity::describeNetwork).toList());}
         };
     }
+    public boolean displaysTank(){return tank();}
+    private String actualVisualKey(){
+        if(!liquid.isEmpty())return "!fluid:"+BuiltInRegistries.FLUID.getKey(liquid.getFluid().getFluid());
+        return resource();
+    }
+    private int actualVisualFill(){
+        if(!liquid.isEmpty())return Math.clamp((int)Math.ceil(64.0*liquid.getFluidAmount()/LIQUID_CAP),1,64);
+        String id=resource();if(id.isEmpty())return 0;
+        if(infiniteTank())return 64;
+        return Math.clamp((int)Math.ceil(64.0*stock/capacity(id)),1,64);
+    }
+    public int tankVisualFill(){return level!=null&&level.isClientSide?Math.max(0,syncedTankFill):actualVisualFill();}
+    public String tankVisualKey(){return level!=null&&level.isClientSide?syncedTankKey:actualVisualKey();}
+    void tickTankVisual(){
+        if(level==null||level.isClientSide||Math.floorMod(level.getGameTime()+worldPosition.asLong(),5)!=0)return;
+        int fill=actualVisualFill();String key=actualVisualKey();
+        if(fill!=syncedTankFill||!key.equals(syncedTankKey)){
+            syncedTankFill=fill;syncedTankKey=key;level.sendBlockUpdated(worldPosition,getBlockState(),getBlockState(),net.minecraft.world.level.block.Block.UPDATE_CLIENTS);
+        }
+    }
+    @Override public CompoundTag getUpdateTag(HolderLookup.Provider reg){
+        var tag=new CompoundTag();if(tank()){tag.putBoolean("TankVisual",true);tag.putInt("Fill",actualVisualFill());tag.putString("Resource",actualVisualKey());}return tag;
+    }
+    @Override public net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket getUpdatePacket(){return tank()?net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket.create(this):null;}
     @Override protected void saveAdditional(CompoundTag t,HolderLookup.Provider reg){
         super.saveAdditional(t,reg);if(kind()==Industry.Kind.RESEARCH){t.putBoolean("DriveStorageV1",true);t.put("ResearchMigration",research.saveLegacy());}if(isCore())t.put("Logistics",logistics.save(reg));t.putBoolean("MachineSlotsV2",!needsMigration);t.putString("CoreName",coreName);
         CompoundTag feed=new CompoundTag();feedstock.forEach(feed::putInt);t.put("Feedstock",feed);
@@ -586,7 +656,9 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
         for(int i=0;i<9;i++)t.put("Slot"+i,inventory.getItem(i).saveOptional(reg));
     }
     @Override protected void loadAdditional(CompoundTag t,HolderLookup.Provider reg){
-        super.loadAdditional(t,reg);if(kind()==Industry.Kind.RESEARCH)research.loadLegacy(t.getCompound(t.getBoolean("DriveStorageV1")?"ResearchMigration":"Research"));if(isCore())logistics.load(t.getCompound("Logistics"),reg);
+        super.loadAdditional(t,reg);
+        if(t.getBoolean("TankVisual")){syncedTankFill=Math.clamp(t.getInt("Fill"),0,64);syncedTankKey=t.getString("Resource");return;}
+        if(kind()==Industry.Kind.RESEARCH)research.loadLegacy(t.getCompound(t.getBoolean("DriveStorageV1")?"ResearchMigration":"Research"));if(isCore())logistics.load(t.getCompound("Logistics"),reg);
         needsMigration=!t.getBoolean("MachineSlotsV2")&&slotCount(kind())>0;
         String saved=t.getString("CoreName");if(!saved.isBlank())coreName=saved.substring(0,Math.min(24,saved.length()));
         feedstock.clear();CompoundTag feed=t.getCompound("Feedstock");for(String id:feed.getAllKeys())feed(id,Math.max(0,feed.getInt(id)));

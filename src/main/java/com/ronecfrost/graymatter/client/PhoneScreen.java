@@ -61,7 +61,7 @@ public final class PhoneScreen extends Screen {
             return;
         }
         apps.clear();
-        if(network)push("Logistics",null,new ItemStack(Items.HOPPER),()->minecraft.setScreen(new LogisticsScreen()));
+        if(network)push("Logistics",ResearchProject.LOGISTICS,new ItemStack(Items.HOPPER),()->minecraft.setScreen(new LogisticsScreen()));
         app("Build",ResearchProject.BUILD,ToolWheel.Page.BUILD);
         push("Machines",ResearchProject.BUILD,new ItemStack(Items.PISTON),()->minecraft.setScreen(new MachinesScreen()));
         app("Placement",ResearchProject.PLACEMENT,ToolWheel.Page.PLACEMENT);

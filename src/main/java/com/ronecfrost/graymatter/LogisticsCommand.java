@@ -74,6 +74,7 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
             send(p,core,true,result,ControllerItem.draft(tablet,p.level()));return;
         }
         if(core==null){send(p,null,false,"Connect to an in-range core",RouteDraft.EMPTY);return;}
+        if(!unlocked(p,core,ResearchProject.LOGISTICS)){send(p,core,false,"Research and install Logistics first",RouteDraft.EMPTY);return;}
         var l=core.logistics;boolean edit=l.canEdit(p.getUUID());String status="";
         RouteDraft draft=ControllerItem.draft(tablet,p.level());
         if(msg.action>=16&&msg.action<=21){
@@ -154,7 +155,7 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
                 var result=PumpPlacement.selectWater(p,hand,core,draft,msg.from,msg.fromFace);
                 draft=result.draft();status=result.status();ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();
             }
-            else if(!selected&&!endpoint(p,core,e,tablet,true,type,input))status=type==ConduitType.LIQUID&&input?"Select water, a fluid tank or pump outlet face in range":"Select a compatible endpoint in the core's 32-block cube";
+            else if(!selected&&!endpoint(p,core,e,tablet,true,type,input))status=type==ConduitType.LIQUID&&input?"Select a tank, fabricator, water source or pump outlet face in range":"Select a compatible endpoint in the core's 32-block cube";
             else if(draft.contains(!input,e.pos(),e.face()))status="Input and output must be different faces";
             else if(!selected&&draft.ports(input).size()>=RouteDraft.MAX_PORTS)status="Endpoint limit: "+RouteDraft.MAX_PORTS+" per side";
             else{draft=selected?draft.remove(input,e.pos(),e.face()):draft.toggle(input,e.pos(),e.face(),e.pump());ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();status=(input?"Inputs: ":"Outputs: ")+draft.ports(input).size()+"/"+RouteDraft.MAX_PORTS+(selected?" | removed":" | added");}
@@ -165,7 +166,7 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
             if(!edit)status="Only the core owner can configure routes";
             else if(name==null||!settingsValid(msg))status="Invalid name or quantities";
             else if(type!=ConduitType.ITEMS&&(!msg.tube||msg.request||!unlocked(p,core,type.research())&&(existing==null||ConduitType.of(existing.filter)!=type)))status="Research and install "+type.research().label+" first";
-            else if(type==ConduitType.ITEMS&&msg.tube&&!unlocked(p,core,ResearchProject.NANOTUBES)&&(existing==null||!existing.tube||ConduitType.of(existing.filter)!=ConduitType.ITEMS))status="Research and install Nanotubes first";
+            else if(type==ConduitType.ITEMS&&msg.tube&&!unlocked(p,core,ResearchProject.NANOTUBES)&&(existing==null||!existing.tube||ConduitType.of(existing.filter)!=ConduitType.ITEMS))status="Research and install Item transport first";
             else if(msg.request&&!unlocked(p,core,ResearchProject.REQUESTS)&&(existing==null||!existing.request))status="Research and install Requesting inventories first";
             else{
                 String chosen=type!=ConduitType.ITEMS?type.token:ConduitType.of(draft.filter())!=ConduitType.ITEMS?"*":draft.filter();
@@ -195,7 +196,7 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
             }
         }else if(msg.action==2||msg.action==3||msg.action==9||msg.action==10){
             if(!edit)status="Only the core owner can edit routes";
-            else{for(var line:List.copyOf(l.lines))if(line.id==msg.id){if(msg.action==2)line.enabled=!line.enabled;else if(msg.action==3)l.remove(core,line);else if(msg.action==9){if(line.request||ConduitType.of(line.filter)!=ConduitType.ITEMS)status="Use Edit route to change this transport";else if(!line.tube&&!unlocked(p,core,ResearchProject.NANOTUBES))status="Research and install Nanotubes first";else {line.bundling|=unlocked(p,core,ResearchProject.BUNDLED_CONDUITS);l.switchMode(core,line);}}else line.speed=Math.clamp(msg.speed,0,100);core.setChanged();break;}}
+            else{for(var line:List.copyOf(l.lines))if(line.id==msg.id){if(msg.action==2)line.enabled=!line.enabled;else if(msg.action==3)l.remove(core,line);else if(msg.action==9){if(line.request||ConduitType.of(line.filter)!=ConduitType.ITEMS)status="Use Edit route to change this transport";else if(!line.tube&&!unlocked(p,core,ResearchProject.NANOTUBES))status="Research and install Item transport first";else {line.bundling|=unlocked(p,core,ResearchProject.BUNDLED_CONDUITS);l.switchMode(core,line);}}else line.speed=Math.clamp(msg.speed,0,100);core.setChanged();break;}}
         }else if(msg.action!=0)return;
         send(p,core,edit,status,draft);
     });}

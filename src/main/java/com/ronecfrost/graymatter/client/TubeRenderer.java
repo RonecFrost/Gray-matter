@@ -124,8 +124,23 @@ public final class TubeRenderer implements BlockEntityRenderer<TubeSegmentEntity
             }
         }
     }
+    private static void collars(TubeSegmentEntity segment,List<Direction> dirs,PoseStack pose,MultiBufferSource buffers,int light,int overlay){
+        var state=segment.getBlockState();if(state.getValue(TubeSegmentBlock.TYPE)!=ConduitType.LIQUID||segment.getLevel()==null)return;
+        var sprite=Minecraft.getInstance().getTextureAtlas(InventoryMenu.BLOCK_ATLAS).apply(TEXTURES.get(ConduitType.LIQUID));
+        var out=buffers.getBuffer(RenderType.entityCutoutNoCull(InventoryMenu.BLOCK_ATLAS));var mat=pose.last().pose();
+        for(Direction d:dirs){
+            if(!(segment.getLevel().getBlockEntity(segment.getBlockPos().relative(d)) instanceof MachineEntity m)||!m.bulkEndpoint())continue;
+            Vec3 axis=vector(d),u=axis.cross(Math.abs(axis.y)>.9?new Vec3(1,0,0):new Vec3(0,1,0)).normalize(),v=axis.cross(u);
+            Vec3[] corners={u.add(v),v.subtract(u),u.add(v).scale(-1),u.subtract(v)};
+            Vec3 a=CENTER.add(axis.scale(.30)),b=CENTER.add(axis.scale(.499));
+            for(int i=0;i<4;i++){int j=(i+1)%4;Vec3 A=a.add(corners[i].scale(.225)),B=a.add(corners[j].scale(.225)),C=b.add(corners[j].scale(.33)),D=b.add(corners[i].scale(.33));
+                Vec3 normal=B.subtract(A).cross(D.subtract(A)).normalize();vertex(out,mat,A,normal,sprite.getU0(),sprite.getV0(),light,overlay,255,255);vertex(out,mat,B,normal,sprite.getU1(),sprite.getV0(),light,overlay,255,255);vertex(out,mat,C,normal,sprite.getU1(),sprite.getV1(),light,overlay,255,255);vertex(out,mat,D,normal,sprite.getU0(),sprite.getV1(),light,overlay,255,255);
+            }
+        }
+    }
     @Override public void render(TubeSegmentEntity segment,float partial,PoseStack pose,MultiBufferSource buffers,int light,int overlay){
         var directions=TubeSegmentBlock.directions(segment.getBlockState());
+        collars(segment,directions,pose,buffers,light,overlay);
         if(directions.size()!=2){renderJunction(segment,directions,partial,pose,buffers,light,overlay);return;}
         Mesh mesh=MESHES.get(segment);
         if(mesh==null||mesh.state()!=segment.getBlockState()){

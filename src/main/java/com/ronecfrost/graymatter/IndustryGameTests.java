@@ -88,6 +88,66 @@ public final class IndustryGameTests {
         test.succeed();
     }
     @GameTest(template="furnace_test")
+    public static void survivalTankBootstrap(GameTestHelper test){
+        var level=test.getLevel();BlockPos fp=new BlockPos(1,1,1),tp=new BlockPos(2,1,1),pp=tp.above();
+        test.setBlock(fp,Industry.MACHINES.get(Industry.Kind.FABRICATOR).get());
+        test.setBlock(tp,Industry.MACHINES.get(Industry.Kind.NANITE_TANK).get());
+        var fab=(MachineEntity)level.getBlockEntity(test.absolutePos(fp));var tank=(MachineEntity)level.getBlockEntity(test.absolutePos(tp));
+        fab.inventory.setItem(0,new ItemStack(Items.COAL,2));fab.inventory.setItem(1,new ItemStack(Industry.PARTS.get("tin_ingot").get()));fab.receiveEnergy(10000,false);
+        for(int i=0;i<200;i++)fab.tick();
+        test.assertTrue(fab.menuValue(MachineMenu.NANITES)==0&&tank.localNanites(1000,true)==256,"Survival fabricator deposits two batches without any port");
+        test.assertTrue(tank.tankVisualFill()>0&&tank.tankVisualKey().equals(MachineEntity.NANITE_RESOURCE)&&tank.getUpdateTag(level.registryAccess()).getBoolean("TankVisual"),"Filled tank has synchronized visual");
+        test.setBlock(pp,Industry.MACHINES.get(Industry.Kind.PORT).get());var port=(MachineEntity)level.getBlockEntity(test.absolutePos(pp));
+        var portable=new ItemStack(GrayMatter.STORAGE.get());
+        port.inventory.setItem(1,portable);port.tick();
+        test.assertTrue(ReservoirItem.amount(portable)==256&&tank.localNanites(1000,true)==0&&tank.tankVisualFill()==0,"Withdraw slot fills handheld reservoir and empties visual");
+        port.inventory.setItem(1,ItemStack.EMPTY);port.inventory.setItem(0,portable);port.tick();
+        test.assertTrue(ReservoirItem.amount(portable)==0&&tank.localNanites(1000,true)==256,"Deposit slot restores exact population");
+        test.assertTrue(port.menuValue(MachineMenu.CONNECTED)==1&&port.menuValue(MachineMenu.PORT_N)==256,"Port displays detected cell and population");
+        var water=new net.neoforged.neoforge.fluids.FluidStack(net.minecraft.world.level.material.Fluids.WATER,1000);
+        var execute=net.neoforged.neoforge.fluids.capability.IFluidHandler.FluidAction.EXECUTE;
+        test.assertTrue(tank.fluidCapability().fill(water,execute)==0,"Direct fluid input refuses nanite-filled tank");
+        port.withdrawNanites(256);var mt=new ItemStack(Industry.PORTABLE_MATERIAL.get());ResourceTankItem.set(mt,"minecraft:coal",32);
+        port.inventory.setItem(0,mt);port.tick();
+        test.assertTrue(ResourceTankItem.amount(mt)==0&&tank.tankVisualKey().equals("minecraft:coal"),"Material portable tank deposits and changes visual");
+        port.inventory.setItem(0,ItemStack.EMPTY);port.inventory.setItem(1,mt);port.tick();
+        test.assertTrue(ResourceTankItem.amount(mt)==32&&tank.tankVisualFill()==0,"Material withdraw preserves contents");
+        test.assertTrue(tank.fluidCapability().fill(water,execute)==1000&&tank.tankVisualKey().equals("!fluid:minecraft:water"),"Real liquids can enter tank directly and render");
+        test.succeed();
+    }
+    @GameTest(template="furnace_test")
+    public static void directNanitePipe(GameTestHelper test){
+        var level=test.getLevel();BlockPos cp=new BlockPos(1,1,1),fp=new BlockPos(2,1,1),tp=new BlockPos(1,1,2);
+        test.setBlock(cp,Industry.MACHINES.get(Industry.Kind.CREATIVE_CORE).get());
+        test.setBlock(fp,Industry.MACHINES.get(Industry.Kind.FABRICATOR).get());
+        test.setBlock(tp,Industry.MACHINES.get(Industry.Kind.NANITE_TANK).get());
+        var core=(MachineEntity)level.getBlockEntity(test.absolutePos(cp));var fab=(MachineEntity)level.getBlockEntity(test.absolutePos(fp));var tank=(MachineEntity)level.getBlockEntity(test.absolutePos(tp));
+        fab.inventory.setItem(0,new ItemStack(Items.COAL,2));fab.inventory.setItem(1,new ItemStack(Industry.PARTS.get("tin_ingot").get()));fab.receiveEnergy(10000,false);
+        for(int i=0;i<200;i++)fab.tick();
+        test.assertTrue(fab.menuValue(MachineMenu.NANITES)==256&&tank.localNanites(1000,true)==0,"Isolated fabrication buffers two batches");
+        var a=new CoreLogistics.Endpoint(test.absolutePos(fp),Direction.UP);var b=new CoreLogistics.Endpoint(test.absolutePos(tp),Direction.UP);
+        test.assertTrue(UtilityTransport.endpoint(core,a,ConduitType.LIQUID,true)&&UtilityTransport.endpoint(core,b,ConduitType.LIQUID,false),"Fluid route accepts direct faces without a port");
+        test.assertTrue(core.logistics.add(java.util.UUID.randomUUID(),a,b,ConduitType.LIQUID.token,16,0,0,true,80),"Build direct bulk pipe");
+        for(int i=0;i<140;i++)core.logistics.tick(core);
+        var route=core.logistics.lines.getFirst();
+        test.assertTrue(TubeNetwork.valid(core,route)&&fab.menuValue(MachineMenu.NANITES)==0&&tank.localNanites(1000,true)==256,"Completed physical pipe delivers exact nanite units");
+        test.succeed();
+    }
+    @GameTest(template="furnace_test")
+    public static void logisticsResearchAndRackOrientation(GameTestHelper test){
+        var root=ResearchProject.LOGISTICS;var item=ResearchProject.NANOTUBES;var bundle=ResearchProject.BUNDLED_CONDUITS;
+        long all=item.bit()|ResearchProject.DATA_CABLES.bit()|ResearchProject.POWER_CABLES.bit()|ResearchProject.LIQUID_PIPES.bit();
+        test.assertTrue(root.canResearch(0)&&!item.canResearch(0)&&item.canResearch(root.bit()),"Basic research grants couriers before item tubes");
+        for(var required:bundle.dependencies())test.assertTrue(!bundle.prerequisites(all&~required.bit()),"Bundling requires "+required.label);
+        test.assertTrue(bundle.prerequisites(all)&&!bundle.canResearch(all)&&bundle.canResearch(all|root.bit()|ResearchProject.BUILD.bit()|ResearchProject.FLUID_PUMP.bit()),"All four transport types and ancestry required for bundling");
+        var rack=Industry.MACHINES.get(Industry.Kind.RACK).get();var state=rack.defaultBlockState().setValue(MachineBlock.SIDES.get(Direction.NORTH),true);
+        for(var rotation:net.minecraft.world.level.block.Rotation.values()){
+            var rotated=state.rotate(rotation);
+            test.assertTrue(rotated.getValue(ServerRackBlock.FACING)==rotation.rotate(Direction.NORTH)&&rotated.getValue(MachineBlock.SIDES.get(Direction.NORTH)),"Rack front rotates without changing module bay");
+        }
+        test.succeed();
+    }
+    @GameTest(template="furnace_test")
     public static void burnerChargesTablet(GameTestHelper test){
         BlockPos pos=new BlockPos(1,1,1);
         test.setBlock(pos,Industry.MACHINES.get(Industry.Kind.BURNER).get());
@@ -176,11 +236,12 @@ public final class IndustryGameTests {
         r.cpu=1;
         test.assertTrue(ResearchProject.NANOTUBES.cost==600&&ResearchProject.REQUESTS.cost==1800,"Research balance");
         test.assertTrue(!r.start(ResearchProject.MAPPING),"Retired placeholder projects cannot start");
+        test.assertTrue(!r.start(ResearchProject.NANOTUBES,c)&&r.importProgram(ResearchProject.LOGISTICS,d),"Couriers must be researched before item transport");
         test.assertTrue(r.start(ResearchProject.NANOTUBES,c)&&r.start(ResearchProject.REQUESTS,d),"Parallel projects on separate drives");
         r.advance();r.advance();
         test.assertTrue(r.progress[ResearchProject.NANOTUBES.ordinal()]==1&&r.progress[ResearchProject.REQUESTS.ordinal()]==1,"One RU/s shared without duplication");
         r.pause(ResearchProject.NANOTUBES);
-        test.assertTrue(r.used()==5000,"Paused progress retains 1 GB; requests reserve 4 GB");
+        test.assertTrue(r.used()==5500,"Paused progress retains 1 GB; requests reserve 4 GB; Logistics uses 500 MB");
         r.advance();
         test.assertTrue(r.progress[ResearchProject.NANOTUBES.ordinal()]==1,"Paused project must not advance");
         r.instant=true;
@@ -193,12 +254,12 @@ public final class IndustryGameTests {
         test.assertTrue(r.delete(ResearchProject.NANOTUBES,d)&&r.completedOn(ResearchProject.NANOTUBES,c),"Delete only selected file");
         var tablet=new ItemStack(GrayMatter.CONTROLLER.get());
         test.assertTrue(ControllerItem.storageCapacity(tablet)==8000&&!ControllerItem.allows(tablet,ResearchProject.NANOTUBES),"Fresh tablet has 8 GB and no upgrades");
-        test.assertTrue(ControllerItem.install(tablet,r.completed)&&ControllerItem.storageUsed(tablet)==1000,"Tablet stores single program with size");
+        test.assertTrue(ControllerItem.install(tablet,ResearchProject.NANOTUBES.bit())&&ControllerItem.storageUsed(tablet)==1000,"Tablet stores single program with size");
         test.assertTrue(ControllerItem.allows(tablet,ResearchProject.NANOTUBES)&&!ControllerItem.allows(tablet,ResearchProject.REQUESTS),"Only researched projects install");
         test.assertTrue(ControllerItem.uninstall(tablet,ResearchProject.NANOTUBES)&&ControllerItem.storageUsed(tablet)==0,"Remove tablet file");
         var creative=new ItemStack(GrayMatter.CREATIVE_CONTROLLER.get());
         test.assertTrue(ControllerItem.allows(creative,ResearchProject.BUILD)&&ControllerItem.allows(creative,ResearchProject.REQUESTS),"Creative tablet retains all test apps");
-        test.assertTrue(Long.bitCount(ResearchProject.all())==23&&ResearchProject.FILE_MANAGEMENT.cost==200&&ResearchProject.FILE_MANAGEMENT.memory==700,"Universal file management costs 200 RU and 700 MB");
+        test.assertTrue(Long.bitCount(ResearchProject.all())==24&&ResearchProject.FILE_MANAGEMENT.cost==200&&ResearchProject.FILE_MANAGEMENT.memory==700,"Universal file management costs 200 RU and 700 MB");
         r.instant=true;
         test.assertTrue(r.start(ResearchProject.FILE_MANAGEMENT,d)&&r.completedOn(ResearchProject.FILE_MANAGEMENT,d),"File management research is a normal stored program");
         test.assertTrue(ControllerItem.install(tablet,ResearchProject.FILE_MANAGEMENT.bit())&&ControllerItem.storageUsed(tablet)==700,"File management installed on tablet requires 700 MB");
@@ -287,7 +348,7 @@ public final class IndustryGameTests {
         test.assertTrue(rack.itemCapability().insertItem(1,new ItemStack(Industry.PARTS.get("creative_memory").get()),false).isEmpty(),"Rack accepts creative memory");
         table.refreshResearch();
         test.assertTrue(table.research.instant&&table.research.unlimited,"Adjacent rack provides creative modules");
-        test.assertTrue(table.research.start(ResearchProject.NANOTUBES),"Creative project researches instantly");
+        test.assertTrue(table.research.start(ResearchProject.LOGISTICS)&&table.research.start(ResearchProject.NANOTUBES),"Creative project researches instantly");
         test.succeed();
     }
 

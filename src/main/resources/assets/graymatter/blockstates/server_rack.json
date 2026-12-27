@@ -1,12 +1,16 @@
 {
   "multipart": [
     {
+      "when": {
+        "facing": "north"
+      },
       "apply": {
         "model": "graymatter:block/server_rack"
       }
     },
     {
       "when": {
+        "facing": "north",
         "north": "true"
       },
       "apply": {
@@ -15,6 +19,7 @@
     },
     {
       "when": {
+        "facing": "north",
         "east": "true"
       },
       "apply": {
@@ -23,6 +28,7 @@
     },
     {
       "when": {
+        "facing": "north",
         "south": "true"
       },
       "apply": {
@@ -31,10 +37,158 @@
     },
     {
       "when": {
+        "facing": "north",
         "west": "true"
       },
       "apply": {
         "model": "graymatter:block/server_rack_slot_4"
+      }
+    },
+    {
+      "when": {
+        "facing": "east"
+      },
+      "apply": {
+        "model": "graymatter:block/server_rack",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "north": "true"
+      },
+      "apply": {
+        "model": "graymatter:block/server_rack_slot_1",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "east": "true"
+      },
+      "apply": {
+        "model": "graymatter:block/server_rack_slot_2",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "south": "true"
+      },
+      "apply": {
+        "model": "graymatter:block/server_rack_slot_3",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "west": "true"
+      },
+      "apply": {
+        "model": "graymatter:block/server_rack_slot_4",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south"
+      },
+      "apply": {
+        "model": "graymatter:block/server_rack",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "north": "true"
+      },
+      "apply": {
+        "model": "graymatter:block/server_rack_slot_1",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "east": "true"
+      },
+      "apply": {
+        "model": "graymatter:block/server_rack_slot_2",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "south": "true"
+      },
+      "apply": {
+        "model": "graymatter:block/server_rack_slot_3",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "west": "true"
+      },
+      "apply": {
+        "model": "graymatter:block/server_rack_slot_4",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west"
+      },
+      "apply": {
+        "model": "graymatter:block/server_rack",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "north": "true"
+      },
+      "apply": {
+        "model": "graymatter:block/server_rack_slot_1",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "east": "true"
+      },
+      "apply": {
+        "model": "graymatter:block/server_rack_slot_2",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "south": "true"
+      },
+      "apply": {
+        "model": "graymatter:block/server_rack_slot_3",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "west": "true"
+      },
+      "apply": {
+        "model": "graymatter:block/server_rack_slot_4",
+        "y": 270
       }
     }
   ]

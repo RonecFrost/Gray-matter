@@ -23,6 +23,7 @@ public class MachineBlock extends Block implements EntityBlock {
         super(props);this.kind=kind;
         BlockState s=stateDefinition.any();for(var p:SIDES.values())s=s.setValue(p,false);registerDefaultState(s);
     }
+    public static boolean joinedSide(BlockState state,Direction face){return state.hasProperty(SIDES.get(face))&&state.getValue(SIDES.get(face));}
     boolean tank(){return Industry.isTank(kind);}
     @Override protected void createBlockStateDefinition(StateDefinition.Builder<Block,BlockState> b){for(var p:SIDES.values())b.add(p);}
     private boolean connects(BlockState s){return tank()&&s.getBlock() instanceof MachineBlock other&&other.tank()&&((kind==Industry.Kind.NANITE_TANK||kind==Industry.Kind.MATERIAL_TANK)&&(other.kind==Industry.Kind.NANITE_TANK||other.kind==Industry.Kind.MATERIAL_TANK));}
@@ -34,7 +35,8 @@ public class MachineBlock extends Block implements EntityBlock {
     }
     @Override public BlockEntity newBlockEntity(BlockPos pos,BlockState s){return new MachineEntity(pos,s);}
     @Override public <T extends BlockEntity> BlockEntityTicker<T> getTicker(Level l,BlockState s,BlockEntityType<T> t){
-        if(l.isClientSide||t!=Industry.ENTITY.get()||tank())return null;
+        if(l.isClientSide||t!=Industry.ENTITY.get())return null;
+        if(tank())return (level,pos,state,be)->((MachineEntity)be).tickTankVisual();
         return (level,pos,state,be)->((MachineEntity)be).tick();
     }
     @Override protected ItemInteractionResult useItemOn(ItemStack stack,BlockState s,Level level,BlockPos pos,Player p,InteractionHand hand,BlockHitResult hit){
@@ -44,7 +46,11 @@ public class MachineBlock extends Block implements EntityBlock {
             return ItemInteractionResult.sidedSuccess(level.isClientSide);
         }
         if(kind==Industry.Kind.PORT){
-            if(!level.isClientSide)be.portUse(p,stack);return ItemInteractionResult.sidedSuccess(level.isClientSide);
+            // Ordinary clicks go to the actual menu. Sneak-use is a deliberate deposit shortcut.
+            if(p.isShiftKeyDown()&&!stack.isEmpty()&&(stack.getItem() instanceof ReservoirItem||stack.getItem() instanceof ResourceTankItem||ResourceTankItem.validMaterial(stack))){
+                if(!level.isClientSide)be.portUse(p,stack);return ItemInteractionResult.sidedSuccess(level.isClientSide);
+            }
+            return ItemInteractionResult.PASS_TO_DEFAULT_BLOCK_INTERACTION;
         }
         if((kind==Industry.Kind.CORE||kind==Industry.Kind.CREATIVE_CORE)&&stack.getItem() instanceof ControllerItem){
             if(!level.isClientSide){if(ControllerItem.ready(stack)){ControllerItem.bind(stack,level,pos);p.displayClientMessage(Component.literal("Tablet linked to "+be.status()),true);}else p.displayClientMessage(Component.literal("Charge the tablet first"),true);}
@@ -60,7 +66,7 @@ public class MachineBlock extends Block implements EntityBlock {
     @Override protected InteractionResult useWithoutItem(BlockState s,Level level,BlockPos pos,Player p,BlockHitResult h){
         if(level.isClientSide)return InteractionResult.SUCCESS;
         if(!(level.getBlockEntity(pos) instanceof MachineEntity be))return InteractionResult.PASS;
-        if(kind==Industry.Kind.PORT&&p.isShiftKeyDown()&&be.recovery.isEmpty()){be.portUse(p,ItemStack.EMPTY);return InteractionResult.CONSUME;}
+        
         if(tank()){
             p.displayClientMessage(Component.literal(be.status()),false);return InteractionResult.CONSUME;
         }
@@ -96,4 +102,5 @@ public class MachineBlock extends Block implements EntityBlock {
         super.onRemove(s,level,pos,next,moving);
     }
 }
+
 

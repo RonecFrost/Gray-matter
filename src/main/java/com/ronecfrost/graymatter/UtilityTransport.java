@@ -39,7 +39,7 @@ final class UtilityTransport {
             case ITEMS->CoreLogistics.handler(core,e)!=null;
             case POWER->{var h=energy(core,e);yield h!=null&&(source?h.canExtract():h.canReceive());}
             case DATA->{var be=core.machineLevel().getBlockEntity(e.pos());yield be instanceof MachineEntity m&&(m.isCore()||m.kind()==Industry.Kind.RACK||m.kind()==Industry.Kind.RESEARCH);}
-            case LIQUID->core.machineLevel().getBlockState(e.pos()).is(GrayMatter.PUMP.get())?source&&pumpSource(core,e)!=null:liquid(core,e)!=null;
+            case LIQUID->core.machineLevel().getBlockState(e.pos()).is(GrayMatter.PUMP.get())?source&&pumpSource(core,e)!=null:liquid(core,e)!=null||core.machineLevel().getBlockEntity(e.pos()) instanceof MachineEntity m&&m.bulkEndpoint();
         };
     }
     static boolean endpoints(MachineEntity core,CoreLogistics.Line line){
@@ -97,6 +97,16 @@ final class UtilityTransport {
                 line.status="Power: "+(sent/PERIOD)+" FE/t";return sent>0;
             }
             case LIQUID->{
+                // First transfer exact Gray Matter bulk units over the same physical pipes.
+                var world=core.machineLevel();
+                if(world.hasChunkAt(line.from.pos())&&world.hasChunkAt(line.to.pos())&&world.getBlockEntity(line.from.pos()) instanceof MachineEntity fromMachine&&world.getBlockEntity(line.to.pos()) instanceof MachineEntity toMachine&&fromMachine.bulkEndpoint()&&toMachine.bulkEndpoint()){
+                    String id=fromMachine.bulkResource();
+                    if(!id.isEmpty()){
+                        int sent=fromMachine.moveBulkTo(toMachine,FLUID_RATE*PERIOD);
+                        line.status=sent>0?(id.equals(MachineEntity.NANITE_RESOURCE)?"Nanites: ":"Material: ")+sent+" units / cycle":"Bulk destination full or incompatible";
+                        return sent>0;
+                    }
+                }
                 var to=liquid(core,line.to);
                 var pumpSource=pumpSource(core,line.from);
                 if(pumpSource!=null){

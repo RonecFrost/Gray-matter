@@ -17,7 +17,7 @@ public final class Industry {
     static final Map<Kind,DeferredBlock<MachineBlock>> MACHINES=new EnumMap<>(Kind.class);
     static final Map<Kind,DeferredItem<BlockItem>> MACHINE_ITEMS=new EnumMap<>(Kind.class);
     static final List<DeferredItem<?>> DISPLAY=new ArrayList<>();
-    static DeferredHolder<BlockEntityType<?>,BlockEntityType<MachineEntity>> ENTITY;
+    public static DeferredHolder<BlockEntityType<?>,BlockEntityType<MachineEntity>> ENTITY;
     public static DeferredItem<ResourceTankItem> PORTABLE_MATERIAL;
     static DeferredBlock<SteelFrameBlock> STEEL_FRAME;
     public static DeferredBlock<TubeSegmentBlock> TUBE;
@@ -61,7 +61,7 @@ public final class Industry {
         });PARTS.put(name,p);DISPLAY.add(p);
     }
     private static void machine(Kind kind,String name){
-        var b=GrayMatter.BLOCKS.register(name,()->kind==Kind.PORT?new NanoPortBlock(BlockBehaviour.Properties.of().strength(4f,6f).requiresCorrectToolForDrops().noOcclusion()):new MachineBlock(kind,BlockBehaviour.Properties.of().strength(4f,6f).requiresCorrectToolForDrops().noOcclusion()));
+        var b=GrayMatter.BLOCKS.register(name,()->kind==Kind.PORT?new NanoPortBlock(BlockBehaviour.Properties.of().strength(4f,6f).requiresCorrectToolForDrops().noOcclusion()):kind==Kind.RACK?new ServerRackBlock(BlockBehaviour.Properties.of().strength(4f,6f).requiresCorrectToolForDrops().noOcclusion()):new MachineBlock(kind,BlockBehaviour.Properties.of().strength(4f,6f).requiresCorrectToolForDrops().noOcclusion()));
         MACHINES.put(kind,b);DeferredItem<BlockItem> i=GrayMatter.ITEMS.register(name,()->new BlockItem(b.get(),new Item.Properties()){
             @Override public void appendHoverText(ItemStack stack,Item.TooltipContext ctx,List<net.minecraft.network.chat.Component> lines,TooltipFlag flag){
                 if(kind==Kind.CREATIVE_NANITE_TANK){lines.add(net.minecraft.network.chat.Component.literal("Unlimited nanites"));return;}
@@ -81,11 +81,11 @@ public final class Industry {
     static void portInteract(net.neoforged.neoforge.event.entity.player.PlayerInteractEvent.RightClickBlock e){
         var level=e.getLevel();if(!(level.getBlockEntity(e.getPos()) instanceof MachineEntity be))return;
         ItemStack s=e.getItemStack();if(s.isEmpty())return;
-        if((be.kind()==Kind.PORT||be.kind()==Kind.RACK)&&s.getItem() instanceof BucketItem){
+        if((be.kind()==Kind.PORT||be.kind()==Kind.RACK||be.tank())&&s.getItem() instanceof BucketItem){
             if(!level.isClientSide)net.neoforged.neoforge.fluids.FluidUtil.interactWithFluidHandler(e.getEntity(),e.getHand(),level,e.getPos(),e.getFace());
             e.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);e.setCanceled(true);return;
         }
-        if(be.kind()!=Kind.PORT)return;if(!(s.getItem() instanceof ResourceTankItem)&&!(s.getItem() instanceof ReservoirItem)&&!ResourceTankItem.validMaterial(s))return;
+        if(be.kind()!=Kind.PORT||!e.getEntity().isShiftKeyDown())return;if(!(s.getItem() instanceof ResourceTankItem)&&!(s.getItem() instanceof ReservoirItem)&&!ResourceTankItem.validMaterial(s))return;
         if(!level.isClientSide)be.portUse(e.getEntity(),s);
         e.setCancellationResult(net.minecraft.world.InteractionResult.SUCCESS);e.setCanceled(true);
     }

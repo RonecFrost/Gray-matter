@@ -26,7 +26,7 @@ public enum ResearchProject {
     DISASSEMBLY("Disassembly",false,0,0,3,2,"diamond_pickaxe",true,MINING),
     HARVEST("Environmental harvesting",false,0,0,4,2,"coal",true,DISASSEMBLY),
     LOGISTICS_2("Advanced logistics",false,0,0,4,0,"minecart",true,INTERCONNECT),
-    NANOTUBES("Nanotubes",true,600,1000,0,1,"nano_port",false),
+    NANOTUBES("Item transport",true,600,1000,0,1,"nano_port",false),
     REQUESTS("Requesting inventories",false,1800,4000,0,3,"hopper",false),
     FILE_MANAGEMENT("File management",false,200,700,1,3,"book",false),
     POWER_CABLES("Power cabling",true,800,1000,1,0,"redstone",false,NANOTUBES),
@@ -46,7 +46,8 @@ public enum ResearchProject {
     BUILD_SPHERE("Sphere construction",false,1800,1000,5,1,"slime_ball",false,BUILD_CYLINDER),
     OPTIMIZATION_1("Compute optimization I",false,600,250,0,0,"redstone",false),
     OPTIMIZATION_2("Compute optimization II",false,2400,500,0,0,"redstone",false,OPTIMIZATION_1),
-    OPTIMIZATION_3("Compute optimization III",false,9600,1000,0,0,"redstone",false,OPTIMIZATION_2);
+    OPTIMIZATION_3("Compute optimization III",false,9600,1000,0,0,"redstone",false,OPTIMIZATION_2),
+    LOGISTICS("Logistics",false,200,500,0,0,"hopper",false);
 
     public final String label,icon; public final boolean hardware,planned;public final int cost,memory,column,row;
     public final ResearchProject[] requires;
@@ -54,12 +55,17 @@ public enum ResearchProject {
         this.label=label;this.hardware=hardware;this.cost=cost;this.memory=memory;this.column=column;this.row=row;this.icon=icon;this.planned=planned;this.requires=requires;
     }
     public long bit(){return 1L<<ordinal();}
-    public ResearchProject[] dependencies(){return this==LIQUID_PIPES?new ResearchProject[]{NANOTUBES,FLUID_PUMP}:requires;}
+    public ResearchProject[] dependencies(){return switch(this){
+        case NANOTUBES,REQUESTS->new ResearchProject[]{LOGISTICS};
+        case LIQUID_PIPES->new ResearchProject[]{NANOTUBES,FLUID_PUMP};
+        case BUNDLED_CONDUITS->new ResearchProject[]{NANOTUBES,POWER_CABLES,DATA_CABLES,LIQUID_PIPES};
+        default->requires;
+    };}
     public boolean prerequisites(long bits){for(var p:dependencies())if((bits&p.bit())==0)return false;return true;}
     public boolean continuous(long bits){return (bits&bit())!=0&&canResearch(bits);}
     public boolean canResearch(long bits){for(var p:dependencies())if(!p.continuous(bits))return false;return true;}
     public static int efficiency(long bits){return (bits&OPTIMIZATION_3.bit())!=0?200:(bits&OPTIMIZATION_2.bit())!=0?150:(bits&OPTIMIZATION_1.bit())!=0?125:100;}
-    public boolean available(){return this==OPTIMIZATION_1||this==OPTIMIZATION_2||this==OPTIMIZATION_3||this==BUILD||this==APPEARANCE||this==BUILD_LINE||this==BUILD_PLANE||this==BUILD_CUBOID||this==BUILD_CIRCLE||this==BUILD_HOLLOW||this==BUILD_CYLINDER||this==BUILD_SPHERE||this==BUNDLED_CONDUITS||this==NANOTUBES||this==REQUESTS||this==FILE_MANAGEMENT||this==POWER_CABLES||this==DATA_CABLES||this==LIQUID_PIPES||this==FLUID_PUMP||tabletTier()>0;}
+    public boolean available(){return this==LOGISTICS||this==OPTIMIZATION_1||this==OPTIMIZATION_2||this==OPTIMIZATION_3||this==BUILD||this==APPEARANCE||this==BUILD_LINE||this==BUILD_PLANE||this==BUILD_CUBOID||this==BUILD_CIRCLE||this==BUILD_HOLLOW||this==BUILD_CYLINDER||this==BUILD_SPHERE||this==BUNDLED_CONDUITS||this==NANOTUBES||this==REQUESTS||this==FILE_MANAGEMENT||this==POWER_CABLES||this==DATA_CABLES||this==LIQUID_PIPES||this==FLUID_PUMP||tabletTier()>0;}
     public int tabletTier(){return switch(this){case TABLET_MEMORY_2->2;case TABLET_MEMORY_3->3;case TABLET_MEMORY_4->4;default->0;};}
     public static long upgradeMask(){return TABLET_MEMORY_2.bit()|TABLET_MEMORY_3.bit()|TABLET_MEMORY_4.bit();}
     public static long all(){long n=0;for(var p:values())if(p.available())n|=p.bit();return n;}

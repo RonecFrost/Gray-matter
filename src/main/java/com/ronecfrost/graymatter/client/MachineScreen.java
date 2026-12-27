@@ -107,17 +107,20 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
             bar(g,94,123,52,7,v(MachineMenu.PROGRESS),100,TechUi.ACCENT,false);
         }else if(is(Industry.Kind.PORT)){
             int connected=v(MachineMenu.CONNECTED);
-            text(g,connected>0?connected+" tank(s) connected":"NO ADJACENT TANK",9,22,connected>0?TechUi.GREEN:TechUi.AMBER);
+            text(g,connected>0?connected+" tank cell(s) connected":"NO ADJACENT TANK",9,22,connected>0?TechUi.GREEN:TechUi.AMBER);
             if(v(MachineMenu.PORT_FLUID)>0){
-                label(g,"Liquid storage",9,36);trim(g,fmt(v(MachineMenu.PORT_FLUID))+" / "+fmt(v(MachineMenu.PORT_FLUID_CAP))+" mB",9,46,137,TechUi.TEXT);
+                var fluid=BuiltInRegistries.FLUID.byId(v(MachineMenu.PORT_FLUID_TYPE));var id=BuiltInRegistries.FLUID.getKey(fluid);
+                trim(g,id==null?"Liquid storage":id.getPath().replace('_',' '),9,36,155,TechUi.ACCENT);
+                trim(g,fmt(v(MachineMenu.PORT_FLUID))+" / "+fmt(v(MachineMenu.PORT_FLUID_CAP))+" mB",9,48,155,TechUi.TEXT);
                 bar(g,9,60,156,10,v(MachineMenu.PORT_FLUID),v(MachineMenu.PORT_FLUID_CAP),TechUi.BLUE,false);
             }else{
-            label(g,"Nanites",9,36);trim(g,v(MachineMenu.PORT_N)==Integer.MAX_VALUE?"Unlimited":fmt(v(MachineMenu.PORT_N))+" / "+fmt(v(MachineMenu.PORT_N_CAP)),9,46,137,TechUi.TEXT);
-            trim(g,tankLabel(),9,59,134,TechUi.GREEN);trim(g,v(MachineMenu.PORT_M)==Integer.MAX_VALUE?"Unlimited":fmt(v(MachineMenu.PORT_M))+" / "+fmt(v(MachineMenu.PORT_M_CAP)),9,69,134,TechUi.TEXT);
-            bar(g,150,34,15,27,v(MachineMenu.PORT_N),v(MachineMenu.PORT_N_CAP),TechUi.ACCENT,true);
-            bar(g,150,65,15,35,v(MachineMenu.PORT_M),v(MachineMenu.PORT_M_CAP),TechUi.GREEN,true);
+                label(g,"Nanites",9,34);trim(g,v(MachineMenu.PORT_N)==Integer.MAX_VALUE?"Unlimited":fmt(v(MachineMenu.PORT_N))+" / "+fmt(v(MachineMenu.PORT_N_CAP)),55,34,110,TechUi.TEXT);
+                bar(g,9,45,156,8,v(MachineMenu.PORT_N),v(MachineMenu.PORT_N_CAP),TechUi.ACCENT,false);
+                trim(g,tankLabel(),9,56,90,TechUi.GREEN);trim(g,v(MachineMenu.PORT_M)==Integer.MAX_VALUE?"Unlimited":fmt(v(MachineMenu.PORT_M))+" / "+fmt(v(MachineMenu.PORT_M_CAP)),94,56,72,TechUi.TEXT);
+                bar(g,9,67,156,8,v(MachineMenu.PORT_M),v(MachineMenu.PORT_M_CAP),TechUi.GREEN,false);
             }
-            label(g,"Deposit",8,98);label(g,"Withdraw",73,98);
+            label(g,"Deposit",9,85);label(g,"Withdraw",70,85);
+            label(g,"Insert portable tanks to transfer",9,99);
         }else{
             if(programs){
                 label(g,"CORE PROGRAMS",8,20);
@@ -155,7 +158,8 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
         }else if(is(Industry.Kind.FABRICATOR,Industry.Kind.CREATIVE_FABRICATOR)&&x>=94&&x<=146&&y>=120&&y<=131){
             lines.add(Component.literal("Fabrication progress: "+v(MachineMenu.PROGRESS)+"%"));
         }else if(is(Industry.Kind.PORT)&&x>=8&&x<=166&&y>=34&&y<=78){
-            lines.add(Component.literal(y<58?"Nanites: "+fmt(v(MachineMenu.PORT_N))+" / "+fmt(v(MachineMenu.PORT_N_CAP)):"Materials: "+fmt(v(MachineMenu.PORT_M))+" / "+fmt(v(MachineMenu.PORT_M_CAP))));
+            if(v(MachineMenu.PORT_FLUID)>0)lines.add(Component.literal("Fluid: "+fmt(v(MachineMenu.PORT_FLUID))+" / "+fmt(v(MachineMenu.PORT_FLUID_CAP))+" mB"));
+            else lines.add(Component.literal(y<55?"Nanites: "+fmt(v(MachineMenu.PORT_N))+" / "+fmt(v(MachineMenu.PORT_N_CAP)):"Materials: "+fmt(v(MachineMenu.PORT_M))+" / "+fmt(v(MachineMenu.PORT_M_CAP))));
         }else if(is(Industry.Kind.BURNER,Industry.Kind.CREATIVE_BURNER)&&x>=40&&x<=50&&y>=37&&y<=55){
             lines.add(Component.literal("Remaining fuel: "+fmt(v(MachineMenu.BURN))+" ticks"));
         }else if(!is(Industry.Kind.PORT)&&x>=145&&x<=167&&y>=25&&y<=130){
