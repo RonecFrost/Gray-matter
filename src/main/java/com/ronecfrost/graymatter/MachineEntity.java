@@ -498,6 +498,39 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
     int insertNanites(int amount){return insertStock(NANITE_RESOURCE,amount,false);}
     // Gray Matter bulk contents remain exact integer nanite/material units, rather than lossy mB conversions.
     public boolean bulkEndpoint(){return tank()||kind()==Industry.Kind.PORT||fab()||disassembler();}
+    boolean bulkSupports(boolean source,String filter){
+        if(!bulkEndpoint())return false;
+        boolean nanos=CourierMaterial.nanites(filter);
+        if(tank()||kind()==Industry.Kind.PORT)return true;
+        if(disassembler())return source?!nanos:nanos;
+        if(fab())return source?nanos:!nanos;
+        return false;
+    }
+    List<String> bulkKeys(){
+        if(disassembler())return List.copyOf(feedstock.keySet());
+        if(fab())return stock>0||creative()?List.of(NANITE_RESOURCE):List.of();
+        var keys=new LinkedHashSet<String>();
+        for(var n:networks())for(var c:n.cells())if(!c.resource().isEmpty())keys.add(c.resource());
+        return List.copyOf(keys);
+    }
+    int bulkStored(String id){
+        if(disassembler())return id.equals(NANITE_RESOURCE)?disassemblyNanites:feedstock.getOrDefault(id,0);
+        if(fab())return id.equals(NANITE_RESOURCE)?(creative()?Integer.MAX_VALUE:stock):feedstock.getOrDefault(MaterialRecipes.normalize(id),0);
+        long total=0;for(var n:networks())total+=units(n.cells(),id);
+        return (int)Math.min(Integer.MAX_VALUE,total);
+    }
+    boolean sharesBulkStorage(MachineEntity other){
+        if(other==this)return true;
+        Set<BlockPos> cells=new HashSet<>();for(var n:networks())for(var c:n.cells())cells.add(c.worldPosition);
+        for(var n:other.networks())for(var c:n.cells())if(cells.contains(c.worldPosition))return true;
+        return false;
+    }
+    int refundBulk(String id,int n){
+        // A disassembler's output may receive its own rejected escrow even though it is not an ordinary input.
+        if(disassembler()&&!id.equals(NANITE_RESOURCE))return feed(id,n);
+        if(fab()&&id.equals(NANITE_RESOURCE)){if(creative())return n;int moved=Math.min(n,BUFFER-stock);if(moved>0){stock+=moved;setChanged();}return moved;}
+        return acceptBulk(id,n,false);
+    }
     String bulkResource(){
         if(fab())return stock>0||creative()?NANITE_RESOURCE:"";
         if(disassembler())return feedstock.keySet().stream().findFirst().orElse("");
@@ -505,12 +538,12 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
         for(var network:networks())for(var c:network.cells())if(!c.resource().isEmpty())return c.resource();
         return "";
     }
-    private int bulkAvailable(String id,int max){
+    int bulkAvailable(String id,int max){
         if(fab())return id.equals(NANITE_RESOURCE)?(creative()?max:Math.min(stock,max)):0;
         if(disassembler())return Math.min(max,feedstock.getOrDefault(id,0));
         return withdrawStock(id,max,true);
     }
-    private int acceptBulk(String id,int max,boolean simulate){
+    int acceptBulk(String id,int max,boolean simulate){
         if(disassembler()){
             if(!id.equals(NANITE_RESOURCE))return 0;
             int n=Math.max(0,Math.min(max,BUFFER-disassemblyNanites));if(!simulate&&n>0){disassemblyNanites+=n;setChanged();}return n;
@@ -522,7 +555,7 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
         }
         return insertStock(id,max,simulate);
     }
-    private int extractBulk(String id,int n){
+    int extractBulk(String id,int n){
         if(disassembler())return unfeed(id,n);
         if(fab()){
             if(!id.equals(NANITE_RESOURCE))return 0;

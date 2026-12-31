@@ -2,6 +2,8 @@ package com.ronecfrost.graymatter;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
+import java.util.UUID;
 import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.item.ItemStack;
@@ -557,6 +559,61 @@ public final class IndustryGameTests {
     }
 
     @GameTest(template="furnace_test")
+    public static void materialCourierEscrowAndFilters(GameTestHelper test){
+        var level=test.getLevel();String copper="minecraft:copper_ingot";
+        BlockPos cp=new BlockPos(1,1,1),sp=new BlockPos(2,1,1),nt=new BlockPos(1,1,3),mt=new BlockPos(3,1,3);
+        test.setBlock(cp,Industry.MACHINES.get(Industry.Kind.CORE).get());
+        test.setBlock(sp,Industry.MACHINES.get(Industry.Kind.DISASSEMBLER).get());
+        test.setBlock(nt,Industry.MACHINES.get(Industry.Kind.NANITE_TANK).get());test.setBlock(nt.above(),Industry.MACHINES.get(Industry.Kind.PORT).get());
+        test.setBlock(mt,Industry.MACHINES.get(Industry.Kind.NANITE_TANK).get());test.setBlock(mt.above(),Industry.MACHINES.get(Industry.Kind.PORT).get());
+        var core=(MachineEntity)level.getBlockEntity(test.absolutePos(cp));var source=(MachineEntity)level.getBlockEntity(test.absolutePos(sp));
+        var home=(MachineEntity)level.getBlockEntity(test.absolutePos(nt));var destination=(MachineEntity)level.getBlockEntity(test.absolutePos(mt.above()));
+        home.refundLocalNanites(1500);core.receiveEnergy(1000,false);
+        var tag=new CompoundTag();tag.putBoolean("MaterialUnitsV2",true);tag.putBoolean("MachineSlotsV2",true);var feed=new CompoundTag();feed.putInt(copper,750);feed.putInt("minecraft:stone",100);tag.put("Feedstock",feed);source.loadAdditional(tag,level.registryAccess());
+        var portable=new ItemStack(GrayMatter.STORAGE.get());ReservoirItem.set(portable,123);source.inventory.setItem(1,portable);
+        var a=new CoreLogistics.Endpoint(test.absolutePos(sp),Direction.UP);var b=new CoreLogistics.Endpoint(test.absolutePos(mt.above()),Direction.UP);
+        String filter=CourierMaterial.PREFIX+copper;
+        test.assertTrue(CourierMaterial.sample(new ItemStack(Items.COPPER_ORE)).equals(filter)&&CourierMaterial.sample(new ItemStack(Items.RAW_COPPER)).equals(filter)&&CourierMaterial.sample(new ItemStack(Items.COPPER_BLOCK)).equals(filter),"Ore, raw and refined samples resolve to one material");
+        test.assertTrue(core.logistics.add(UUID.randomUUID(),a,b,filter,400,550,100,false,80),"Create material courier");
+        var line=core.logistics.lines.getFirst();
+        boolean reloaded=false,visual=false;
+        for(int i=0;i<350;i++){
+            core.logistics.tick(core);
+            if(line.bulkCargo>0&&!reloaded){
+                test.assertTrue(line.cargo.isEmpty()&&source.bulkStored(copper)+line.bulkCargo+destination.bulkStored(copper)==750,"Bulk cargo is exact server escrow, not a tank item");
+                visual=core.logistics.visualEntries().stream().anyMatch(v->v.materials().contains(copper)&&v.tint()>0&&v.cargo().isEmpty());
+                var saved=core.logistics.save(level.registryAccess());core.logistics.load(saved,level.registryAccess());line=core.logistics.lines.getFirst();reloaded=true;
+            }
+            if(destination.bulkStored(copper)==550&&line.phase==CoreLogistics.IDLE)break;
+        }
+        test.assertTrue(reloaded&&visual,"Carrying material has tinted particles and survives reload");
+        test.assertTrue(destination.bulkStored(copper)==550&&source.bulkStored(copper)==200&&source.bulkStored("minecraft:stone")==100&&line.bulkCargo==0,"Filtered transfer respects exact target and preserves other materials");
+        test.assertTrue(source.inventory.getItem(1).is(GrayMatter.STORAGE.get())&&ReservoirItem.amount(source.inventory.getItem(1))==123,"Material carrier never extracts operating reservoir");
+        // A now-incompatible destination must return its undelivered cargo rather than losing it.
+        destination.withdrawMaterial(copper,550,false);line.target=300;line.reserve=0;
+        for(int i=0;i<220&&line.bulkCargo==0;i++)core.logistics.tick(core);
+        int total=source.bulkStored(copper)+line.bulkCargo;
+        test.assertTrue(line.bulkCargo>0,"Second cargo dispatched");
+        destination.insertMaterial("minecraft:dirt",100,false);core.logistics.remove(core,line);
+        for(int i=0;i<300&&!core.logistics.lines.isEmpty();i++)core.logistics.tick(core);
+        test.assertTrue(core.logistics.lines.isEmpty()&&source.bulkStored(copper)==total&&destination.bulkStored("minecraft:dirt")==100,"Deleted blocked route returns its exact cargo");
+        test.succeed();
+    }
+    @GameTest(template="furnace_test")
+    public static void requestingMaterialPort(GameTestHelper test){
+        var level=test.getLevel();String material=GrayMatter.ID+":molybdenum_ingot";
+        BlockPos cp=new BlockPos(1,1,1),sp=new BlockPos(2,1,1),tp=new BlockPos(2,1,3);
+        test.setBlock(cp,Industry.MACHINES.get(Industry.Kind.CREATIVE_CORE).get());test.setBlock(sp,Industry.MACHINES.get(Industry.Kind.DISASSEMBLER).get());
+        test.setBlock(tp,Industry.MACHINES.get(Industry.Kind.NANITE_TANK).get());test.setBlock(tp.above(),Industry.MACHINES.get(Industry.Kind.PORT).get());
+        var core=(MachineEntity)level.getBlockEntity(test.absolutePos(cp));var source=(MachineEntity)level.getBlockEntity(test.absolutePos(sp));var tank=(MachineEntity)level.getBlockEntity(test.absolutePos(tp));
+        var tag=new CompoundTag();tag.putBoolean("MaterialUnitsV2",true);tag.putBoolean("MachineSlotsV2",true);var feed=new CompoundTag();feed.putInt(material,990);tag.put("Feedstock",feed);source.loadAdditional(tag,level.registryAccess());
+        var dest=new CoreLogistics.Endpoint(test.absolutePos(tp.above()),Direction.UP);
+        test.assertTrue(core.logistics.addRequest(UUID.randomUUID(),dest,CourierMaterial.PREFIX+material,400,330,250,80),"Create specific NM request");
+        for(int i=0;i<300;i++)core.logistics.tick(core);
+        test.assertTrue(tank.bulkStored(material)==330&&source.bulkStored(material)==660,"Request searches matching bulk sources and obeys exact target");
+        test.succeed();
+    }
+    @GameTest(template="furnace_test")
     public static void wirelessLogisticsAndCreativeStorage(GameTestHelper test){
         var level=test.getLevel();BlockPos cp=new BlockPos(1,1,1),src=new BlockPos(2,1,1),dst=new BlockPos(2,1,2),np=new BlockPos(1,1,2);
         test.setBlock(cp,Industry.MACHINES.get(Industry.Kind.CORE).get());test.setBlock(src,Blocks.BARREL);test.setBlock(dst,Blocks.BARREL);
@@ -619,12 +676,13 @@ public final class IndustryGameTests {
 
         core.logistics.remove(core,line);
         test.assertTrue(tank.localNanites(2000,true)==710&&level.getBlockState(a.approach()).is(Industry.TUBE.get()),"Dismantling does not instantly remove or refund tube");
-        boolean reclaimedFirst=false;
-        for(int i=0;i<120&&!core.logistics.lines.isEmpty();i++){
+        boolean reclaimedFirst=false,materialReturnSeen=false;
+        for(int i=0;i<160&&!core.logistics.lines.isEmpty();i++){
             core.logistics.tick(core);
             if(level.getBlockState(a.approach()).isAir()&&level.getBlockState(b.approach()).is(Industry.TUBE.get()))reclaimedFirst=true;
+            if(line.tubeStage==TubeNetwork.RETURN_MATERIAL){materialReturnSeen=true;test.assertTrue(line.materialPaid>0&&port.withdrawMaterial(GrayMatter.ID+":steel_ingot",100,true)==60,"Recovered material stays in escrow until the physical swarm docks");}
         }
-        test.assertTrue(reclaimedFirst&&core.logistics.lines.isEmpty()&&level.getBlockState(a.approach()).isAir()&&level.getBlockState(b.approach()).isAir()&&tank.localNanites(2000,true)==990,"Dismantle retracts tube and returns paid nanites only after the swarm docks");
+        test.assertTrue(reclaimedFirst&&materialReturnSeen&&core.logistics.lines.isEmpty()&&level.getBlockState(a.approach()).isAir()&&level.getBlockState(b.approach()).isAir()&&tank.localNanites(2000,true)==990,"Dismantle retracts tube and returns paid nanites only after the swarm docks");
         test.assertTrue(port.withdrawMaterial(GrayMatter.ID+":steel_ingot",100,true)==100,"Reclamation returns exactly the originally funded steel");
         test.assertTrue(MachineEntity.inSignalRange(core.getBlockPos(),core.getBlockPos().offset(32,32,32))&&!MachineEntity.inSignalRange(core.getBlockPos(),core.getBlockPos().offset(33,0,0)),"Core covers an exact 65-cube");
         var tablet=new ItemStack(GrayMatter.CONTROLLER.get());ControllerItem.bind(tablet,level,core.getBlockPos());

@@ -78,7 +78,7 @@ public final class RouteEndpointsScreen extends Screen {
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
         TechUi.window(g,width,height,x,y,w,h);
         g.drawCenteredString(font,"ROUTE ENDPOINTS",x+w/2,y+13,TechUi.ACCENT);
-        boolean canEdit=!waiting&&state!=null&&state.editable()&&!state.core().isEmpty(),item=ConduitType.of(draft.filter())==ConduitType.ITEMS;
+        boolean canEdit=!waiting&&state!=null&&state.editable()&&!state.core().isEmpty(),item=ConduitType.of(draft.filter())==ConduitType.ITEMS&&!CourierMaterial.isBulk(draft.filter());
         inputs.setMessage(Component.literal(draft.connectionNetwork()?"Points "+draft.connectionPoints().size():"Inputs "+draft.inputs().size()+(draft.tube()&&item?"/8":"")));
         outputs.setMessage(Component.literal("Outputs "+draft.outputs().size()+(!draft.tube()?"/1":"")));outputs.visible=!draft.connectionNetwork();
         inputs.active=!waiting&&!input;outputs.active=!waiting&&input;back.active=!waiting;
@@ -96,7 +96,7 @@ public final class RouteEndpointsScreen extends Screen {
             String label=details==null?(port.pump()?"Fluid intake":"Saved endpoint"):details.label();
             String status=details==null?"Checking...":details.status();
             text(g,label+" | "+port.pos().toShortString(),x+14,yy+3,area,TechUi.TEXT);
-            String slot=port.pump()?"Pump":item?(port.slot()<0?"Any slot":"Slot "+(port.slot()+1)):"Utility";
+            String slot=port.pump()?"Pump":item?(port.slot()<0?"Any slot":"Slot "+(port.slot()+1)):CourierMaterial.isBulk(draft.filter())?"Bulk contents":"Utility";
             text(g,port.face().getName()+" | "+slot+" | "+status,x+14,yy+15,area,color);
             slotButton.active=canEdit&&item&&details!=null&&details.accessible();
         }
