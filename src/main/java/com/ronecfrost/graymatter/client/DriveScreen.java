@@ -69,7 +69,7 @@ public final class DriveScreen extends Screen {
         for(int i=0;i<rows&&page*rows+i<list.size();i++){
             var d=list.get(page*rows+i);int yy=y+30+i*28;boolean selected=d.id().equals(selectedId);
             TechUi.strip(g,x+6,yy,lw-5,25,selected);
-            text(g,d.name(),x+10,yy+3,lw-14,selected?TechUi.ACCENT:TechUi.TEXT);
+            text(g,d.name()+(d.corrupted()!=0?"  !":""),x+10,yy+3,lw-14,d.corrupted()!=0?TechUi.RED:selected?TechUi.ACCENT:TechUi.TEXT);
             text(g,MemorySize.format(d.used())+" / "+MemorySize.format(d.unlimited()?Long.MAX_VALUE:d.capacity()),x+10,yy+14,lw-14,TechUi.MUTED);
         }
         g.drawCenteredString(font,(page+1)+"/"+Math.max(1,(list.size()+rows-1)/rows),x+lw/2,y+h-22,TechUi.MUTED);
@@ -82,8 +82,8 @@ public final class DriveScreen extends Screen {
             var p=projects.get(filePage*fileRows+i);int yy=y+73+i*18;boolean isSelected=p==project;
             TechUi.strip(g,rx,yy,rw,17,isSelected);g.renderItem(new net.minecraft.world.item.ItemStack(p.iconItem()),rx+3,yy);
             text(g,p.label,rx+22,yy+1,rw-29,isSelected?TechUi.ACCENT:TechUi.TEXT);
-            String status=d==null||(d.files()&p.bit())==0?"Not stored":(d.completed()&p.bit())!=0?"Complete":(d.active()&p.bit())!=0?"Researching":"Paused";
-            text(g,status+" | "+MemorySize.format(p.memory),rx+22,yy+9,rw-29,TechUi.MUTED);
+            String status=d==null||(d.files()&p.bit())==0?"Not stored":(d.corrupted()&p.bit())!=0?"Corrupted":(d.completed()&p.bit())!=0?"Complete":(d.active()&p.bit())!=0?"Researching":"Paused";
+            text(g,status+" | "+MemorySize.format(p.memory),rx+22,yy+9,rw-29,status.equals("Corrupted")?TechUi.RED:TechUi.MUTED);
         }
         text(g,message.isEmpty()?"Click a file to manage it":message,rx,y+h-24,rw,message.isEmpty()?TechUi.MUTED:TechUi.AMBER);
         boolean tablet=state!=null&&state.hasTablet();

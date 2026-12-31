@@ -25,7 +25,8 @@ public record ResearchCommand(int action,int project,String drive,String name) i
             if(msg.project<0||msg.project>=ResearchProject.values().length)return;
             var project=ResearchProject.values()[msg.project];if(!project.available())return;
             switch(msg.action){
-                case 1->{if(!table)return;status=r.start(project,msg.drive)?"Research scheduled":"Need a valid drive, space or prerequisites";}
+                case 1->{if(!table)return;status=r.startFailure(project,msg.drive);
+                    if(status.isEmpty()&&r.start(project,msg.drive))status=r.instant?"Research complete":r.cpu==0?"Queued - no available processors":"Research scheduled";}
                 case 2->{if(!table)return;r.pause(project);status="Research paused";}
                 case 3->{if(!r.completedOn(project,msg.drive))status="Select a completed file on a drive";else if(project.tabletTier()>0)status=TabletUpgrade.start(p,tablet,project);else if(ControllerItem.install(tablet,project.bit(),p.registryAccess())){p.getInventory().setChanged();status="Program installed";}else status="Need a normal tablet with free storage";}
                 case 4->{if(tablet.isEmpty()||((ControllerItem)tablet.getItem()).unlocksAllPrograms()||!ControllerItem.allows(tablet,project))status="Carry a normal tablet with this program";else status=r.importProgram(project,msg.drive)?"Program copied to drive":"Select a drive with enough space";}
@@ -36,7 +37,7 @@ public record ResearchCommand(int action,int project,String drive,String name) i
             }
         }
         if(msg.action!=0)machine.setChanged();
-        PacketDistributor.sendToPlayer(p,new ResearchSnapshot(menu.containerId,r.completed,r.active,r.progress.clone(),r.cpu,r.capacity,r.used(),r.racks,r.instant,r.unlimited,ControllerItem.programs(tablet),!tablet.isEmpty(),status,r.snapshot(),ControllerItem.storageCapacity(tablet),r.materials()));
+        PacketDistributor.sendToPlayer(p,new ResearchSnapshot(menu.containerId,r.completed,r.active,r.progress.clone(),r.cpu,r.capacity,r.used(),r.racks,r.instant,r.unlimited,ControllerItem.programs(tablet),!tablet.isEmpty(),status,r.snapshot(),ControllerItem.storageCapacity(tablet),r.materials(),r.installedCpu,r.pausedCpu,r.unpoweredCpu,r.brokenCpu,r.lastWork,r.computeRemainder,r.blocked,r.corrupted,r.owner,r.scheduler));
     });}
 }
 

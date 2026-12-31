@@ -95,8 +95,10 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
             int heat=v(MachineMenu.HEAT);
             String thermal=heat>=900?"OVERHEAT":heat>=750?"CRITICAL":heat>=500?"HOT":heat>=300?"WARM":"NORMAL";
             int color=heat>=750?0xffff5454:heat>=500?0xffff962f:heat>=300?TechUi.AMBER:TechUi.GREEN;
-            text(g,v(MachineMenu.THROTTLED)>0?"COOLING PAUSE":v(MachineMenu.ACTIVE)>0?"ONLINE":"OFFLINE",35,23,v(MachineMenu.THROTTLED)>0?TechUi.AMBER:v(MachineMenu.ACTIVE)>0?TechUi.GREEN:TechUi.MUTED);
-            label(g,"CPU "+v(MachineMenu.CPU)+"  RAM "+v(MachineMenu.MEMORY),35,35);
+            String status=v(MachineMenu.THROTTLED)>0?"COOLING PAUSE":v(MachineMenu.CPU)==0&&v(MachineMenu.BROKEN_CPU)>0?"FAILED CPU":v(MachineMenu.ACTIVE)>0?"ONLINE":v(MachineMenu.CPU)+v(MachineMenu.MEMORY)>0?"NO POWER":"OFFLINE";
+            text(g,status,35,23,status.equals("ONLINE")?TechUi.GREEN:status.equals("FAILED CPU")?TechUi.RED:TechUi.AMBER);
+            if(v(MachineMenu.BROKEN_CPU)>0)text(g,"CPU "+v(MachineMenu.CPU)+" | "+v(MachineMenu.BROKEN_CPU)+" failed",35,35,TechUi.RED);
+            else label(g,"CPU "+v(MachineMenu.CPU)+"  RAM "+v(MachineMenu.MEMORY),35,35);
             value(g,v(MachineMenu.CREATIVE_CPU)>0?"Instant":fmt(v(MachineMenu.COMPUTE))+" RU/min",35,46);
             label(g,v(MachineMenu.CREATIVE_MEMORY)>0?"Unlimited RAM":MemorySize.format(v(MachineMenu.MEMORY)*MemorySize.TIER1)+" RAM",35,57);
             text(g,thermal+" "+String.format(Locale.ROOT,"%.1f",heat/10.0)+"%",35,69,color);
@@ -106,7 +108,7 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
             label(g,"FANS",9,101);
             label(g,"Airflow "+v(MachineMenu.AIRFLOW)+"%",52,113);
             label(g,"Mode: "+switch(v(MachineMenu.THERMAL_MODE)){case 1->"Performance";case 2->"Manual";default->"Safe";},52,124);
-            bar(g,151,27,14,56,v(MachineMenu.ENERGY),64000,TechUi.BLUE,true);
+            label(g,"FE",151,19);bar(g,151,27,14,56,v(MachineMenu.ENERGY),64000,TechUi.BLUE,true);
             
         }else if(is(Industry.Kind.DISASSEMBLER)){
             label(g,"ITEM",9,24);label(g,"NANITES",44,24);label(g,"TANK",87,24);label(g,"DRIVE",125,24);

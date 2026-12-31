@@ -106,7 +106,7 @@ public final class ResearchScreen extends AbstractContainerScreen<MachineMenu> {
                 previous=button("<",sx,y+Math.min(79,h-119),22,18,()->{rank=Math.max(0,rank-1);message="";});
                 next=button(">",sx+sw-22,y+Math.min(79,h-119),22,18,()->{rank=Math.min(selected.ranks.length-1,rank+1);message="";});
                 drive=button("Save: Auto",sx,y+h-94,sw,18,()->{if(state==null)return;int i=-1;for(int j=0;j<state.drives().size();j++)if(state.drives().get(j).id().equals(driveId))i=j;driveId=i+1<state.drives().size()?state.drives().get(i+1).id():"";});
-                run=button("Research",sx,y+h-72,sw,18,()->{var p=project();if(p!=null)send(active(p)?2:1,p.ordinal());});
+                run=button("Research",sx,y+h-72,sw,18,()->{var p=project();if(p!=null)send(active(p)||blocked(p)?2:1,p.ordinal());});
                 install=button("Install to tablet",sx,y+h-50,sw,18,()->{var p=project();if(p!=null)send(3,p.ordinal());});
             }
         }
@@ -115,10 +115,24 @@ public final class ResearchScreen extends AbstractContainerScreen<MachineMenu> {
     @Override protected void containerTick(){super.containerTick();if(++clock%20==0)send(0,0);}
     private long bits(){return state==null?0:state.completed();}
     private boolean done(ResearchProject p){return (bits()&p.bit())!=0;}
+    private String haltReason(){
+        if(state==null)return "Scanning hardware";
+        if(state.instant())return "Instant research";
+        if(state.racks()==0)return "No connected server racks";
+        if(state.installedCpu()==0)return state.brokenCpu()>0?"All installed processors failed":"No working processors installed";
+        if(state.cpu()==0&&state.lastWork()==0){
+            if(state.pausedCpu()>0&&state.unpoweredCpu()>0)return "Cooling pause and power shortage";
+            if(state.pausedCpu()>0)return "Thermal protection active";
+            return "Processors have no power";
+        }
+        return state.scheduler()?"Computing available":"Shared scheduler: "+state.owner().toShortString();
+    }
+    private boolean blocked(ResearchProject p){return state!=null&&(state.blocked()&p.bit())!=0;}
+    private boolean corrupted(ResearchProject p){return state!=null&&(state.corrupted()&p.bit())!=0;}
     private boolean active(ResearchProject p){return state!=null&&(state.active()&p.bit())!=0;}
     private boolean revealed(Node n){
         if(n==FOUNDATION)return true;for(var p:n.ranks){
-            if(done(p)||active(p))return true;
+            if(done(p)||active(p)||blocked(p)||corrupted(p))return true;
             var deps=p.dependencies();if(deps.length==0)return true;
             for(var d:deps)if(done(d))return true;
         }return false;
@@ -181,10 +195,18 @@ public final class ResearchScreen extends AbstractContainerScreen<MachineMenu> {
             text(g,"Saved locally. Default: off.",x+15,y+100,w-30,TechUi.MUTED);
         }else if(view==View.DIAGNOSTICS){
             String[] rows=state==null?new String[]{"Scanning connected hardware..."}:new String[]{
-                "Connected racks: "+state.racks(),"Physical drives: "+state.drives().size(),"Compute: "+(state.instant()?"Instant":String.format(Locale.ROOT,"%.2f RU/min",state.cpu()*ResearchProject.efficiency(bits())/100.0)),
-                "Optimization: "+ResearchProject.efficiency(bits())+"%","Storage: "+MemorySize.format(state.used())+" / "+MemorySize.format(state.unlimited()?Long.MAX_VALUE:state.capacity()),
-                "Active simulations: "+Long.bitCount(state.active()),"Stored programs: "+Long.bitCount(bits())};
-            for(int i=0;i<rows.length;i++)text(g,rows[i],x+16,y+40+i*15,w-30,TechUi.TEXT);
+                haltReason(),
+                "Connected racks: "+state.racks()+" | Drives: "+state.drives().size(),
+                "Healthy CPUs: "+state.installedCpu()+" | Failed: "+state.brokenCpu(),
+                "Cooling pause: "+state.pausedCpu()+" | No power: "+state.unpoweredCpu(),
+                "Available: "+(state.instant()?"Instant":String.format(Locale.ROOT,"%.2f RU/min",state.cpu()*ResearchProject.efficiency(bits())/100.0)),
+                state.scheduler()?String.format(Locale.ROOT,"Last second: %.2f RU/min | Next RU: %.0f%%",state.lastWork()*ResearchProject.efficiency(bits())/2000.0,state.fractionalWork()/1200.0):"Scheduler PC: "+state.owner().toShortString(),
+                "Optimization: "+ResearchProject.efficiency(bits())+"%",
+                "Storage: "+MemorySize.format(state.used())+" / "+MemorySize.format(state.unlimited()?Long.MAX_VALUE:state.capacity()),
+                "Active: "+Long.bitCount(state.active())+" | Waiting for prerequisites: "+Long.bitCount(state.blocked()),
+                "Stored programs: "+Long.bitCount(bits())+" | Corrupted: "+Long.bitCount(state.corrupted())
+            };
+            for(int i=0;i<rows.length&&y+38+i*12<y+h-27;i++)text(g,rows[i],x+16,y+38+i*12,w-30,i==0&&state!=null&&state.cpu()==0&&!state.instant()?TechUi.AMBER:TechUi.TEXT);
         }else if(view==View.MATERIALS){
             var materials=state==null?List.<String>of():state.materials();
             int rows=Math.max(1,(h-86)/12);materialPage=Math.clamp(materialPage,0,Math.max(0,(materials.size()-1)/rows));
@@ -222,10 +244,13 @@ public final class ResearchScreen extends AbstractContainerScreen<MachineMenu> {
         if(p==null){text(g,"Handcrafted systems",sx,y+46,sw,TechUi.TEXT);text(g,"Explore revealed branches.",sx,y+59,sw,TechUi.MUTED);}
         else{
             text(g,p.label,sx,y+45,sw,TechUi.TEXT);
-            String status=done(p)?p.continuous(bits())?"Stored / complete":"Stored / missing ancestry":active(p)?"Researching":!p.available()?"Future technology":p.canResearch(bits())?"Available":"Prerequisites missing";
+            String status=done(p)?p.continuous(bits())?"Stored / complete":"Stored / missing ancestry":active(p)?state.cpu()==0&&state.lastWork()==0&&!state.instant()?"Waiting for compute":"Researching":blocked(p)?"Missing prerequisite":corrupted(p)?"Corrupted - redo":!p.available()?"Future technology":p.canResearch(bits())?"Available":"Prerequisites missing";
             text(g,status,sx,y+58,sw,done(p)?TechUi.GREEN:TechUi.AMBER);
             g.drawCenteredString(font,(rank+1)+" / "+selected.ranks.length,sx+sw/2,y+Math.min(79,h-119)+5,TechUi.TEXT);
-            if(h>=207)text(g,String.format(Locale.ROOT,"%,d / %,d RU",progress(p),p.cost),sx,y+101,sw,TechUi.TEXT);
+            if(h>=207){
+                double fraction=state!=null&&state.scheduler()&&active(p)&&Long.bitCount(state.active())==1?state.fractionalWork()/120000.0:0;
+                text(g,String.format(Locale.ROOT,"%,.2f / %,d RU",progress(p)+fraction,p.cost),sx,y+101,sw,TechUi.TEXT);
+            }
             if(h>=220)text(g,MemorySize.format(p.memory)+" storage",sx,y+112,sw,TechUi.MUTED);
             if(h>=235)TechUi.meter(g,sx,y+124,sw,6,progress(p),p.cost,TechUi.GREEN,false);
             if(h>=250){int yy=y+138;for(var d:p.dependencies()){text(g,(d.continuous(bits())?"OK: ":"Need: ")+d.label,sx,yy,sw,d.continuous(bits())?TechUi.GREEN:TechUi.AMBER);yy+=10;if(yy>y+h-110)break;}}
@@ -241,7 +266,7 @@ public final class ResearchScreen extends AbstractContainerScreen<MachineMenu> {
     @Override protected void renderLabels(GuiGraphics g,int mx,int my){}
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
         if(run!=null){
-            var p=project();run.active=p!=null&&state!=null&&p.available()&&!done(p)&&(active(p)||p.canResearch(bits()));run.setMessage(Component.literal(p!=null&&active(p)?"Pause":p!=null&&done(p)?"Complete":"Research"));
+            var p=project();run.active=p!=null&&state!=null&&p.available()&&!done(p)&&(active(p)||blocked(p)||p.canResearch(bits()));run.setMessage(Component.literal(p!=null&&(active(p)||blocked(p))?"Pause":p!=null&&done(p)?"Complete":p!=null&&corrupted(p)?"Re-research":"Research"));
             install.active=p!=null&&state!=null&&state.hasTablet()&&done(p);
             drive.active=state!=null&&!state.drives().isEmpty();drive.setMessage(Component.literal(font.plainSubstrByWidth("Save: "+driveName(),drive.getWidth()-10)));
             previous.active=rank>0;next.active=rank+1<selected.ranks.length;

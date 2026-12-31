@@ -183,6 +183,88 @@ public final class IndustryGameTests {
             test.succeed();
         });
     }
+    @GameTest(template="furnace_test",timeoutTicks=1000)
+    public static void removingAndReplacingActiveRackResumesResearch(GameTestHelper test){
+        var level=test.getLevel();
+        BlockPos pcPos=new BlockPos(1,1,1),cpuPos=new BlockPos(2,1,1),memPos=new BlockPos(2,1,2),supplyPos=new BlockPos(1,1,2);
+        var rackBlock=Industry.MACHINES.get(Industry.Kind.RACK).get();
+        test.setBlock(pcPos,Industry.researchBlock());test.setBlock(cpuPos,rackBlock);test.setBlock(memPos,rackBlock);
+        test.setBlock(supplyPos,Industry.MACHINES.get(Industry.Kind.CREATIVE_BURNER).get());
+        var pc=(MachineEntity)level.getBlockEntity(test.absolutePos(pcPos));
+        var mem=(MachineEntity)level.getBlockEntity(test.absolutePos(memPos));
+        var cpu=(MachineEntity)level.getBlockEntity(test.absolutePos(cpuPos));
+        mem.inventory.setItem(0,new ItemStack(Industry.PARTS.get("tier1_memory").get()));
+        for(int i=0;i<4;i++)cpu.inventory.setItem(i,new ItemStack(Industry.PARTS.get("tier1_processor").get()));
+        for(int i=4;i<6;i++){cpu.inventory.setItem(i,new ItemStack(Industry.PARTS.get("tier1_cooling_fan").get()));mem.inventory.setItem(i,new ItemStack(Industry.PARTS.get("tier1_cooling_fan").get()));}
+        pc.refreshResearch();
+        test.assertTrue(pc.research.start(ResearchProject.LOGISTICS),"Schedule research before powering the rack");
+        test.runAfterDelay(365,()->{
+            pc.refreshResearch();
+            int before=pc.research.progress[ResearchProject.LOGISTICS.ordinal()];
+            test.assertTrue(before>=1&&cpu.getEnergyStored()>0,"Actual powered CPU ticks are credited via the adjacent storage rack backplane");
+            test.setBlock(cpuPos,Blocks.AIR);pc.refreshResearch();
+            test.assertTrue(pc.research.racks==0&&pc.research.cpu==0,"Disconnected rack is not counted");
+            test.runAfterDelay(30,()->{
+                test.setBlock(cpuPos,rackBlock);
+                var replacement=(MachineEntity)level.getBlockEntity(test.absolutePos(cpuPos));
+                for(int i=0;i<4;i++)replacement.inventory.setItem(i,new ItemStack(Industry.PARTS.get("tier1_processor").get()));
+                for(int i=4;i<6;i++)replacement.inventory.setItem(i,new ItemStack(Industry.PARTS.get("tier1_cooling_fan").get()));
+                pc.refreshResearch();
+                test.assertTrue(pc.research.progress[ResearchProject.LOGISTICS.ordinal()]==before&&(pc.research.active&ResearchProject.LOGISTICS.bit())!=0,"Reattached memory restores the running project without restarting");
+                test.runAfterDelay(365,()->{
+                    pc.refreshResearch();test.assertTrue(pc.research.progress[ResearchProject.LOGISTICS.ordinal()]>before&&replacement.getEnergyStored()>0,"Replacement rack automatically resumes research and receives backplane power");test.succeed();
+                });
+            });
+        });
+    }
+    @GameTest(template="furnace_test")
+    public static void rackBackplaneConservesEnergy(GameTestHelper test){
+        var rackBlock=Industry.MACHINES.get(Industry.Kind.RACK).get();
+        BlockPos a=new BlockPos(1,1,1),b=new BlockPos(2,1,1);
+        test.setBlock(a,rackBlock);test.setBlock(b,rackBlock);
+        var donor=(MachineEntity)test.getLevel().getBlockEntity(test.absolutePos(a));
+        var receiver=(MachineEntity)test.getLevel().getBlockEntity(test.absolutePos(b));
+        donor.receiveEnergy(1000,false);receiver.shareRackEnergy();
+        test.assertTrue(receiver.getEnergyStored()==80&&donor.getEnergyStored()==920,"Backplane transfers FE, never generates it");
+        test.succeed();
+    }
+    @GameTest(template="furnace_test")
+    public static void failedComponentsAndCorruptedDependencies(GameTestHelper test){
+        BlockPos p=new BlockPos(1,1,1),r=new BlockPos(2,1,1);
+        test.setBlock(p,Industry.researchBlock());test.setBlock(r,Industry.MACHINES.get(Industry.Kind.RACK).get());
+        var pc=(MachineEntity)test.getLevel().getBlockEntity(test.absolutePos(p));
+        var rack=(MachineEntity)test.getLevel().getBlockEntity(test.absolutePos(r));
+        rack.inventory.setItem(0,new ItemStack(Industry.PARTS.get("tier1_processor").get()));
+        rack.inventory.setItem(1,new ItemStack(Industry.PARTS.get("tier1_memory").get()));
+        rack.inventory.setItem(2,new ItemStack(Industry.PARTS.get("tier1_memory").get()));
+        pc.refreshResearch();var state=pc.research;
+        var source=state.drives.get(0).id();var target=state.drives.get(1).id();
+        test.assertTrue(state.importProgram(ResearchProject.LOGISTICS,source)&&state.start(ResearchProject.NANOTUBES,target),"Start research dependent on stored prerequisites");
+        state.cpu=1;for(int i=0;i<60;i++)state.advance();
+        rack.damageModule(0);rack.damageModule(1);pc.refreshResearch();
+        test.assertTrue(rack.inventory.getItem(0).is(Industry.PARTS.get("broken_tier1_processor").get())&&state.brokenCpu==1&&state.installedCpu==0,"Failed CPU remains an identifiable physical item");
+        var drive=rack.inventory.getItem(1);
+        test.assertTrue((ResearchDriveItem.corruptMask(ResearchDriveItem.files(drive.copy()))&ResearchProject.LOGISTICS.bit())!=0,"Corrupt file marker persists in copied physical drive");
+        test.assertTrue((state.completed&ResearchProject.LOGISTICS.bit())==0&&(state.blocked&ResearchProject.NANOTUBES.bit())!=0&&state.progress[ResearchProject.NANOTUBES.ordinal()]==1,"Corrupted prerequisite suspends descendants without losing their progress");
+        test.assertTrue(state.used()==1500,"Unreadable files still occupy memory");
+        test.assertTrue(state.start(ResearchProject.LOGISTICS,source)&&state.progress[ResearchProject.LOGISTICS.ordinal()]==0,"Corrupt file can be re-researched from scratch");
+        test.assertTrue(state.importProgram(ResearchProject.LOGISTICS,source)&&(state.active&ResearchProject.NANOTUBES.bit())!=0,"Restoring a prerequisite resumes queued research");
+        test.succeed();
+    }
+    @GameTest(template="furnace_test")
+    public static void fractionalWorkSurvivesIntermittentPower(GameTestHelper test){
+        BlockPos p=new BlockPos(1,1,1),r=new BlockPos(2,1,1);
+        test.setBlock(p,Industry.researchBlock());test.setBlock(r,Industry.MACHINES.get(Industry.Kind.RACK).get());
+        var pc=(MachineEntity)test.getLevel().getBlockEntity(test.absolutePos(p));
+        var rack=(MachineEntity)test.getLevel().getBlockEntity(test.absolutePos(r));
+        rack.inventory.setItem(0,new ItemStack(Industry.PARTS.get("tier1_memory").get()));pc.refreshResearch();
+        var state=pc.research;test.assertTrue(state.start(ResearchProject.LOGISTICS),"Schedule work");
+        for(int i=0;i<119;i++)state.advanceWork(10);
+        test.assertTrue(state.progress[ResearchProject.LOGISTICS.ordinal()]==0&&state.computeRemainder==119000,"Half-powered CPU ticks accumulate precisely");
+        state.advanceWork(0);test.assertTrue(state.computeRemainder==119000,"Unpowered interval retains already earned fraction");
+        state.advanceWork(10);test.assertTrue(state.progress[ResearchProject.LOGISTICS.ordinal()]==1&&state.computeRemainder==0,"Exactly 1200 powered processor ticks earn one RU");
+        test.succeed();
+    }
     @GameTest(template="furnace_test")
     public static void thermalBalance(GameTestHelper test){
         test.assertTrue(ThermalModel.airflow(true,true,false,false,false)==90,"2x2 lower rack has 90% airflow");

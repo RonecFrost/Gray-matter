@@ -13,10 +13,13 @@ final class ResearchState {
         void write(CompoundTag files){ResearchDriveItem.files(stack,files);rack.inventory.setChanged();}
         boolean fits(ResearchProject p){var files=files();return unlimited()||files.contains(p.name())||ResearchDriveItem.used(files)+p.memory<=capacity();}
     }
-    long completed,active;
+    long completed,active,blocked,corrupted;
     final int[] progress=new int[ResearchProject.values().length];
     int cpu,capacity,racks,cursor,computeRemainder;
-    boolean instant,unlimited;
+    boolean instant,unlimited,scheduler;
+    int installedCpu,pausedCpu,unpoweredCpu,brokenCpu,lastWork;
+    net.minecraft.core.BlockPos owner=net.minecraft.core.BlockPos.ZERO;
+    List<MachineEntity> connectedRacks=List.of();
     List<Drive> drives=List.of();
     private CompoundTag legacy=new CompoundTag();
     int used(){long sum=0;for(var d:drives)sum+=ResearchDriveItem.used(d.files());return (int)Math.min(Integer.MAX_VALUE,sum);}
@@ -40,51 +43,69 @@ final class ResearchState {
         drives=List.copyOf(found);recount();
     }
     private void recount(){
-        completed=active=0;capacity=0;unlimited=false;Arrays.fill(progress,0);
+        completed=active=blocked=corrupted=0;capacity=0;unlimited=false;Arrays.fill(progress,0);
         for(var d:drives){
             capacity=(int)Math.min(Integer.MAX_VALUE,(long)capacity+d.capacity());unlimited|=d.unlimited();
             var files=d.files();
             for(var p:ResearchProject.values())if(p.available()&&files.contains(p.name())){
-                var file=files.getCompound(p.name());int n=Math.clamp(file.getInt("Progress"),0,p.cost);
+                var file=files.getCompound(p.name());if(file.getBoolean("Corrupted")){corrupted|=p.bit();continue;}int n=Math.clamp(file.getInt("Progress"),0,p.cost);
                 if(file.getBoolean("Done")){completed|=p.bit();n=p.cost;}
                 else if(file.getBoolean("Running"))active|=p.bit();
                 progress[p.ordinal()]=Math.max(progress[p.ordinal()],n);
             }
         }
-        active&=~completed;
-        for(var p:ResearchProject.values())if(!p.canResearch(completed))active&=~p.bit();
+        active&=~completed;corrupted&=~completed;
+        for(var p:ResearchProject.values())if((active&p.bit())!=0&&!p.canResearch(completed)){blocked|=p.bit();active&=~p.bit();}
     }
     Drive drive(String id){if(id==null||id.isBlank())return null;for(var d:drives)if(d.id().equals(id))return d;return null;}
     private Drive choose(ResearchProject p,String id){
         if(id!=null&&!id.isBlank()){var d=drive(id);return d!=null&&d.fits(p)?d:null;}
+        for(var d:drives)if(d.files().contains(p.name())&&!d.files().getCompound(p.name()).getBoolean("Corrupted"))return d;
         for(var d:drives)if(d.files().contains(p.name()))return d;
         for(var d:drives)if(d.fits(p))return d;return null;
     }
     private static CompoundTag file(boolean done,boolean running,int progress){var t=new CompoundTag();t.putBoolean("Done",done);t.putBoolean("Running",running);t.putInt("Progress",progress);return t;}
+    private String missingPrerequisite(ResearchProject p){
+        for(var d:p.dependencies())if((completed&d.bit())==0)return d.label;
+        for(var d:p.dependencies())if(!d.continuous(completed)){var missing=missingPrerequisite(d);if(!missing.isEmpty())return missing;}
+        return "";
+    }
+    String startFailure(ResearchProject p,String id){
+        if(!p.available())return "Technology unavailable";
+        if((completed&p.bit())!=0)return "Already researched";
+        if(!p.canResearch(completed))return "Missing prerequisite: "+missingPrerequisite(p);
+        if(Long.bitCount(active)>=8&&(active&p.bit())==0)return "Eight active projects already scheduled";
+        if(drives.isEmpty())return "No memory drives connected";
+        Drive d=choose(p,id);
+        if(d==null)return id.isBlank()?"No drive has enough free space":"Selected drive missing or full; choose Auto";
+        for(var other:drives)if(other!=d&&other.files().contains(p.name())&&!d.files().contains(p.name()))return "Project is on "+other.name()+"; choose Auto";
+        return "";
+    }
     boolean start(ResearchProject p){return start(p,"");}
     boolean start(ResearchProject p,String id){
-        if(!p.available()||(completed&p.bit())!=0||!p.canResearch(completed)||Long.bitCount(active)>=8&&(active&p.bit())==0)return false;
+        if(!startFailure(p,id).isEmpty())return false;
         Drive d=choose(p,id);if(d==null)return false;
-        for(var other:drives)if(other!=d&&other.files().contains(p.name())&&!d.files().contains(p.name()))return false;
-        var files=d.files();var old=files.getCompound(p.name());files.put(p.name(),file(instant,!instant,instant?p.cost:Math.clamp(old.getInt("Progress"),0,p.cost)));
+        var files=d.files();var old=files.getCompound(p.name());files.put(p.name(),file(instant,!instant,instant?p.cost:old.getBoolean("Corrupted")?0:Math.clamp(old.getInt("Progress"),0,p.cost)));
         d.write(files);recount();return true;
     }
     void pause(ResearchProject p){
         for(var d:drives){var files=d.files();if(!files.contains(p.name()))continue;var old=files.getCompound(p.name());if(!old.getBoolean("Running"))continue;old.putBoolean("Running",false);files.put(p.name(),old);d.write(files);}
         recount();
     }
-    boolean advance(){
+    boolean advance(){return advanceWork(cpu*20);}
+    boolean advanceWork(int poweredCpuTicks){
         if(active==0){computeRemainder=0;return false;}
-        if(cpu<=0&&!instant)return false;
-        long scaled=(long)cpu*ResearchProject.efficiency(completed)+computeRemainder;
-        int effective=(int)Math.min(Integer.MAX_VALUE,scaled/6000);computeRemainder=(int)(scaled%6000);
+        if(poweredCpuTicks<=0&&!instant)return false;
+        // Credit actual powered processor ticks, not a once-a-second sample of an intermittent power supply.
+        long scaled=(long)poweredCpuTicks*ResearchProject.efficiency(completed)+computeRemainder;
+        int effective=(int)Math.min(Integer.MAX_VALUE,scaled/120000);computeRemainder=(int)(scaled%120000);
         if(effective==0&&!instant)return false;
         List<ResearchProject> jobs=new ArrayList<>();for(var p:ResearchProject.values())if((active&p.bit())!=0)jobs.add(p);
         int count=jobs.size(),base=effective/count,extra=effective%count;boolean changed=false;
         for(int i=0;i<count;i++){
             var p=jobs.get((cursor+i)%count);int budget=base+(i<extra?1:0);if(!instant&&budget==0)continue;
             for(var d:drives){
-                var files=d.files();var old=files.getCompound(p.name());if(!old.getBoolean("Running")||old.getBoolean("Done"))continue;
+                var files=d.files();var old=files.getCompound(p.name());if(!old.getBoolean("Running")||old.getBoolean("Done")||old.getBoolean("Corrupted"))continue;
                 int n=instant?p.cost:(int)Math.min(p.cost,(long)old.getInt("Progress")+budget);files.put(p.name(),file(n>=p.cost,n<p.cost,n));d.write(files);changed=true;break;
             }
         }
@@ -130,7 +151,7 @@ final class ResearchState {
     List<ResearchSnapshot.DriveInfo> snapshot(){
         List<ResearchSnapshot.DriveInfo> rows=new ArrayList<>();
         for(var d:drives){var files=d.files();long done=0,running=0;for(var p:ResearchProject.values())if(p.available()&&files.contains(p.name())){var n=files.getCompound(p.name());if(n.getBoolean("Done"))done|=p.bit();else if(n.getBoolean("Running"))running|=p.bit();}
-            rows.add(new ResearchSnapshot.DriveInfo(d.id(),d.name(),d.capacity(),ResearchDriveItem.used(files),d.unlimited(),ResearchDriveItem.mask(files),done,running,d.rack().getBlockPos(),d.slot()));}
+            rows.add(new ResearchSnapshot.DriveInfo(d.id(),d.name(),d.capacity(),ResearchDriveItem.used(files),d.unlimited(),ResearchDriveItem.mask(files),done,running,d.rack().getBlockPos(),d.slot(),ResearchDriveItem.corruptMask(files)));}
         return rows;
     }
     void loadLegacy(CompoundTag tag){legacy=tag.copy();}
@@ -141,8 +162,8 @@ final class ResearchState {
             var old=legacy.getCompound(p.name());int n=Math.clamp(old.getInt("Progress"),0,p.cost);
             if(!old.getBoolean("Done")&&!old.getBoolean("Running")&&n==0){legacy.remove(p.name());changed=true;continue;}
             var d=choose(p,"");if(d==null)continue;var files=d.files();var current=files.getCompound(p.name());
-            boolean done=old.getBoolean("Done")||current.getBoolean("Done")||n>=p.cost;
-            int progress=done?p.cost:Math.max(n,current.getInt("Progress"));
+            boolean done=old.getBoolean("Done")||current.getBoolean("Done")&&!current.getBoolean("Corrupted")||n>=p.cost;
+            int progress=done?p.cost:Math.max(n,current.getBoolean("Corrupted")?0:current.getInt("Progress"));
             files.put(p.name(),file(done,!done&&(old.getBoolean("Running")||current.getBoolean("Running")),progress));d.write(files);
             legacy.remove(p.name());changed=true;
         }

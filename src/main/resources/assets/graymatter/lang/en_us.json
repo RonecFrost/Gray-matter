@@ -57,5 +57,6 @@
   "block.graymatter.creative_material_tank": "Creative Material Tank",
   "block.graymatter.nanotube_segment": "Nanotube",
   "item.graymatter.tier1_cooling_fan": "Tier 1 Cooling Fan",
-  "block.graymatter.disassembler": "Tier 1 Disassembler"
+  "block.graymatter.disassembler": "Tier 1 Disassembler",
+  "item.graymatter.broken_tier1_processor": "Broken Tier 1 Processor"
 }

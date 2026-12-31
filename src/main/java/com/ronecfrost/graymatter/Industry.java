@@ -36,7 +36,7 @@ public final class Industry {
         storageBlock("raw_tin_block",5f);storageBlock("tin_block",4f);
         STEEL_FRAME=GrayMatter.BLOCKS.register("steel_frame",()->new SteelFrameBlock(BlockBehaviour.Properties.of().strength(4f,6f).requiresCorrectToolForDrops().noOcclusion().sound(net.minecraft.world.level.block.SoundType.METAL)));
         DISPLAY.add(GrayMatter.ITEMS.register("steel_frame",()->new BlockItem(STEEL_FRAME.get(),new Item.Properties())));
-        for(String p:List.of("steel_ingot","carbon_charged_iron","silicon","euv_mirror","tier1_processor","tier1_memory","creative_processor","creative_memory","tier1_cooling_fan"))part(p);
+        for(String p:List.of("steel_ingot","carbon_charged_iron","silicon","euv_mirror","tier1_processor","tier1_memory","creative_processor","creative_memory","tier1_cooling_fan","broken_tier1_processor"))part(p);
         machine(Kind.BURNER,"coal_burner");machine(Kind.FABRICATOR,"nanofabricator");machine(Kind.DISASSEMBLER,"disassembler");
         machine(Kind.RACK,"server_rack");machine(Kind.RESEARCH,"research_table");machine(Kind.CORE,"nanite_core");
         machine(Kind.CREATIVE_CORE,"creative_nanite_core");machine(Kind.CREATIVE_BURNER,"creative_power_supply");
@@ -55,6 +55,12 @@ public final class Industry {
             if(name.equals("tier1_processor")||name.equals("creative_processor"))return new Item(new Item.Properties()){
                 @Override public void appendHoverText(ItemStack stack,TooltipContext context,List<net.minecraft.network.chat.Component> lines,TooltipFlag flag){
                     lines.add(net.minecraft.network.chat.Component.literal(name.equals("creative_processor")?"Processing power: Instant research":"Processing power: 1 RU/min | Heat: 10 HU/s"));
+                }
+            };
+            if(name.equals("broken_tier1_processor"))return new Item(new Item.Properties()){
+                @Override public void appendHoverText(ItemStack stack,TooltipContext context,List<net.minecraft.network.chat.Component> lines,TooltipFlag flag){
+                    lines.add(net.minecraft.network.chat.Component.literal("FAILED: Thermal damage").withStyle(net.minecraft.ChatFormatting.RED));
+                    lines.add(net.minecraft.network.chat.Component.literal("Processing power: 0 RU/min | Replace this component"));
                 }
             };
             if(name.equals("tier1_cooling_fan"))return new Item(new Item.Properties()){
