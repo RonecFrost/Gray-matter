@@ -54,8 +54,8 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
             var pos=worldPosition.relative(d);if(!level.hasChunkAt(pos))continue;
             if(!(level.getBlockEntity(pos) instanceof MachineEntity other)||other.kind()!=Industry.Kind.RACK)continue;
             int room=ENERGY_CAP-energy;int spare=Math.max(0,other.energy-other.rackLoad());
-            int n=Math.min(80,Math.min(room,Math.min(spare,Math.max(0,(other.energy-energy)/2))));
-            if(energy<rackLoad())n=Math.min(80,Math.min(room,Math.min(spare,Math.max(n,rackLoad()-energy))));
+            int n=Math.min(room,Math.min(spare,Math.max(0,(other.energy-energy)/2)));
+            if(energy<rackLoad())n=Math.min(room,Math.min(spare,Math.max(n,rackLoad()-energy)));
             if(n>0){other.energy-=n;energy+=n;other.setChanged();setChanged();}
         }
     }

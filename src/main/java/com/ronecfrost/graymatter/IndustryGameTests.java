@@ -228,7 +228,7 @@ public final class IndustryGameTests {
         var donor=(MachineEntity)test.getLevel().getBlockEntity(test.absolutePos(a));
         var receiver=(MachineEntity)test.getLevel().getBlockEntity(test.absolutePos(b));
         donor.receiveEnergy(1000,false);receiver.shareRackEnergy();
-        test.assertTrue(receiver.getEnergyStored()==80&&donor.getEnergyStored()==920,"Backplane transfers FE, never generates it");
+        test.assertTrue(receiver.getEnergyStored()==500&&donor.getEnergyStored()==500,"Backplane has no hidden 80 FE/t bottleneck and conserves FE");
         test.succeed();
     }
     @GameTest(template="furnace_test")
@@ -724,6 +724,47 @@ public final class IndustryGameTests {
     }
 
     @GameTest(template="furnace_test")
+    public static void largePowerGridFairDistribution(GameTestHelper test){
+        // 38 coal burners at 20 FE/t, each supplying five ticks of energy;
+        // 24 four-processor racks: exactly the reported survival factory.
+        class Buffer implements net.neoforged.neoforge.energy.IEnergyStorage{
+            int energy;final int cap;final boolean source,sink;
+            Buffer(int stock,int cap,boolean source,boolean sink){energy=stock;this.cap=cap;this.source=source;this.sink=sink;}
+            public int getEnergyStored(){return energy;}
+            public int getMaxEnergyStored(){return cap;}
+            public boolean canReceive(){return sink;}
+            public boolean canExtract(){return source;}
+            public int receiveEnergy(int max,boolean simulate){int n=sink?Math.min(max,cap-energy):0;if(!simulate)energy+=n;return n;}
+            public int extractEnergy(int max,boolean simulate){int n=source?Math.min(max,energy):0;if(!simulate)energy-=n;return n;}
+        }
+        var ports=new java.util.ArrayList<net.neoforged.neoforge.energy.IEnergyStorage>();
+        var burners=new java.util.ArrayList<Buffer>();var racks=new java.util.ArrayList<Buffer>();
+        for(int i=0;i<38;i++){var h=new Buffer(100,64000,true,false);burners.add(h);ports.add(h);}
+        for(int i=0;i<24;i++){var h=new Buffer(0,64000,false,true);racks.add(h);ports.add(h);}
+        // Connecting a second face of the same capability must not double its supply.
+        ports.add(burners.getFirst());ports.add(racks.getFirst());
+        long sent=UtilityTransport.distributePower(ports,0);
+        test.assertTrue(sent==3800&&burners.stream().allMatch(h->h.energy==0)
+            &&racks.stream().mapToInt(h->h.energy).sum()==3800,"All 38 burners contribute without an 80 FE/t cable cap or energy duplication");
+        test.assertTrue(racks.stream().allMatch(h->h.energy>=158&&h.energy<=159),"Every one of the 24 racks receives a fair share in the same cycle");
+        // Low demand: every burner supplies its share, even when consumers are almost full.
+        for(var h:burners)h.energy=100;
+        for(var h:racks)h.energy=h.cap-40;
+        sent=UtilityTransport.distributePower(ports,1);
+        test.assertTrue(sent==960&&racks.stream().allMatch(h->h.energy==h.cap),"Supply all 96 CPUs' five-tick power demand");
+        test.assertTrue(burners.stream().allMatch(h->h.energy==74||h.energy==75),"Balanced generation rather than draining one burner at a time");
+        test.assertTrue(burners.stream().mapToInt(h->h.energy).sum()==2840,"Unused generation stays in the burners");
+        // A large battery on a fully powered grid must not drain into another battery.
+        var batteryA=new Buffer(500,1000,true,true);var batteryB=new Buffer(0,1000,true,true);
+        test.assertTrue(UtilityTransport.distributePower(java.util.List.of(batteryA,batteryB),0)==0&&batteryA.energy==500&&batteryB.energy==0,"No idle battery-to-battery shuffling");
+        // Aggregate energy overflows a signed integer at very large scales; accounting remains long-valued.
+        var bigA=new Buffer(Integer.MAX_VALUE,Integer.MAX_VALUE,true,false);var bigB=new Buffer(Integer.MAX_VALUE,Integer.MAX_VALUE,true,false);
+        var bigC=new Buffer(0,Integer.MAX_VALUE,false,true);var bigD=new Buffer(0,Integer.MAX_VALUE,false,true);
+        test.assertTrue(UtilityTransport.distributePower(java.util.List.of(bigA,bigB,bigC,bigD),0)==2L*Integer.MAX_VALUE&&bigC.energy==Integer.MAX_VALUE&&bigD.energy==Integer.MAX_VALUE,"No integer overflow in aggregate cable flow");
+        test.succeed();
+    }
+
+    @GameTest(template="furnace_test")
     public static void reversedPowerConnection(GameTestHelper test){
         var level=test.getLevel();BlockPos cp=new BlockPos(1,1,1),dst=new BlockPos(2,1,1),src=new BlockPos(2,1,2);
         test.setBlock(cp,Industry.MACHINES.get(Industry.Kind.CREATIVE_CORE).get());test.setBlock(dst,Industry.MACHINES.get(Industry.Kind.RACK).get());test.setBlock(src,Industry.MACHINES.get(Industry.Kind.CREATIVE_BURNER).get());
@@ -745,7 +786,7 @@ public final class IndustryGameTests {
         test.assertTrue(core.logistics.add(java.util.UUID.randomUUID(),a,b,ConduitType.POWER.token,16,0,0,true,80),"Make power cable route");
         for(int i=0;i<120;i++)core.logistics.tick(core);
         var l=core.logistics.lines.getFirst();
-        test.assertTrue(TubeNetwork.valid(core,l)&&rack.getEnergyStored()>0&&level.getBlockState(a.approach()).getValue(TubeSegmentBlock.TYPE)==ConduitType.POWER,"Power cable builds and transfers FE");
+        test.assertTrue(TubeNetwork.valid(core,l)&&rack.getEnergyStored()==MachineEntity.ENERGY_CAP&&level.getBlockState(a.approach()).getValue(TubeSegmentBlock.TYPE)==ConduitType.POWER,"Power cable builds and transfers FE");
         int stored=rack.getEnergyStored();l.enabled=false;for(int i=0;i<20;i++)core.logistics.tick(core);
         test.assertTrue(rack.getEnergyStored()==stored,"Paused cable sends no energy");
         test.succeed();

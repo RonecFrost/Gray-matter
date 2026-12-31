@@ -11,10 +11,11 @@ import net.minecraft.world.item.Items;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.LiquidBlock;
+import java.util.*;
 
 /** Directed point-to-point utility links. No transport entities or item escrow. */
 final class UtilityTransport {
-    static final int PERIOD=5,POWER_RATE=80,FLUID_RATE=100;
+    static final int PERIOD=5,FLUID_RATE=100;
     private static IEnergyStorage energy(MachineEntity core,CoreLogistics.Endpoint e){return core.machineLevel().getCapability(Capabilities.EnergyStorage.BLOCK,e.pos(),e.face());}
     private static IFluidHandler liquid(MachineEntity core,CoreLogistics.Endpoint e){return !core.machineLevel().hasChunkAt(e.pos())?null:core.machineLevel().getCapability(Capabilities.FluidHandler.BLOCK,e.pos(),e.face());}
     /** Only extract whole, bucketable world sources; never drain waterlogged blocks or flowing liquid. */
@@ -65,23 +66,74 @@ final class UtilityTransport {
         for(int i=0;i<Math.min(pairs,128);i++){line.choosePair(Math.floorMod(line.pairCursor++,pairs));if(transferPair(core,line,kind)){core.setChanged();return;}}
     }
     private static void transferPower(MachineEntity core,CoreLogistics.Line line){
-        var ports=new java.util.ArrayList<CoreLogistics.Endpoint>(line.inputs);ports.addAll(line.outputs);
-        var sources=new java.util.ArrayList<CoreLogistics.Endpoint>();var sinks=new java.util.ArrayList<CoreLogistics.Endpoint>();
-        for(var p:ports){var h=energy(core,p);if(h==null)continue;if(h.canExtract()&&h.extractEnergy(1,true)>0)sources.add(p);if(h.canReceive()&&h.receiveEnergy(1,true)>0)sinks.add(p);}
-        // Prefer producer-only sources when present; otherwise allow storage to discharge. Never endlessly swap between batteries.
-        boolean producer=sources.stream().anyMatch(p->!energy(core,p).canReceive());
-        if(producer)sources.removeIf(p->energy(core,p).canReceive());
-        else sinks.removeIf(p->energy(core,p).canExtract());
-        int pairs=sources.size()*sinks.size(),remaining=POWER_RATE*PERIOD,sent=0;
-        for(int i=0;i<Math.min(pairs,128)&&remaining>0;i++){
-            int n=Math.floorMod(line.pairCursor++,pairs);var a=sources.get(n/sinks.size());var b=sinks.get(n%sinks.size());
-            if(a.pos().equals(b.pos()))continue;var from=energy(core,a);var to=energy(core,b);
-            if(from==null||to==null||from==to)continue;
-            int amount=to.receiveEnergy(from.extractEnergy(remaining,true),true);if(amount<=0)continue;
-            int pulled=from.extractEnergy(amount,false),accepted=to.receiveEnergy(pulled,false);if(accepted<pulled)from.receiveEnergy(pulled-accepted,false);
-            remaining-=accepted;sent+=accepted;
+        var ports=new ArrayList<IEnergyStorage>();
+        for(var p:line.inputs){var h=energy(core,p);if(h!=null)ports.add(h);}
+        for(var p:line.outputs){var h=energy(core,p);if(h!=null)ports.add(h);}
+        long sent=distributePower(ports,line.pairCursor++);
+        line.status=sent>0?"Power: "+(sent/PERIOD)+" FE/t":"Power cable idle";
+        if(sent>0)core.setChanged();
+    }
+    private record PowerPort(IEnergyStorage handler,int capacity){}
+    private record PowerShare(IEnergyStorage handler,int amount){}
+    // Max-min fair allocation: small requests are satisfied first, then the
+    // remaining budget is spread evenly. Rotation shares rounding remainders.
+    private static List<PowerShare> allocatePower(List<PowerPort> ports,long total,int rotation){
+        if(total<=0||ports.isEmpty())return List.of();
+        var sorted=new ArrayList<>(ports);
+        Collections.rotate(sorted,Math.floorMod(rotation,sorted.size()));
+        sorted.sort(Comparator.comparingInt(PowerPort::capacity));
+        var result=new ArrayList<PowerShare>();
+        for(int i=0;i<sorted.size()&&total>0;i++){
+            var port=sorted.get(i);int left=sorted.size()-i;
+            int amount=(int)Math.min(port.capacity(),(total+left-1)/left);
+            if(amount>0){result.add(new PowerShare(port.handler(),amount));total-=amount;}
         }
-        line.status=sent>0?"Power: "+(sent/PERIOD)+" FE/t":"Power cable idle";if(sent>0)core.setChanged();
+        return result;
+    }
+    /** Every endpoint contributes its own simulated supply/demand. No cable-level FE
+     * quota, pair probing limit, or dependence on which endpoint was selected first. */
+    static long distributePower(List<IEnergyStorage> ports,int rotation){
+        var sources=new ArrayList<PowerPort>();var sinks=new ArrayList<PowerPort>();
+        Set<IEnergyStorage> seen=Collections.newSetFromMap(new IdentityHashMap<>());
+        for(var h:ports){
+            if(h==null||!seen.add(h))continue;
+            int offer=h.canExtract()?h.extractEnergy(Integer.MAX_VALUE,true):0;
+            int request=h.canReceive()?h.receiveEnergy(Integer.MAX_VALUE,true):0;
+            if(offer>0)sources.add(new PowerPort(h,offer));
+            if(request>0)sinks.add(new PowerPort(h,request));
+        }
+        // Preserve storage semantics: producers charge storage, otherwise storage
+        // powers consumers. A battery never continually shuffles FE to a peer.
+        boolean producer=sources.stream().anyMatch(p->!p.handler().canReceive());
+        if(producer)sources.removeIf(p->p.handler().canReceive());
+        else sinks.removeIf(p->p.handler().canExtract());
+        long supply=sources.stream().mapToLong(PowerPort::capacity).sum();
+        long demand=sinks.stream().mapToLong(PowerPort::capacity).sum();
+        long budget=Math.min(supply,demand);
+        var from=allocatePower(sources,budget,rotation);var to=allocatePower(sinks,budget,rotation);
+        // Walk the two allocation lists rather than scanning all source/sink
+        // combinations. Every source and consumer gets a turn in the same cycle.
+        int a=0,b=0,available=from.isEmpty()?0:from.getFirst().amount(),wanted=to.isEmpty()?0:to.getFirst().amount();
+        long sent=0;
+        while(a<from.size()&&b<to.size()){
+            var source=from.get(a).handler();var sink=to.get(b).handler();
+            int limit=Math.min(available,wanted);
+            int offer=Math.max(0,source.extractEnergy(limit,true));
+            int request=Math.max(0,sink.receiveEnergy(Math.min(limit,offer),true));
+            if(offer<=0)available=0;
+            else if(request<=0)wanted=0;
+            else{
+                int pulled=source.extractEnergy(Math.min(limit,Math.min(offer,request)),false);
+                int accepted=sink.receiveEnergy(pulled,false);
+                if(accepted<pulled)source.receiveEnergy(pulled-accepted,false);
+                sent+=accepted;available-=pulled;wanted-=accepted;
+                if(pulled<=0)available=0;
+                if(accepted<pulled)wanted=0;
+            }
+            if(available<=0&&++a<from.size())available=from.get(a).amount();
+            if(wanted<=0&&++b<to.size())wanted=to.get(b).amount();
+        }
+        return sent;
     }
     private static boolean sendBuffered(MachineEntity core,CoreLogistics.Line line,IFluidHandler to){
         if(to==null||line.pumpBuffer.isEmpty())return false;
@@ -107,15 +159,6 @@ final class UtilityTransport {
     }
     private static boolean transferPair(MachineEntity core,CoreLogistics.Line line,ConduitType type){
         switch(type){
-            case POWER->{
-                var from=energy(core,line.from);var to=energy(core,line.to);
-                if(from==null||to==null||from==to){line.status="Power endpoint unavailable";return false;}
-                int n=to.receiveEnergy(from.extractEnergy(POWER_RATE*PERIOD,true),true);
-                if(n<=0){line.status="Power cable idle";return false;}
-                int pulled=from.extractEnergy(n,false),sent=to.receiveEnergy(pulled,false);
-                if(sent<pulled)from.receiveEnergy(pulled-sent,false);
-                line.status="Power: "+(sent/PERIOD)+" FE/t";return sent>0;
-            }
             case LIQUID->{
                 // First transfer exact Gray Matter bulk units over the same physical pipes.
                 var world=core.machineLevel();
