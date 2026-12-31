@@ -615,7 +615,8 @@ public final class IndustryGameTests {
     }
     @GameTest(template="furnace_test")
     public static void wirelessLogisticsAndCreativeStorage(GameTestHelper test){
-        var level=test.getLevel();BlockPos cp=new BlockPos(1,1,1),src=new BlockPos(2,1,1),dst=new BlockPos(2,1,2),np=new BlockPos(1,1,2);
+        // Keep the 65-block signal cube above unrelated neighboring GameTest fixtures.
+        var level=test.getLevel();BlockPos cp=new BlockPos(1,41,1),src=new BlockPos(2,41,1),dst=new BlockPos(2,41,2),np=new BlockPos(1,41,2);
         test.setBlock(cp,Industry.MACHINES.get(Industry.Kind.CORE).get());test.setBlock(src,Blocks.BARREL);test.setBlock(dst,Blocks.BARREL);
         test.setBlock(np,Industry.MACHINES.get(Industry.Kind.NANITE_TANK).get());test.setBlock(np.above(),Industry.MACHINES.get(Industry.Kind.PORT).get());
         var core=(MachineEntity)level.getBlockEntity(test.absolutePos(cp));var tank=(MachineEntity)level.getBlockEntity(test.absolutePos(np));
