@@ -11,7 +11,7 @@ import net.minecraft.world.item.*;
 import net.neoforged.neoforge.network.PacketDistributor;
 import java.util.*;
 
-public final class PhoneScreen extends Screen {
+public final class PhoneScreen extends TabletScreen {
     private record App(String name, ResearchProject program,ItemStack icon,Runnable open){}
     private final List<App> apps=new ArrayList<>();
     private List<CoreList.Entry> networks=List.of();

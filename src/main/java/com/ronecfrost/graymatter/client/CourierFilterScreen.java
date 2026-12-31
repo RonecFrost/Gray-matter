@@ -9,14 +9,15 @@ import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /** Ghost filter: sample an actual inventory slot; the server resolves its canonical identity without consuming it. */
-final class CourierFilterScreen extends Screen{
+final class CourierFilterScreen extends TabletScreen{
     private RouteDraft draft;private int x,y,w,h,columns,rows;private boolean waiting;private String message="";
     CourierFilterScreen(RouteDraft draft){super(Component.literal("Courier filter"));this.draft=draft;}
     private Button button(String label,int bx,int by,int bw,Runnable action){return addRenderableWidget(TechUi.button(Component.literal(label),b->action.run()).bounds(bx,by,bw,19).build());}
     @Override protected void init(){
+        waiting=false;
         w=Math.min(330,width-12);h=Math.min(235,height-12);x=(width-w)/2;y=(height-h)/2;
         columns=9;rows=(minecraft.player.getInventory().getContainerSize()+columns-1)/columns;
-        button("Back",x+8,y+7,50,()->onClose());button("Any",x+w-66,y+h-28,58,()->choose(-1));
+        button("Back",x+8,y+7,50,()->navigateBack());button("Any",x+w-66,y+h-28,58,()->choose(-1));
     }
     private int slot(double mx,double my){
         int left=x+(w-columns*22)/2,top=y+56;
@@ -33,7 +34,7 @@ final class CourierFilterScreen extends Screen{
         if(super.mouseClicked(mx,my,button))return true;
         int i=slot(mx,my);if(button==0&&i>=0&&!minecraft.player.getInventory().getItem(i).isEmpty()){choose(i);return true;}return false;
     }
-    @Override public void onClose(){if(!waiting)minecraft.setScreen(new LogisticsScreen(draft));}
+    private void navigateBack(){if(!waiting)minecraft.setScreen(new LogisticsScreen(draft));}
     @Override public boolean isPauseScreen(){return false;}
     @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial){}
     @Override public void render(GuiGraphics g,int mx,int my,float partial){

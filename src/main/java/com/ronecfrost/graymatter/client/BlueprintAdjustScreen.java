@@ -6,7 +6,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
 
-final class BlueprintAdjustScreen extends Screen{
+final class BlueprintAdjustScreen extends TabletScreen{
     private final ToolWheel.Page parent;
     private final List<Button> widgets=new ArrayList<>();
     private int x,y,w,h,blocked;
@@ -64,5 +64,6 @@ final class BlueprintAdjustScreen extends Screen{
         for(Button b:widgets)b.render(g,mx,my,partial);
     }
 }
+
 
 

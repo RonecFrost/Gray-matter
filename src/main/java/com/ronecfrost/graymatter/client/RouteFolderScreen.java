@@ -8,7 +8,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import java.util.*;
 
 /** Folder browser, creation/rename/deletion, and route folder picker. */
-public final class RouteFolderScreen extends Screen {
+public final class RouteFolderScreen extends TabletScreen {
     private final LogisticsScreen parent;
     private final boolean assign;
     private LogisticsSnapshot state;
@@ -32,7 +32,7 @@ public final class RouteFolderScreen extends Screen {
     private boolean ability(){return state!=null&&state.filesUnlocked()&&state.editable();}
     @Override protected void init(){
         w=Math.min(330,width-8);h=Math.min(240,height-8);x=(width-w)/2;y=(height-h)/2;rows=Math.max(1,(h-110)/19);
-        button("Back",x+8,y+7,45,18,()->onClose());
+        button("Back",x+8,y+7,45,18,()->navigateBack());
         name=addRenderableWidget(new EditBox(font,x+8,y+h-67,w-105,18,Component.literal("Folder name")));
         name.setHint(Component.literal("Folder name"));name.setMaxLength(ProgramFolders.NAME_LIMIT);name.setTextColor(TechUi.TEXT);
         open=button(assign?"Assign":"Open",x+w-93,y+h-67,85,18,()->{if(assign)send(20,selected,"");else if(state!=null)parent.selectFolder(selected,state);});
@@ -43,7 +43,7 @@ public final class RouteFolderScreen extends Screen {
         prev=button("<",x+8,y+h-23,30,16,()->page=Math.max(0,page-1));next=button(">",x+w-38,y+h-23,30,16,()->page=Math.min(Math.max(0,(entries().size()-1)/rows),page+1));
         send(0,0,"");
     }
-    @Override public void onClose(){if(assign&&state!=null)minecraft.setScreen(new LogisticsScreen(state.draft()));else minecraft.setScreen(parent);}
+    private void navigateBack(){if(assign&&state!=null)minecraft.setScreen(new LogisticsScreen(state.draft()));else minecraft.setScreen(parent);}
     @Override public boolean isPauseScreen(){return false;}
     @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial){}
     @Override public boolean mouseClicked(double mx,double my,int button){
@@ -65,3 +65,4 @@ public final class RouteFolderScreen extends Screen {
         g.drawCenteredString(font,font.plainSubstrByWidth(hint,w-84),x+w/2,y+h-19,TechUi.MUTED);super.render(g,mx,my,partial);
     }
 }
+

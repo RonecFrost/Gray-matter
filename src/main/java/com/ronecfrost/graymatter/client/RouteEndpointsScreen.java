@@ -9,7 +9,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import java.util.*;
 
 /** Edit the saved endpoint list directly, including missing or unloaded blocks. */
-public final class RouteEndpointsScreen extends Screen {
+public final class RouteEndpointsScreen extends TabletScreen {
     private RouteDraft draft;
     private LogisticsSnapshot state;
     private boolean input,waiting,openingSlots;
@@ -49,9 +49,10 @@ public final class RouteEndpointsScreen extends Screen {
         }
     }
     @Override protected void init(){
+        waiting=false;openingSlots=false;
         w=Math.min(380,width-8);h=Math.min(246,height-8);x=(width-w)/2;y=(height-h)/2;
         rows=Math.max(1,(h-100)/ROW);
-        back=button("Back",x+8,y+7,48,18,()->onClose());
+        back=button("Back",x+8,y+7,48,18,()->navigateBack());
         int tw=(w-100)/2;
         inputs=button("Inputs",x+8,y+33,tw,18,()->switchSide(true));
         outputs=button("Outputs",x+12+tw,y+33,tw,18,()->switchSide(false));
@@ -69,7 +70,7 @@ public final class RouteEndpointsScreen extends Screen {
     @Override public void tick(){if(++clock%40==0&&!waiting)request();}
     @Override public boolean isPauseScreen(){return false;}
     @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial){}
-    @Override public void onClose(){if(!waiting)minecraft.setScreen(new LogisticsScreen(draft));}
+    private void navigateBack(){if(!waiting)minecraft.setScreen(new LogisticsScreen(draft));}
     @Override public boolean mouseScrolled(double mx,double my,double dx,double dy){
         if(dy!=0&&!waiting&&mx>=x&&mx<x+w&&my>=y+53&&my<y+h-42){page=Math.clamp(page+(dy>0?-1:1),0,lastPage());return true;}
         return super.mouseScrolled(mx,my,dx,dy);

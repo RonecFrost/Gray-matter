@@ -12,7 +12,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.properties.Property;
 
 /** Global state catalogue, independent of whatever block the player is currently targeting. */
-final class PropertyPad extends Screen {
+final class PropertyPad extends TabletScreen {
     private static final String ROTATION="(rotate)";
     private final List<RegionCommand.Region> targets;
     private final ToolWheel.Page parent;
@@ -134,5 +134,6 @@ final class PropertyPad extends Screen {
         search.render(g,mx,my,partial);for(Button b:widgets)b.render(g,mx,my,partial);
     }
 }
+
 
 

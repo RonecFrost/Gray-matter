@@ -20,6 +20,8 @@ import org.lwjgl.glfw.GLFW;
 
 @EventBusSubscriber(modid=GrayMatter.ID,value=Dist.CLIENT)
 public final class ControllerClient {
+    @SubscribeEvent public static void tabletInit(ScreenEvent.Init.Post event){TabletSession.initialized(event.getScreen());}
+    @SubscribeEvent public static void tabletRender(ScreenEvent.Render.Post event){if(event.getScreen() instanceof TabletScreen tablet)TabletSession.render(event.getGuiGraphics(),tablet);}
     public static final KeyMapping MENU=new KeyMapping("key.graymatter.menu",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_R,"key.categories.graymatter");
     public static final KeyMapping DELETE=new KeyMapping("key.graymatter.delete",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_DELETE,"key.categories.graymatter");
     public static final KeyMapping CLEAR=new KeyMapping("key.graymatter.clear",InputConstants.Type.KEYSYM,GLFW.GLFW_KEY_BACKSPACE,"key.categories.graymatter");
@@ -240,7 +242,7 @@ public final class ControllerClient {
     }
     @SubscribeEvent public static void tick(ClientTickEvent.Post event){
         Minecraft mc=Minecraft.getInstance();
-        if(world!=mc.level){LogisticsScreen.cancelSelection();world=mc.level;miningHeld=false;nextMineTick=0;BlueprintLibrary.reset();anchor=null;sampling=false;tool=BuildShape.SINGLE;placement=BuildShape.SINGLE;miningShape=BuildShape.MINE_SINGLE;inventoryMode=false;destructive=false;inventoryItem=null;inventoryShape=BuildShape.SINGLE;ToolWheel.resetPage();undoOrder.clear();debugProperties.clear();captured=false;freeAim=false;movementSent=false;movementEnabled=false;lastInput=-1;lastInputTick=-100;}
+        if(world!=mc.level){TabletSession.reset();LogisticsScreen.cancelSelection();world=mc.level;miningHeld=false;nextMineTick=0;BlueprintLibrary.reset();anchor=null;sampling=false;tool=BuildShape.SINGLE;placement=BuildShape.SINGLE;miningShape=BuildShape.MINE_SINGLE;inventoryMode=false;destructive=false;inventoryItem=null;inventoryShape=BuildShape.SINGLE;ToolWheel.resetPage();undoOrder.clear();debugProperties.clear();captured=false;freeAim=false;movementSent=false;movementEnabled=false;lastInput=-1;lastInputTick=-100;}
         AreaStore.sync(mc);BlueprintLibrary.tickUpload();
         boolean holding=!held(mc).isEmpty();
         boolean carrying=ControllerItem.hasProgram(mc.player,ResearchProject.MOVEMENT);
@@ -276,7 +278,7 @@ public final class ControllerClient {
         while(BLUEPRINT_ROTATE.consumeClick())if(holding&&toolUnlocked()&&mc.screen==null&&tool==BuildShape.BLUEPRINT_PLACE)BlueprintLibrary.rotateAim(Screen.hasShiftDown()?-1:1);
         while(MOVEMENT.consumeClick())if(carrying&&mc.screen==null)toggleMovement();
         while(SELECT_TOOL.consumeClick())if(holding&&mc.screen==null){if(unlocked(ResearchProject.BUILD)){selectTool(BuildShape.SELECT);notifyPlayer("Select tool | Ctrl+left: multi-select");}else LogisticsScreen.beginConnectionSelection(mc);}
-        while(MENU.consumeClick())if(holding&&mc.screen==null){boolean drafting=LogisticsScreen.selecting();ToolWheel.home();if(drafting)mc.setScreen(LogisticsScreen.finishSelection(mc));else{LogisticsScreen.cancelSelection();mc.setScreen(new PhoneScreen());}}
+        while(MENU.consumeClick())if(holding&&mc.screen==null){boolean drafting=LogisticsScreen.selecting();if(drafting)mc.setScreen(LogisticsScreen.finishSelection(mc));else{LogisticsScreen.cancelSelection();TabletSession.reopen(mc);}}
         while(DELETE.consumeClick())if(holding&&mc.screen==null)delete();
         while(CLEAR.consumeClick())if(holding&&mc.screen==null){anchor=null;sampling=false;freeAim=false;AreaStore.clear();notifyPlayer("Selection cleared (areas retained)");}
     }

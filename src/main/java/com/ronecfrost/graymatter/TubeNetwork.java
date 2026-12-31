@@ -20,28 +20,82 @@ final class TubeNetwork {
             int n=Math.min(amount,ResourceTankItem.CAPACITY);var stack=new ItemStack(Industry.PORTABLE_MATERIAL.get());ResourceTankItem.set(stack,id,n);Block.popResource(level,core.getBlockPos(),stack);amount-=n;
         }
     }
-    private static void recoverToPortable(MachineEntity core,String id,int amount){
-        if(core.creativeCore()||amount<=0||!(core.machineLevel() instanceof ServerLevel level))return;
-        // A nearby route owner can use a matching or empty portable tank; never overwrite a different material.
-        var owner=core.logistics.owner==null?null:level.getPlayerByUUID(core.logistics.owner);
-        if(owner!=null&&owner.distanceToSqr(Vec3.atCenterOf(core.getBlockPos()))<=8*8){
-            for(boolean empty:new boolean[]{false,true})for(int i=0;i<owner.getInventory().getContainerSize()&&amount>0;i++){
-                var stack=owner.getInventory().getItem(i);
-                if(!(stack.getItem() instanceof ResourceTankItem r)||r.unlimited)continue;
+    private static net.minecraft.world.entity.player.Player nearbyOwner(MachineEntity core){
+        if(!(core.machineLevel() instanceof ServerLevel level)||core.logistics.owner==null)return null;
+        var owner=level.getPlayerByUUID(core.logistics.owner);
+        return owner!=null&&owner.distanceToSqr(Vec3.atCenterOf(core.getBlockPos()))<=8*8?owner:null;
+    }
+    private static int portableRoom(MachineEntity core,String key,int amount){
+        var owner=nearbyOwner(core);if(owner==null)return 0;
+        long room=0;
+        for(int i=0;i<owner.getInventory().getContainerSize();i++){
+            var stack=owner.getInventory().getItem(i);
+            if(key.equals(MachineEntity.NANITE_RESOURCE)&&stack.getItem() instanceof ReservoirItem r){
+                if(r.unlimited)return amount;
+                room+=ReservoirItem.CAPACITY-ReservoirItem.amount(stack);
+            }else if(!key.equals(MachineEntity.NANITE_RESOURCE)&&stack.getItem() instanceof ResourceTankItem r&&!r.unlimited){
                 int old=ResourceTankItem.amount(stack);
-                if(empty?old!=0:old==0||!ResourceTankItem.material(stack).equals(id))continue;
-                int n=Math.min(amount,ResourceTankItem.CAPACITY-old);if(n<=0)continue;
-                ResourceTankItem.set(stack,id,old+n);amount-=n;owner.getInventory().setChanged();
+                if(old==0||ResourceTankItem.material(stack).equals(key))room+=ResourceTankItem.CAPACITY-old;
+            }
+            if(room>=amount)return amount;
+        }
+        return (int)Math.min(room,amount);
+    }
+    private static int recoverToPortable(MachineEntity core,String id,int amount){
+        var owner=nearbyOwner(core);if(owner==null||amount<=0)return 0;
+        int left=amount;
+        for(int i=0;i<owner.getInventory().getContainerSize()&&left>0;i++){
+            var stack=owner.getInventory().getItem(i);
+            if(id.equals(MachineEntity.NANITE_RESOURCE)&&stack.getItem() instanceof ReservoirItem r){
+                if(r.unlimited){left=0;break;}
+                long old=ReservoirItem.amount(stack);int n=(int)Math.min(left,ReservoirItem.CAPACITY-old);ReservoirItem.set(stack,old+n);left-=n;
+            }else if(!id.equals(MachineEntity.NANITE_RESOURCE)&&stack.getItem() instanceof ResourceTankItem r&&!r.unlimited){
+                int old=ResourceTankItem.amount(stack);
+                if(old>0&&!ResourceTankItem.material(stack).equals(id))continue;
+                int n=Math.min(left,ResourceTankItem.CAPACITY-old);ResourceTankItem.set(stack,id,old+n);left-=n;
             }
         }
-        while(amount>0){int n=Math.min(amount,ResourceTankItem.CAPACITY);var stack=new ItemStack(Industry.PORTABLE_MATERIAL.get());ResourceTankItem.set(stack,id,n);Block.popResource(level,core.getBlockPos(),stack);amount-=n;}
+        if(left!=amount)owner.getInventory().setChanged();return amount-left;
+    }
+    static boolean canReclaim(MachineEntity core,CoreLogistics.Line line){
+        if(core.creativeCore())return true;
+        String id=material(ConduitType.of(line.filter));
+        int n=line.tubePaid-portableRoom(core,MachineEntity.NANITE_RESOURCE,line.tubePaid);
+        int m=line.materialPaid-portableRoom(core,id,line.materialPaid);
+        boolean[] room=MachineEntity.recoveryRoom(CoreLogistics.materialPorts(core),id,n,m);
+        if(!room[2]){
+            String missing=!room[0]&&!room[1]?"nanites and nanomaterial":!room[0]?"nanites":!room[1]?"nanomaterial":"both resources (separate tanks needed)";
+            CoreLogistics.error(core,line,"No recovery space for "+missing);return false;
+        }
+        return true;
+    }
+    private static boolean completeReclaim(MachineEntity core,CoreLogistics.Line line){
+        if(!core.creativeCore()){
+            if(!canReclaim(core,line))return false;
+            String id=material(ConduitType.of(line.filter));
+            // Material is normally delivered by the returning swarm. A nearby owner's
+            // portable tank can receive it instead; never create overflow items here.
+            if(line.materialPaid>0){
+                line.materialPaid-=recoverToPortable(core,id,line.materialPaid);
+                if(line.materialPaid>0){if(!planMaterialReturn(core,line))CoreLogistics.error(core,line,"No accessible nanomaterial recovery port");core.setChanged();return false;}
+            }
+            line.tubePaid-=recoverToPortable(core,MachineEntity.NANITE_RESOURCE,line.tubePaid);
+            var home=CoreLogistics.portAt(core,line.tubePort);
+            if(home!=null)line.tubePaid-=home.returnNanites(line.tubePaid,false);
+            for(var port:CoreLogistics.materialPorts(core))while(line.tubePaid>0){
+                int n=port.returnNanites(line.tubePaid,false);if(n==0)break;line.tubePaid-=n;
+            }
+            core.setChanged();
+            if(line.tubePaid>0){CoreLogistics.error(core,line,"No nanite recovery space");return false;}
+        }
+        line.tubePaid=0;line.materialPaid=0;dismantle(core,line);line.status="Salvage and nanites recovered";return true;
     }
     // Withdraw from matching local tanks only. Multiple ports can touch one tank, so count real withdrawals, not simulated sums.
     private static boolean fundMaterial(MachineEntity core,CoreLogistics.Line line,int n){
         if(n<=0)return true;if(core.creativeCore()){line.materialPaid+=n;return true;}
         String id=material(ConduitType.of(line.filter));int left=n;var pickups=new ArrayList<BlockPos>();
-        for(var port:CoreLogistics.materialPorts(core)){if(left<=0)break;int taken=port.withdrawMaterial(id,left,false);if(taken>0){pickups.add(port.getBlockPos());left-=taken;}}
-        if(left>0){refundMaterial(core,id,n-left);line.status="Needs "+n+" "+(id.endsWith("steel_ingot")?"steel":"copper")+" nanomaterial ("+left+" missing)";return false;}
+        for(var port:CoreLogistics.materialPorts(core)){if(left<=0)break;boolean visited=false;while(left>0){int taken=port.withdrawMaterial(id,left,false);if(taken==0)break;if(!visited){pickups.add(port.getBlockPos());visited=true;}left-=taken;}}
+        if(left>0){refundMaterial(core,id,n-left);CoreLogistics.error(core,line,"Missing "+left+" "+(id.endsWith("steel_ingot")?"steel":"copper")+" nanomaterial (need "+n+")");return false;}
         line.materialPaid+=n;line.materialStops=List.copyOf(pickups);line.materialStopIndex=0;core.setChanged();return true;
     }
     private record Node(BlockPos pos,int g,int f,Direction dir){}
@@ -150,7 +204,7 @@ final class TubeNetwork {
             if(n!=cost){if(n>0)port.returnNanites(n,false);continue;}
             line.tubePaid+=n;line.tubePort=port.getBlockPos();core.setChanged();return true;
         }
-        line.status="Tube needs "+cost+" nanites at a connected port";return false;
+        CoreLogistics.error(core,line,"Need "+cost+" nanites at a connected port");return false;
     }
     static boolean ensure(MachineEntity core,CoreLogistics.Line line){
         if(line.tubeStage!=READY)return false;
@@ -161,6 +215,12 @@ final class TubeNetwork {
         int additional=Math.max(0,cost(cells.size())+PUMP_COST*(int)line.inputs.stream().filter(CoreLogistics.Endpoint::pump).count()-line.tubePaid);
         line.materialStops=List.of();line.materialStopIndex=0;
         int materialAdditional=Math.max(0,materialCost(ConduitType.of(line.filter),Math.max(0,cells.size()-line.legacyCells))-line.materialPaid);
+        if(!core.creativeCore()){
+            String id=material(ConduitType.of(line.filter));
+            int available=MachineEntity.availableMaterial(CoreLogistics.materialPorts(core),id,materialAdditional);
+            if(available<materialAdditional){CoreLogistics.error(core,line,"Missing "+(materialAdditional-available)+" "+(id.endsWith("steel_ingot")?"steel":"copper")+" nanomaterial (need "+materialAdditional+")");return false;}
+            if(additional>0&&CoreLogistics.ports(core,true).stream().noneMatch(port->port.simulateNanites(additional)>=additional)){CoreLogistics.error(core,line,"Need "+additional+" nanites at a connected port");return false;}
+        }
         if(!fundMaterial(core,line,materialAdditional))return false;
         if(!fund(core,line,additional)){line.materialPaid-=materialAdditional;line.materialStops=List.of();line.materialStopIndex=0;refundMaterial(core,material(ConduitType.of(line.filter)),materialAdditional);core.setChanged();return false;}
         var level=core.machineLevel();var old=line.tubeCells;Set<BlockPos> next=new HashSet<>(cells);line.tubeCells=cells;line.tubeMasks=Map.copyOf(masks);
@@ -209,10 +269,10 @@ final class TubeNetwork {
         return next>=l.tubeFlightLength;
     }
     private static boolean planMaterialReturn(MachineEntity core,CoreLogistics.Line l){
-        if(core.creativeCore()||l.materialPaid<=0)return false;
+        if(core.creativeCore()||l.materialPaid<=0||portableRoom(core,material(ConduitType.of(l.filter)),l.materialPaid)>=l.materialPaid)return false;
         String id=material(ConduitType.of(l.filter));var ports=CoreLogistics.materialPorts(core);
         Vec3 at=l.tubeEffectPosition!=null?l.tubeEffectPosition:l.tubeCells.isEmpty()?Vec3.atCenterOf(core.getBlockPos()):Vec3.atCenterOf(l.tubeCells.getLast());
-        ports.sort(Comparator.<MachineEntity>comparingInt(p->l.materialStops.contains(p.getBlockPos())?0:1).thenComparingDouble(p->p.getBlockPos().distSqr(BlockPos.containing(at))));
+        ports.sort(Comparator.<MachineEntity>comparingInt(p->p.hasTypedRecoveryRoom(id)?0:1).thenComparingInt(p->l.materialStops.contains(p.getBlockPos())?0:1).thenComparingDouble(p->p.getBlockPos().distSqr(BlockPos.containing(at))));
         int tested=0;for(var port:ports){
             if(tested++>=64)break;
             if(port.insertMaterial(id,l.materialPaid,true)<=0)continue;
@@ -241,6 +301,7 @@ final class TubeNetwork {
     }
     static void beginReclaim(MachineEntity core,CoreLogistics.Line l){
         if(l.tubeStage==RECLAIMING||l.tubeStage==RETURNING||l.tubeStage==RETURN_MATERIAL)return;
+        if(!canReclaim(core,l))return;
         l.tubeStage=RECLAIMING;l.tubeIndex=0;l.tubeStep=0;l.connection=List.of();clearFlight(l);
         l.status="Reclaiming tube";core.setChanged();
     }
@@ -268,6 +329,7 @@ final class TubeNetwork {
             return true;
         }
         if(l.tubeStage==RECLAIMING){
+            if(!canReclaim(core,l))return true;
             // On a partially completed pipe, skip cells that were never placed.
             while(l.tubeIndex<l.tubeCells.size()&&!own(core,l,l.tubeCells.get(l.tubeIndex))){
                 if(!core.machineLevel().hasChunkAt(l.tubeCells.get(l.tubeIndex))){l.status="Waiting for tube chunk";return true;}
@@ -294,7 +356,7 @@ final class TubeNetwork {
             return true;
         }
         if(l.tubeStage==RETURNING){
-            if(l.tubeCells.isEmpty()||fly(core,l,clock,false)){dismantle(core,l);l.status="Salvage and nanites recovered";return false;}
+            if((l.tubeCells.isEmpty()||fly(core,l,clock,false))&&completeReclaim(core,l))return false;
             return true;
         }
         return false;
@@ -323,7 +385,7 @@ final class TubeNetwork {
         var level=core.machineLevel();
         for(BlockPos p:line.tubeCells)release(core,line,p);
         line.tubeCells=List.of();line.tubeMasks=Map.of();line.connection=List.of();
-        int remaining=line.tubePaid;line.tubePaid=0;int material=line.materialPaid;line.materialPaid=0;line.legacyCells=0;if(line.tubeStage==RETURNING)recoverToPortable(core,material(ConduitType.of(line.filter)),material);else refundMaterial(core,material(ConduitType.of(line.filter)),material);
+        int remaining=line.tubePaid;line.tubePaid=0;int material=line.materialPaid;line.materialPaid=0;line.legacyCells=0;refundMaterial(core,material(ConduitType.of(line.filter)),material);
         if(!core.creativeCore()&&remaining>0){
             var home=CoreLogistics.portAt(core,line.tubePort);if(home!=null)remaining-=home.returnNanites(remaining,false);
             for(var port:CoreLogistics.ports(core,false)){if(remaining<=0)break;remaining-=port.returnNanites(remaining,false);}

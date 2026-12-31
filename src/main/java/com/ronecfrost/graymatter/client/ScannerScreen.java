@@ -6,7 +6,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.network.PacketDistributor;
 
-final class ScannerScreen extends Screen {
+final class ScannerScreen extends TabletScreen {
     private int x,y,w,h,page;
     ScannerScreen(){super(Component.literal("Material Scanner"));}
     @Override protected void init(){

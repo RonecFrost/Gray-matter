@@ -15,7 +15,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import java.util.*;
 
 /** Searchable route manager and persistent, per-tablet, per-network editor. */
-public final class LogisticsScreen extends Screen {
+public final class LogisticsScreen extends TabletScreen {
     private static int selecting;private static boolean selectingLiquid,selectionReturnToManager;private static RouteDraft selectionDraft;
     private static String selectionNetwork="";private static Direction pumpIntake=Direction.DOWN;private static double nodeDepth=6;private static boolean nodeFree;
     private static int viewMode,folderFilter=-1;private static boolean infrastructure;
@@ -212,7 +212,7 @@ public final class LogisticsScreen extends Screen {
     private int lastPage(){return Math.max(0,(filtered().size()-1)/perPage());}
     private LogisticsSnapshot.Entry selectedEntry(){for(var e:filtered())if(e.id()==selected)return e;return null;}
     @Override public void tick(){if(!draft&&++clock%40==0)request(0,0);}
-    @Override public void onClose(){if(draft&&!save(7))return;cancelSelection();super.onClose();}
+    @Override public void onClose(){if(draft)save(7);cancelSelection();super.onClose();}
     @Override public boolean mouseClicked(double mx,double my,int button){
         if(!draft&&button==0&&mx>=x+8&&mx<x+w-8&&my>=y+96&&my<y+96+rows()*rowHeight()){
             int col=(int)(mx-x-8)/Math.max(1,(w-16)/columns()),row=(int)(my-y-96)/rowHeight();var list=filtered();
@@ -278,7 +278,7 @@ public final class LogisticsScreen extends Screen {
                 }
             }
             String bottom=!message.isEmpty()?message:chosen==null?"Page "+(page+1)+"/"+(lastPage()+1)+" | Select a route":chosen.name()+" | "+folderName(chosen.folder())+" | "+chosen.status();
-            g.drawString(font,font.plainSubstrByWidth(bottom,w-16),x+8,y+h-40,TechUi.MUTED,false);
+            g.drawString(font,font.plainSubstrByWidth(bottom,w-16),x+8,y+h-40,bottom.contains("Error:")?0xFFFF7777:TechUi.MUTED,false);
         }
         super.render(g,mx,my,partial);
     }

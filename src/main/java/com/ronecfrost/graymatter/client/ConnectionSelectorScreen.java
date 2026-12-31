@@ -10,7 +10,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import java.util.*;
 
 /** Default tablet utility: select a physical channel and manage its core-owned record. */
-final class ConnectionSelectorScreen extends Screen {
+final class ConnectionSelectorScreen extends TabletScreen {
     private static List<BlockPos> highlighted=List.of();
     private static String network="";
     private static net.minecraft.world.level.Level world;
@@ -30,7 +30,7 @@ final class ConnectionSelectorScreen extends Screen {
     private void step(int amount){if(snapshot==null||snapshot.entries().isEmpty())return;int i=0;for(int n=0;n<snapshot.entries().size();n++)if(snapshot.entries().get(n).id()==selected)i=n;request(30,snapshot.entries().get(Math.floorMod(i+amount,snapshot.entries().size())).id());confirm=false;}
     @Override protected void init(){
         w=Math.min(320,width-8);h=Math.min(200,height-8);x=(width-w)/2;y=(height-h)/2;
-        button("Home",x+8,y+7,48,()->onClose());
+        button("Home",x+8,y+7,48,()->navigateBack());
         button("Pick connection",x+8,y+33,w-16,()->LogisticsScreen.beginConnectionSelection(minecraft));
         if(hit==null){
             area=button("Select build area",x+8,y+59,w-16,()->{ControllerClient.selectTool(BuildShape.SELECT);minecraft.setScreen(null);});
@@ -52,7 +52,7 @@ final class ConnectionSelectorScreen extends Screen {
     }
     @Override public boolean isPauseScreen(){return false;}
     @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial){}
-    @Override public void onClose(){LogisticsScreen.cancelSelection();minecraft.setScreen(new PhoneScreen());}
+    private void navigateBack(){LogisticsScreen.cancelSelection();minecraft.setScreen(new PhoneScreen());}
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
         TechUi.window(g,width,height,x,y,w,h);g.drawCenteredString(font,"SELECTOR",x+w/2,y+13,TechUi.ACCENT);
         if(hit!=null){

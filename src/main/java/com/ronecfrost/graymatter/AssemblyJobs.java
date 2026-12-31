@@ -199,8 +199,11 @@ public final class AssemblyJobs {
         }
         if(eligible.isEmpty()){if(shape==BuildShape.MINE_SINGLE)return;message(p,shape.mining()?"No mineable blocks in selection":remove?"No nanomaterial in selection":"No empty build positions");return;}
         if(shape.mining()&&Supplies.total(p)<=0){message(p,"Need available nanites");return;}
-        if(!remove&&Supplies.total(p)<eligible.size()){message(p,"Not enough nanites: "+eligible.size()+" required");return;}
-        if(remove&&shape!=BuildShape.MINE&&Supplies.find(p,true).isEmpty()&&Supplies.find(p,false).isEmpty()){message(p,"No compatible reservoir");return;}
+        if(!remove&&Supplies.total(p)<eligible.size()){TabletAlert.send(p,"Error: Not enough nanites: "+eligible.size()+" required");return;}
+        if(remove&&!shape.mining()){
+            long paid=eligible.stream().filter(pos->p.serverLevel().getBlockState(pos).getValue(NaniteBlock.PAID)).count();
+            if(Supplies.refundRoom(p)<paid){TabletAlert.send(p,"Error: Need space for "+paid+" recovered nanites");return;}
+        }
         Batch batch=new Batch(p,hand,remove,eligible,speed);batch.requiredPrograms=ResearchProject.toolMask(shape,false,hollow)|(destructive?ResearchProject.DESTRUCTIVE.bit():0);batch.mining=shape.mining();batch.autoGather=autoGather;batch.destructive=destructive;BATCHES.put(p.getUUID(),batch);
         message(p,(batch.mining?"Mining ":remove?"Reclaiming ":destructive?"Replacing / assembling ":"Assembling ")+eligible.size()+" blocks");
     }
@@ -433,7 +436,7 @@ public final class AssemblyJobs {
         if(!NaniteBlock.isMaterial(state))return false;
         boolean paid=state.getValue(NaniteBlock.PAID);
         ItemStack supply=paid?Supplies.find(p,true):Supplies.find(p,false);
-        if(supply.isEmpty())return false;
+        if(supply.isEmpty()){TabletAlert.send(p,"Error: No nanite recovery space");return false;}
         if(!p.gameMode.destroyBlock(pos))return false;
         ControllerItem.spendAction(p,hand);
         if(paid&&ReservoirItem.amount(supply)!=Long.MAX_VALUE)ReservoirItem.set(supply,ReservoirItem.amount(supply)+1);

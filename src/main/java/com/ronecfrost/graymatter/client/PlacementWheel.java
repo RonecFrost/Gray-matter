@@ -7,7 +7,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
 
 /** Placement-only radial menu. Hollow is an independent modifier, not another shape. */
-final class PlacementWheel extends Screen {
+final class PlacementWheel extends TabletScreen {
     private BuildShape[] shapes;
     private int x,y,w,h,cx,cy,r;
     private Button back,home,hollow,movement,destructive;

@@ -455,6 +455,38 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
         return cells.stream().filter(c->c.resource().equals(id)).mapToInt(c->c.stock).sum();
     }
     private static int capacity(String id){return NANITE_RESOURCE.equals(id)?NANITE_CAP:MAT_CAP;}
+    // A shared tank network may be exposed by several ports; count it only once.
+    static boolean[] recoveryRoom(List<MachineEntity> ports,String id,int nanites,int material){
+        Set<BlockPos> seen=new HashSet<>();long n=0,m=0;int empty=0;
+        for(var port:ports)for(var network:port.networks()){
+            if(network.truncated()||network.cells().stream().anyMatch(c->seen.contains(c.worldPosition)))continue;
+            for(var c:network.cells())seen.add(c.worldPosition);
+            var cells=network.cells();
+            if(cells.stream().anyMatch(c->c.kind()==Industry.Kind.CREATIVE_NANITE_TANK)){n=Integer.MAX_VALUE;continue;}
+            if(cells.stream().anyMatch(c->c.infiniteTank()||!c.liquid.isEmpty()))continue;
+            String key=type(cells);
+            if(key.isEmpty())empty++;
+            else if(key.equals(NANITE_RESOURCE))n+=(long)cells.size()*NANITE_CAP-units(cells,key);
+            else if(key.equals(id))m+=(long)cells.size()*MAT_CAP-units(cells,key);
+        }
+        // A single route's maximum investment is smaller than one tank cell.
+        // An empty connected network must be assigned to only one resource.
+        boolean needN=n<nanites,needM=m<material;
+        return new boolean[]{!needN||empty>0,!needM||empty>0,empty>=(needN?1:0)+(needM?1:0)};
+    }
+    boolean hasTypedRecoveryRoom(String id){
+        for(var network:networks())if(!network.truncated()&&type(network.cells()).equals(id)&&network.cells().stream().noneMatch(c->c.infiniteTank()||!c.liquid.isEmpty())&&units(network.cells(),id)<(long)network.cells().size()*capacity(id))return true;
+        return false;
+    }
+    static int availableMaterial(List<MachineEntity> ports,String id,int limit){
+        Set<BlockPos> seen=new HashSet<>();long amount=0;
+        for(var port:ports)for(var network:port.networks()){
+            if(network.cells().stream().anyMatch(c->seen.contains(c.worldPosition)))continue;
+            for(var c:network.cells())seen.add(c.worldPosition);
+            amount+=units(network.cells(),id);if(amount>=limit)return limit;
+        }
+        return (int)amount;
+    }
     private TankNetwork selectInsert(String id){
         TankNetwork empty=null;
         for(var n:networks()){

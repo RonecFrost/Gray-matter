@@ -15,7 +15,7 @@ import net.minecraft.world.level.block.Block;
 import net.neoforged.neoforge.network.PacketDistributor;
 
 /** Read-only creative-style catalogue, not a source of actual item stacks. */
-public final class MimicPalette extends Screen {
+public final class MimicPalette extends TabletScreen {
     private record Entry(ResourceLocation id,ItemStack stack,String search){}
     private final List<RegionCommand.Region> targets;
     private final List<Entry> all=new ArrayList<>();
@@ -108,5 +108,6 @@ public final class MimicPalette extends Screen {
         Entry hovered=at(mx,my);if(hovered!=null)g.renderTooltip(font,hovered.stack,mx,my);
     }
 }
+
 
 

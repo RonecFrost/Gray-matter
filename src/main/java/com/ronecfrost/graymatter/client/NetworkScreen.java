@@ -10,7 +10,7 @@ import net.minecraft.network.chat.Component;
 import net.neoforged.neoforge.network.PacketDistributor;
 import java.util.*;
 
-public final class NetworkScreen extends Screen{
+public final class NetworkScreen extends TabletScreen{
     private List<CoreList.Entry> entries=List.of();
     private String linked="Not connected";
     private boolean received,waiting;
@@ -63,4 +63,5 @@ public final class NetworkScreen extends Screen{
         super.render(g,mx,my,partial);
     }
 }
+
 

@@ -11,7 +11,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.chat.Component;
 
-final class BlueprintScreen extends Screen{
+final class BlueprintScreen extends TabletScreen{
     private final CompoundTag captured;
     private final ToolWheel.Page parent;
     private final List<AbstractWidget> widgets=new ArrayList<>();
@@ -114,5 +114,6 @@ final class BlueprintScreen extends Screen{
         search.render(g,mx,my,partial);for(var widget:widgets)widget.render(g,mx,my,partial);
     }
 }
+
 
 

@@ -76,7 +76,7 @@ jobs:
           test -f "$jar"
           gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | NeoForge 1.21.1" --notes "Minecraft 1.21.1 / NeoForge / Java 21. v0.6.7 revises Tier 1 recipes, adds universal tanks with legacy storage compatibility, matches tin ingot textures and restricts steel-frame passage to the vertical opening." --latest
       - name: Publish research preview
-        if: github.ref == 'refs/heads/machine-ui-foundation' && steps.version.outputs.version == '0.7.0-beta.29'
+        if: github.ref == 'refs/heads/machine-ui-foundation' && steps.version.outputs.version == '0.7.0-beta.30'
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ steps.version.outputs.tag }}
@@ -89,7 +89,7 @@ jobs:
           fi
           jar="build/libs/gray-matter-neoforge-1.21.1-$VERSION.jar"
           test -f "$jar"
-          gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | Material Couriers" --notes "Minecraft 1.21.1 / NeoForge 21.1.268 / Java 21. Bulk nanomaterial and nanite courier routes, sample filters, request ports, separated inventory handling, conserved bulk cargo, and animated conduit material recovery. Back up worlds before replacing old JARs." --prerelease --latest=false
+          gh release create "$TAG" "$jar" --target "$GITHUB_SHA" --title "Gray Matter $TAG | Tablet and Recovery Safety" --notes "Minecraft 1.21.1 / NeoForge 21.1.268 / Java 21. Tablet session restoration, resource failure alerts, construction preflight, safe conduit and personal reclamation, and preserved recovery escrow. Back up worlds before replacing old JARs." --prerelease --latest=false
 
 
 

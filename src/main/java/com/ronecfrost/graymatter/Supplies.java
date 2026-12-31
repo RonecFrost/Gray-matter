@@ -37,6 +37,12 @@ public final class Supplies {
         }
         return total;
     }
+    public static long refundRoom(Player player){
+        long room=0;for(int i=0;i<player.getInventory().getContainerSize();i++){
+            ItemStack stack=player.getInventory().getItem(i);if(!(stack.getItem() instanceof ReservoirItem r))continue;
+            if(r.unlimited)return Long.MAX_VALUE;room+=ReservoirItem.CAPACITY-ReservoirItem.amount(stack);
+        }return room;
+    }
     public static boolean consume(Player player,int amount){
         if(amount<=0)return true;if(total(player)<amount)return false;
         ItemStack s=find(player,false);if(ReservoirItem.amount(s)==Long.MAX_VALUE)return true;
@@ -50,4 +56,5 @@ public final class Supplies {
         return n == Long.MAX_VALUE ? "Unlimited" : String.format(java.util.Locale.ROOT, "%,d", n);
     }
 }
+
 

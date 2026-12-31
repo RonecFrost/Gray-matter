@@ -48,6 +48,16 @@ final class CoreLogistics {
         void stopJourney(){waypointCursor=0;phase=IDLE;clearPath();port=null;position=null;workers=0;recruits=0;workerAge=recruitAge=0;recruitPosition=null;recruitPath=List.of();recruitDistance=recruitLength=0;}
         void reinforce(List<Vec3> p,int n){recruits=n;recruitAge=0;recruitPath=p;recruitDistance=0;recruitLength=TransportPath.length(p);recruitPosition=p.getFirst();}
     }
+    static void error(MachineEntity core,Line line,String message){
+        String status="Error: "+message;
+        if(!status.equals(line.status)){
+            line.status=status;core.setChanged();
+            if(core.machineLevel() instanceof ServerLevel level&&core.logistics.owner!=null){
+                var player=level.getServer().getPlayerList().getPlayer(core.logistics.owner);
+                if(player!=null&&player.serverLevel()==level)TabletAlert.send(player,status);
+            }
+        }
+    }
     final List<Line> lines=new ArrayList<>();
     final ProgramFolders folders=new ProgramFolders();
     UUID owner;int nextId=1,cursor,clock;boolean hadVisual;
@@ -90,6 +100,7 @@ final class CoreLogistics {
         var l=line(d.editingId());if(l==null||!canEdit(player)||l.deleting||l.switching||l.pendingEdit!=null||!validDraft(d,!l.tube&&!d.tube()&&l.outputs.size()>1&&d.outputs().size()<=l.outputs.size()&&d.inputs().size()<=RouteDraft.MAX_PORTS)||!folders.exists(d.folder()))return false;
         if(d.request()&&(d.target()<=0||!CourierMaterial.specific(d.filter())))return false;
         if(ConduitType.of(d.filter())!=ConduitType.ITEMS){if(!d.tube()||d.request())return false;}else if(!CourierMaterial.valid(d.filter())||d.tube()&&CourierMaterial.isBulk(d.filter()))return false;
+        if(l.tube&&(!d.tube()||ConduitType.of(l.filter)!=ConduitType.of(d.filter())||!sameGeometry(l,d))&&!TubeNetwork.canReclaim(core,l))return false;
         l.name=d.name();l.folder=d.folder();
         boolean same=l.waypoints.equals(d.waypoints())&&l.request==d.request()&&l.tube==d.tube()&&l.isolated==d.isolated()&&sameEndpoints(l.inputs,endpoints(d.inputs()))&&sameEndpoints(l.outputs,endpoints(d.outputs()))&&l.filter.equals(d.filter())&&l.batch==d.batch()&&l.target==d.target()&&l.reserve==d.reserve()&&l.speed==d.speed();
         if(!same){l.pendingEdit=d;l.status="Edit queued";}
@@ -434,6 +445,7 @@ final class CoreLogistics {
     }
     // User cancellation retires an active swarm rather than duplicating or instantly refunding it.
     void remove(MachineEntity core,Line line){
+        if(line.tube&&!TubeNetwork.canReclaim(core,line))return;
         line.deleting=true;line.enabled=false;line.pendingEdit=null;UtilityTransport.recoverPumpBuffer(core,line);
         if(line.tube){if(!line.cargo.isEmpty())returnItem(core,line,line.cargo);line.cargo=ItemStack.EMPTY;line.stopJourney();if(line.tubePaid>0||!line.tubeCells.isEmpty())TubeNetwork.beginReclaim(core,line);else lines.remove(line);}
         else if(line.phase==IDLE&&!line.hasCargo())lines.remove(line);
@@ -441,6 +453,7 @@ final class CoreLogistics {
     }
     void switchMode(MachineEntity core,Line line){
         if(line.request||CourierMaterial.isBulk(line.filter)||ConduitType.of(line.filter)!=ConduitType.ITEMS||line.pendingEdit!=null||line.deleting)return;
+        if(line.tube&&!TubeNetwork.canReclaim(core,line))return;
         if(line.tube){line.switching=true;if(!line.cargo.isEmpty())returnItem(core,line,line.cargo);line.cargo=ItemStack.EMPTY;line.stopJourney();if(line.tubePaid>0||!line.tubeCells.isEmpty())TubeNetwork.beginReclaim(core,line);}
         else if(line.phase==IDLE&&!line.hasCargo()){line.tube=true;line.connection=List.of();line.status="Waiting";}
         else {line.switching=!line.switching;line.status=line.switching?"Retiring swarm before mode change":"Mode change cancelled";}

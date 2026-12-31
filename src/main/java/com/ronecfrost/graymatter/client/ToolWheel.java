@@ -9,7 +9,7 @@ import net.minecraft.client.gui.components.Button;
 import net.minecraft.network.chat.Component;
 
 /** A tablet launcher. Each page owns its widgets; no late blur/background pass. */
-public final class ToolWheel extends Screen {
+public final class ToolWheel extends TabletScreen {
     enum Page{HOME,BUILD,ACTIONS,AREAS,MOVEMENT,MINING,BLUEPRINTS,GATHER,PLACEMENT}
     private final Page page;
     private static Page lastPage=Page.HOME;

@@ -10,7 +10,7 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 
-final class InventoryPalette extends Screen {
+final class InventoryPalette extends TabletScreen {
     private record Entry(ResourceLocation id,ItemStack icon,int count){}
     private List<Entry> entries=List.of();
     private final List<Button> buttons=new ArrayList<>();
@@ -92,5 +92,6 @@ final class InventoryPalette extends Screen {
         if(hover>=0){Entry e=entries.get(hover);g.renderTooltip(font,Component.literal(e.icon.getHoverName().getString()+" ("+e.count+")"),mx,my);}
     }
 }
+
 
 

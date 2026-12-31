@@ -624,7 +624,7 @@ public final class IndustryGameTests {
         var a=new CoreLogistics.Endpoint(test.absolutePos(src),net.minecraft.core.Direction.UP);var b=new CoreLogistics.Endpoint(test.absolutePos(dst),net.minecraft.core.Direction.UP);
         test.assertTrue(core.logistics.add(java.util.UUID.randomUUID(),a,b,"minecraft:stone",8,0,2,true,40),"Route setup failed");
         var line=core.logistics.lines.getFirst();core.logistics.tick(core);
-        test.assertTrue(line.tubeStage==TubeNetwork.READY&&line.tubePaid==0&&line.materialPaid==0&&tank.localNanites(2000,true)==1000,"Missing steel prevents construction without consuming nanites");
+        test.assertTrue(line.tubeStage==TubeNetwork.READY&&line.tubePaid==0&&line.materialPaid==0&&tank.localNanites(2000,true)==1000&&line.status.startsWith("Error: Missing"),"Missing steel prevents construction without consuming nanites and reports error");
         var materialPos=np.above().relative(Direction.NORTH);
         test.setBlock(materialPos,Industry.MACHINES.get(Industry.Kind.MATERIAL_TANK).get());
         var port=(MachineEntity)level.getBlockEntity(test.absolutePos(np.above()));
@@ -674,6 +674,16 @@ public final class IndustryGameTests {
         var oldLine=core.logistics.lines.getFirst();test.assertTrue(oldLine.legacyCells==2&&oldLine.materialPaid==0&&TubeNetwork.valid(core,oldLine),"Pre-update completed pipe remains valid and does not gain refundable material");
         core.logistics.load(saved,level.registryAccess());line=core.logistics.lines.getFirst();
 
+        int extra=MachineEntity.MAT_CAP-60;
+        test.assertTrue(port.insertMaterial(GrayMatter.ID+":steel_ingot",extra,false)==extra,"Fill material tank before reclaim");
+        core.logistics.remove(core,line);
+        test.assertTrue(!line.deleting&&TubeNetwork.valid(core,line)&&line.status.contains("nanomaterial"),"Full material tank rejects reclaim without removing the tube");
+        test.assertTrue(port.withdrawMaterial(GrayMatter.ID+":steel_ingot",extra,false)==extra,"Restore material room");
+        int extraNanites=MachineEntity.NANITE_CAP-710;
+        tank.refundLocalNanites(extraNanites);
+        core.logistics.remove(core,line);
+        test.assertTrue(!line.deleting&&TubeNetwork.valid(core,line)&&line.status.contains("nanites"),"Full nanite tank rejects reclaim without removing the tube");
+        test.assertTrue(port.withdrawNanites(extraNanites)==extraNanites,"Restore nanite room");
         core.logistics.remove(core,line);
         test.assertTrue(tank.localNanites(2000,true)==710&&level.getBlockState(a.approach()).is(Industry.TUBE.get()),"Dismantling does not instantly remove or refund tube");
         boolean reclaimedFirst=false,materialReturnSeen=false;

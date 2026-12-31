@@ -8,7 +8,7 @@ import org.lwjgl.glfw.GLFW;
 import java.util.*;
 
 /** Fast, direct mode selection. Right-clicking a sector opens its full configuration. */
-final class AppWheel extends Screen {
+final class AppWheel extends TabletScreen {
     private enum App {
         BUILD("Build","NANOMATERIAL"),PLACE("Place","INVENTORY PLACEMENT"),MINE("Mine","MINING"),
         SELECT("Select","SELECTION"),AREAS("Areas","SAVED AREAS"),PLANS("Plans","BLUEPRINTS"),

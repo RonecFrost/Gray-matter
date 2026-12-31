@@ -11,7 +11,7 @@ import net.neoforged.neoforge.network.PacketDistributor;
 import java.util.*;
 
 /** A read-only remote slot browser and a ghost filter picker. No actual inventory mutation. */
-public final class RouteSlotScreen extends Screen {
+public final class RouteSlotScreen extends TabletScreen {
     private RouteDraft draft;
     private final boolean returnToManager;
     private final int mode; // 0 sample filter, 1 source/extraction, 2 destination/insertion
@@ -45,9 +45,10 @@ public final class RouteSlotScreen extends Screen {
         if(!p.status().isEmpty()&&!p.status().equals("Draft saved")&&p.inspect()==null)waiting=false;
     }
     @Override protected void init(){
+        waiting=false;
         w=Math.min(330,width-8);h=Math.min(224,height-8);x=(width-w)/2;y=(height-h)/2;
         cell=Math.min(22,Math.max(15,(w-24)/9));gridX=x+(w-9*cell)/2;gridY=y+(mode==0?58:78);
-        button("Back",x+8,y+7,48,18,()->onClose());
+        button("Back",x+8,y+7,48,18,()->navigateBack());
         if(mode==0){
             any=button("Clear / any item",x+w-113,y+7,105,18,()->{waiting=true;send(14,0,0,-1);});
             return;
@@ -65,7 +66,7 @@ public final class RouteSlotScreen extends Screen {
     @Override public boolean isPauseScreen(){return false;}
     @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial){}
     private void returnToEditor(){minecraft.setScreen(returnToManager?new RouteEndpointsScreen(draft,mode==1):new LogisticsScreen(draft));}
-    @Override public void onClose(){returnToEditor();}
+    private void navigateBack(){returnToEditor();}
     private int playerSlot(int index){return index<27?index+9:index-27;}
     private String title(){return mode==0?"ITEM SAMPLE":mode==1?"EXTRACT FROM SLOT":"INSERT INTO SLOT";}
     @Override public void render(GuiGraphics g,int mx,int my,float partial){
