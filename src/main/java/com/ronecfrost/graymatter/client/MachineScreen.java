@@ -22,6 +22,11 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
     }
     @Override protected void init(){
         super.init();coreName=null;
+        if(!menu.recovery&&is(Industry.Kind.RACK)){
+            addRenderableWidget(TechUi.button(Component.literal("Safe"),btn->thermalMode(0)).bounds(leftPos+8,topPos+136,49,15).build());
+            addRenderableWidget(TechUi.button(Component.literal("Fast"),btn->thermalMode(1)).bounds(leftPos+60,topPos+136,49,15).build());
+            addRenderableWidget(TechUi.button(Component.literal("Manual"),btn->thermalMode(2)).bounds(leftPos+112,topPos+136,55,15).build());
+        }
         if(!menu.recovery&&is(Industry.Kind.CORE,Industry.Kind.CREATIVE_CORE)){
             if(programs){
                 addRenderableWidget(TechUi.button(Component.literal("Core"),b->{programs=false;rebuildWidgets();}).bounds(leftPos+8,topPos+65,51,16).build());
@@ -35,6 +40,7 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
             addRenderableWidget(TechUi.button(Component.literal("Save"),b->PacketDistributor.sendToServer(new CoreCommand(0,net.minecraft.core.BlockPos.ZERO,coreName.getValue()))).bounds(leftPos+124,topPos+29,44,18).build());
         }
     }
+    private void thermalMode(int mode){if(minecraft.gameMode!=null)minecraft.gameMode.handleInventoryButtonClick(menu.containerId,mode);}
     @Override protected void containerTick(){
         super.containerTick();if(programs&&++programClock%20==0)queryPrograms();
         if(coreName!=null&&!nameLoaded&&!menu.coreName().isEmpty()){coreName.setValue(menu.coreName());nameLoaded=true;}
@@ -47,6 +53,7 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
     private void bar(GuiGraphics g,int x,int y,int w,int h,int n,int max,int color,boolean vertical){
         TechUi.meter(g,leftPos+x,topPos+y,w,h,n,max,color,vertical);
     }
+    private static String rate(int n){return String.format(Locale.ROOT,"%.1f",n/10.0);}
     private static String fmt(int n){return String.format(Locale.ROOT,"%,d",n);}
     private int v(int i){return menu.value(i);}
     private boolean is(Industry.Kind... kinds){return Arrays.asList(kinds).contains(menu.kind);}
@@ -85,13 +92,29 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
             value(g,fmt(v(MachineMenu.ENERGY))+" FE",9,70);
         }else if(is(Industry.Kind.RACK)){
             for(int i=0;i<4;i++)text(g,Integer.toString(i+1),4,29+i*19,TechUi.MUTED);
-            text(g,v(MachineMenu.ACTIVE)>0?"ONLINE":"OFFLINE",37,23,v(MachineMenu.ACTIVE)>0?TechUi.GREEN:TechUi.MUTED);
-            label(g,"CPU  "+v(MachineMenu.CPU)+"   RAM  "+v(MachineMenu.MEMORY),37,37);
-            label(g,"Compute / s",37,49);value(g,v(MachineMenu.CREATIVE_CPU)>0?"Instant":fmt(v(MachineMenu.COMPUTE))+" RU/s",37,59);
-            label(g,"Memory capacity",37,71);value(g,v(MachineMenu.CREATIVE_MEMORY)>0?"Unlimited":MemorySize.format(v(MachineMenu.MEMORY)*MemorySize.TIER1),37,81);
-            label(g,"Water: "+fmt(v(MachineMenu.COOLANT))+" mB",37,93);
-            bar(g,149,26,16,70,v(MachineMenu.ENERGY),64000,TechUi.BLUE,true);
-            value(g,fmt(v(MachineMenu.ENERGY))+" FE",96,99);
+            int heat=v(MachineMenu.HEAT);
+            String thermal=heat>=900?"OVERHEAT":heat>=750?"CRITICAL":heat>=500?"HOT":heat>=300?"WARM":"NORMAL";
+            int color=heat>=750?0xffff5454:heat>=500?0xffff962f:heat>=300?TechUi.AMBER:TechUi.GREEN;
+            text(g,v(MachineMenu.THROTTLED)>0?"COOLING PAUSE":v(MachineMenu.ACTIVE)>0?"ONLINE":"OFFLINE",35,23,v(MachineMenu.THROTTLED)>0?TechUi.AMBER:v(MachineMenu.ACTIVE)>0?TechUi.GREEN:TechUi.MUTED);
+            label(g,"CPU "+v(MachineMenu.CPU)+"  RAM "+v(MachineMenu.MEMORY),35,35);
+            value(g,v(MachineMenu.CREATIVE_CPU)>0?"Instant":fmt(v(MachineMenu.COMPUTE))+" RU/min",35,46);
+            label(g,v(MachineMenu.CREATIVE_MEMORY)>0?"Unlimited RAM":MemorySize.format(v(MachineMenu.MEMORY)*MemorySize.TIER1)+" RAM",35,57);
+            text(g,thermal+" "+String.format(Locale.ROOT,"%.1f",heat/10.0)+"%",35,69,color);
+            bar(g,35,80,108,5,heat,1000,color,false);
+            label(g,"Heat "+rate(v(MachineMenu.HEATING))+" + "+rate(v(MachineMenu.RISING)),35,89);
+            label(g,"Cooling "+rate(v(MachineMenu.COOLING))+" HU/s",52,100);
+            label(g,"FANS",9,101);
+            label(g,"Airflow "+v(MachineMenu.AIRFLOW)+"%",52,113);
+            label(g,"Mode: "+switch(v(MachineMenu.THERMAL_MODE)){case 1->"Performance";case 2->"Manual";default->"Safe";},52,124);
+            bar(g,151,27,14,56,v(MachineMenu.ENERGY),64000,TechUi.BLUE,true);
+            
+        }else if(is(Industry.Kind.DISASSEMBLER)){
+            label(g,"ITEM",9,24);label(g,"NANITES",44,24);label(g,"TANK",87,24);label(g,"DRIVE",125,24);
+            label(g,"Matter: "+fmt(v(MachineMenu.MATERIAL))+" / 4096",9,58);
+            trim(g,materialLabel(),9,69,150,TechUi.TEXT);bar(g,9,81,155,7,v(MachineMenu.MATERIAL),4096,TechUi.GREEN,false);
+            label(g,"Swarm: "+fmt(v(MachineMenu.NANITES))+" N",9,91);
+            label(g,fmt(v(MachineMenu.ENERGY))+" FE",9,103);
+            bar(g,115,101,49,8,v(MachineMenu.PROGRESS),20,TechUi.ACCENT,false);
         }else if(is(Industry.Kind.FABRICATOR,Industry.Kind.CREATIVE_FABRICATOR)){
             label(g,"FEED",9,22);label(g,"TIN",51,22);label(g,"IN",92,22);label(g,"OUT",129,22);
             rect(g,8,53,160,1,TechUi.EDGE);
@@ -162,6 +185,10 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
             else lines.add(Component.literal(y<55?"Nanites: "+fmt(v(MachineMenu.PORT_N))+" / "+fmt(v(MachineMenu.PORT_N_CAP)):"Materials: "+fmt(v(MachineMenu.PORT_M))+" / "+fmt(v(MachineMenu.PORT_M_CAP))));
         }else if(is(Industry.Kind.BURNER,Industry.Kind.CREATIVE_BURNER)&&x>=40&&x<=50&&y>=37&&y<=55){
             lines.add(Component.literal("Remaining fuel: "+fmt(v(MachineMenu.BURN))+" ticks"));
+        }else if(is(Industry.Kind.RACK)&&x>=35&&x<=145&&y>=69&&y<=130){
+            lines.add(Component.literal("Heat generation + rising waste heat, in HU/s"));
+            lines.add(Component.literal("Cooling depends on installed fans, power and airflow"));
+            lines.add(Component.literal("Safe stops at Warm; Fast stops at Critical; Manual risks damage"));
         }else if(!is(Industry.Kind.PORT)&&x>=145&&x<=167&&y>=25&&y<=130){
             lines.add(Component.literal(fmt(v(MachineMenu.ENERGY))+" / 64,000 FE"));
         }

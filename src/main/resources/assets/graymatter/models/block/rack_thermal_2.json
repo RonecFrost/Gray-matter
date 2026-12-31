@@ -1,0 +1,30 @@
+{
+  "textures": {
+    "panel": "graymatter:block/rack_thermal_2"
+  },
+  "elements": [
+    {
+      "from": [
+        0.25,
+        11.5,
+        -0.01
+      ],
+      "to": [
+        1.75,
+        13.5,
+        0.01
+      ],
+      "faces": {
+        "north": {
+          "texture": "#panel",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    }
+  ]
+}

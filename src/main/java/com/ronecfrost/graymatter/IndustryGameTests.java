@@ -170,7 +170,7 @@ public final class IndustryGameTests {
         test.setBlock(pos,Industry.MACHINES.get(Industry.Kind.RACK).get());
         MachineEntity r=(MachineEntity)test.getLevel().getBlockEntity(test.absolutePos(pos));
         var slots=r.itemCapability();
-        test.assertTrue(slots.getSlots()==4,"Rack must have exactly four bays");
+        test.assertTrue(slots.getSlots()==6,"Rack must have four compute and two fan bays");
         var cpu=new ItemStack(Industry.PARTS.get("tier1_processor").get(),4);
         test.assertTrue(slots.insertItem(0,cpu,false).getCount()==3,"A rack bay accepts only one module");
         slots.insertItem(2,new ItemStack(Industry.PARTS.get("tier1_memory").get()),false);
@@ -182,6 +182,58 @@ public final class IndustryGameTests {
             test.assertTrue(!r.getBlockState().getValue(MachineBlock.SIDES.get(net.minecraft.core.Direction.EAST)),"Empty bay must stay empty");
             test.succeed();
         });
+    }
+    @GameTest(template="furnace_test")
+    public static void thermalBalance(GameTestHelper test){
+        test.assertTrue(ThermalModel.airflow(true,true,false,false,false)==90,"2x2 lower rack has 90% airflow");
+        test.assertTrue(ThermalModel.cooling(2,90)==45,"Two fans cool 45 HU/s in lower rack");
+        double two=40+40*ThermalModel.RISING[0];
+        test.assertTrue(two<ThermalModel.cooling(2,95),"2x2 upper rack runs sustainably");
+        test.assertTrue(two+40*ThermalModel.RISING[1]>50,"Third level overheats even with full airflow");
+        test.assertTrue(two>ThermalModel.cooling(2,85),"Three-wide stacked wall overheats at its center");
+        test.assertTrue(ThermalModel.step(20,40,6.4,47.5)<20,"Cooling removes accumulated heat");
+        test.assertTrue(ThermalModel.step(20,40,6.4,42.5)>20,"Obstructed rack accumulates heat");
+        test.assertTrue(ThermalModel.state(30)==1&&ThermalModel.state(90)==4,"Status thresholds");
+        test.succeed();
+    }
+    @GameTest(template="furnace_test")
+    public static void rackFanSlots(GameTestHelper test){
+        BlockPos pos=new BlockPos(1,1,1);
+        test.setBlock(pos,Industry.MACHINES.get(Industry.Kind.RACK).get());
+        var rack=(MachineEntity)test.getLevel().getBlockEntity(test.absolutePos(pos));
+        var h=rack.itemCapability();
+        var fan=new ItemStack(Industry.PARTS.get("tier1_cooling_fan").get(),2);
+        test.assertTrue(!h.isItemValid(0,fan)&&h.isItemValid(4,fan)&&h.isItemValid(5,fan),"Fans have dedicated slots");
+        test.assertTrue(h.insertItem(4,fan,false).getCount()==1,"One fan per slot");
+        test.assertTrue(!h.isItemValid(5,new ItemStack(Industry.PARTS.get("tier1_processor").get())),"Fans cannot be replaced with processors");
+        test.succeed();
+    }
+    @GameTest(template="furnace_test")
+    public static void disassemblerConservesMaterials(GameTestHelper test){
+        BlockPos pos=new BlockPos(1,1,1);
+        test.setBlock(pos,Industry.MACHINES.get(Industry.Kind.DISASSEMBLER).get());
+        var machine=(MachineEntity)test.getLevel().getBlockEntity(test.absolutePos(pos));
+        var tank=new ItemStack(GrayMatter.STORAGE.get());ReservoirItem.set(tank,100);
+        machine.itemCapability().insertItem(0,new ItemStack(Items.IRON_INGOT,2),false);
+        machine.itemCapability().insertItem(1,tank,false);
+        machine.itemCapability().insertItem(2,new ItemStack(Industry.PORTABLE_MATERIAL.get()),false);
+        machine.receiveEnergy(1000,false);
+        test.runAfterDelay(45,()->{
+            var out=machine.inventory.getItem(2);
+            test.assertTrue(ResourceTankItem.amount(out)==2&&ResourceTankItem.material(out).equals("minecraft:iron_ingot"),"Disassemble two items into exactly two material units");
+            test.assertTrue(machine.inventory.getItem(0).isEmpty()&&machine.menuValue(MachineMenu.NANITES)==98,"Consumes one nanite per reclaimed unit without duplication");
+            test.succeed();
+        });
+    }
+    @GameTest(template="furnace_test")
+    public static void materialDiscoveryStoredOnDrive(GameTestHelper test){
+        var tablet=new ItemStack(GrayMatter.CONTROLLER.get());
+        var scan=MaterialScans.identify(new ItemStack(Items.IRON_INGOT));
+        test.assertTrue(MaterialScans.merge(tablet,java.util.List.of(scan,scan))==1,"Repeated scan is deduplicated");
+        var drive=new ItemStack(Industry.PARTS.get("tier1_memory").get());
+        test.assertTrue(MaterialScans.merge(drive,MaterialScans.entries(tablet))==1,"Material data copies onto physical drive");
+        test.assertTrue(MaterialScans.entries(drive.copy()).equals(MaterialScans.entries(tablet)),"Copied drive stack preserves observations");
+        test.succeed();
     }
     @GameTest(template="furnace_test")
     public static void fabricatorPreservesMaterialTypes(GameTestHelper test){
@@ -238,8 +290,8 @@ public final class IndustryGameTests {
         test.assertTrue(!r.start(ResearchProject.MAPPING),"Retired placeholder projects cannot start");
         test.assertTrue(!r.start(ResearchProject.NANOTUBES,c)&&r.importProgram(ResearchProject.LOGISTICS,d),"Couriers must be researched before item transport");
         test.assertTrue(r.start(ResearchProject.NANOTUBES,c)&&r.start(ResearchProject.REQUESTS,d),"Parallel projects on separate drives");
-        r.advance();r.advance();
-        test.assertTrue(r.progress[ResearchProject.NANOTUBES.ordinal()]==1&&r.progress[ResearchProject.REQUESTS.ordinal()]==1,"One RU/s shared without duplication");
+        for(int i=0;i<120;i++)r.advance();
+        test.assertTrue(r.progress[ResearchProject.NANOTUBES.ordinal()]==1&&r.progress[ResearchProject.REQUESTS.ordinal()]==1,"One RU/min shared without duplication");
         r.pause(ResearchProject.NANOTUBES);
         test.assertTrue(r.used()==5500,"Paused progress retains 1 GB; requests reserve 4 GB; Logistics uses 500 MB");
         r.advance();
@@ -281,8 +333,8 @@ public final class IndustryGameTests {
         test.assertTrue(r.copyFile(line,a,b,true)&&!r.completedOn(line,a)&&r.completedOn(line,b),"Move preserves exactly one stored copy");
         test.assertTrue(r.importProgram(build,a)&&r.start(plane,b),"Restored foundation allows scheduling");
         test.assertTrue(r.importProgram(ResearchProject.OPTIMIZATION_1,a),"Optimization file stored");
-        r.cpu=1;for(int i=0;i<4;i++)r.advance();
-        test.assertTrue(r.progress[plane.ordinal()]==5,"25% improvement grants five RU over four seconds");
+        r.cpu=1;for(int i=0;i<240;i++)r.advance();
+        test.assertTrue(r.progress[plane.ordinal()]==5,"25% improvement grants five RU over four minutes");
         test.succeed();
     }
     @GameTest(template="furnace_test")
@@ -471,7 +523,7 @@ public final class IndustryGameTests {
         var l=core.logistics.lines.getFirst();table.refreshResearch();
         test.assertTrue(TubeNetwork.valid(core,l)&&table.research.racks==1&&table.research.capacity==8000,"Remote rack storage appears through data cable");
         test.runAfterDelay(25,()->{
-            table.refreshResearch();test.assertTrue(rack.processingRate()==2&&rack.fluidCapability().getFluidInTank(0).getAmount()<1000&&table.research.cpu==2,"Powered and cooled CPU provides 2 RU/s and consumes coolant");
+            table.refreshResearch();test.assertTrue(rack.processingRate()==1&&rack.fluidCapability().getFluidInTank(0).getAmount()==1000&&table.research.cpu==1,"Tier 1 powered CPU provides 1 RU/min; coolant is retained until liquid cooling research");
             l.enabled=false;table.refreshResearch();test.assertTrue(table.research.racks==0,"Paused data cable disconnects rack");test.succeed();
         });
     }

@@ -13,7 +13,7 @@ import java.util.EnumMap;
 public final class MachineMenu extends AbstractContainerMenu {
     public static final int ENERGY=0,BURN=1,PROGRESS=2,TIN=3,NANITES=4,MATERIAL=5,CPU=6,MEMORY=7,ACTIVE=8,
         PORT_N=9,PORT_N_CAP=10,PORT_M=11,PORT_M_CAP=12,PORT_TYPE=13,CONNECTED=14,
-        MATERIALS=15,NAME=31,CREATIVE_CPU=55,CREATIVE_MEMORY=56,COOLANT=57,COMPUTE=58,PORT_FLUID=59,PORT_FLUID_CAP=60,PORT_FLUID_TYPE=61,VALUES=62;
+        MATERIALS=15,NAME=31,CREATIVE_CPU=55,CREATIVE_MEMORY=56,COOLANT=57,COMPUTE=58,PORT_FLUID=59,PORT_FLUID_CAP=60,PORT_FLUID_TYPE=61,HEAT=62,HEATING=63,COOLING=64,AIRFLOW=65,RISING=66,THERMAL_MODE=67,THROTTLED=68,VALUES=69;
     public static final DeferredRegister<MenuType<?>> TYPES=DeferredRegister.create(net.minecraft.core.registries.Registries.MENU,GrayMatter.ID);
     public static final EnumMap<Industry.Kind,DeferredHolder<MenuType<?>,MenuType<MachineMenu>>> MENUS=new EnumMap<>(Industry.Kind.class);
     public static final DeferredHolder<MenuType<?>,MenuType<MachineMenu>> RECOVERY=TYPES.register("machine_recovery",()->new MenuType<>((id,p)->new MachineMenu(id,p,null,null,true),FeatureFlags.DEFAULT_FLAGS));
@@ -42,14 +42,15 @@ public final class MachineMenu extends AbstractContainerMenu {
         if(recovery){for(int i=0;i<9;i++)slot(i,8+i*18,25);}
         else switch(kind){
             case BURNER,CREATIVE_BURNER -> {slot(0,17,37);slot(1,78,37);}
-            case RACK -> {for(int i=0;i<4;i++)slot(i,12,25+i*19);}
+            case RACK -> {for(int i=0;i<4;i++)slot(i,12,25+i*19);slot(4,9,112);slot(5,29,112);}
             case FABRICATOR,CREATIVE_FABRICATOR -> {slot(0,14,33);slot(1,51,33);slot(2,91,33);slot(3,132,33);slot(4,14,112);}
             case PORT -> {slot(0,46,80);slot(1,112,80);}
+            case DISASSEMBLER -> {slot(0,12,36);slot(1,50,36);slot(2,88,36);slot(3,126,36);}
             default -> {}
         }
         count=slots.size();
-        rowsTop=recovery?56:switch(kind){case FABRICATOR,CREATIVE_FABRICATOR->151;case RACK,PORT->120;case CORE,CREATIVE_CORE->96;default->93;};
-        if(kind==Industry.Kind.RESEARCH&&!recovery)return;
+        rowsTop=recovery?56:switch(kind){case FABRICATOR,CREATIVE_FABRICATOR->151;case DISASSEMBLER->132;case RACK->167;case PORT->120;case CORE,CREATIVE_CORE->96;default->93;};
+        if(kind==Industry.Kind.RESEARCH&&!recovery){if(machine!=null)machine.pcOpened();return;}
         for(int row=0;row<3;row++)for(int col=0;col<9;col++)addSlot(new Slot(player,col+row*9+9,8+18*col,rowsTop+18*row));
         for(int col=0;col<9;col++)addSlot(new Slot(player,col,8+18*col,rowsTop+58));
         if(!recovery)addDataSlots(data);
@@ -62,6 +63,11 @@ public final class MachineMenu extends AbstractContainerMenu {
     }
     public int value(int index){if(recovery)return 0;return (data.get(index*2)&65535)|((data.get(index*2+1)&65535)<<16);}
     public String coreName(){StringBuilder b=new StringBuilder();for(int i=0;i<24;i++){int c=value(NAME+i);if(c==0)break;b.append((char)c);}return b.toString();}
+    @Override public void removed(Player player){super.removed(player);if(machine!=null&&kind==Industry.Kind.RESEARCH&&!recovery)machine.pcClosed();}
+    @Override public boolean clickMenuButton(Player player,int id){
+        if(machine!=null&&kind==Industry.Kind.RACK&&!recovery&&stillValid(player)&&id>=0&&id<=2){machine.setThermalMode(id);return true;}
+        return false;
+    }
     @Override public boolean stillValid(Player player){return machine==null||contents.stillValid(player);}
     @Override public ItemStack quickMoveStack(Player p,int index){
         if(index<0||index>=slots.size())return ItemStack.EMPTY;

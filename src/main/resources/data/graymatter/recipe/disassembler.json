@@ -1,0 +1,33 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "misc",
+  "pattern": [
+    "RPR",
+    "CFC",
+    "SMS"
+  ],
+  "key": {
+    "R": {
+      "item": "minecraft:redstone"
+    },
+    "P": {
+      "item": "graymatter:tier1_processor"
+    },
+    "F": {
+      "item": "graymatter:steel_frame"
+    },
+    "C": {
+      "tag": "c:ingots/copper"
+    },
+    "S": {
+      "tag": "c:ingots/steel"
+    },
+    "M": {
+      "item": "graymatter:tier1_memory"
+    }
+  },
+  "result": {
+    "id": "graymatter:disassembler",
+    "count": 1
+  }
+}

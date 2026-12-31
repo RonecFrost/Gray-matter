@@ -1,7 +1,176 @@
 {
-  "variants": {
-    "": {
-      "model": "graymatter:block/research_table"
+  "multipart": [
+    {
+      "when": {
+        "facing": "north",
+        "up": "false",
+        "down": "false"
+      },
+      "apply": {
+        "model": "graymatter:block/research_table"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "up": "true",
+        "down": "false"
+      },
+      "apply": {
+        "model": "graymatter:block/research_table_active"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "up": "false",
+        "down": "true"
+      },
+      "apply": {
+        "model": "graymatter:block/research_table_compute"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "up": "true",
+        "down": "true"
+      },
+      "apply": {
+        "model": "graymatter:block/research_table_compute"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "up": "false",
+        "down": "false"
+      },
+      "apply": {
+        "model": "graymatter:block/research_table",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "up": "true",
+        "down": "false"
+      },
+      "apply": {
+        "model": "graymatter:block/research_table_active",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "up": "false",
+        "down": "true"
+      },
+      "apply": {
+        "model": "graymatter:block/research_table_compute",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "up": "true",
+        "down": "true"
+      },
+      "apply": {
+        "model": "graymatter:block/research_table_compute",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "up": "false",
+        "down": "false"
+      },
+      "apply": {
+        "model": "graymatter:block/research_table",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "up": "true",
+        "down": "false"
+      },
+      "apply": {
+        "model": "graymatter:block/research_table_active",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "up": "false",
+        "down": "true"
+      },
+      "apply": {
+        "model": "graymatter:block/research_table_compute",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "up": "true",
+        "down": "true"
+      },
+      "apply": {
+        "model": "graymatter:block/research_table_compute",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "up": "false",
+        "down": "false"
+      },
+      "apply": {
+        "model": "graymatter:block/research_table",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "up": "true",
+        "down": "false"
+      },
+      "apply": {
+        "model": "graymatter:block/research_table_active",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "up": "false",
+        "down": "true"
+      },
+      "apply": {
+        "model": "graymatter:block/research_table_compute",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "up": "true",
+        "down": "true"
+      },
+      "apply": {
+        "model": "graymatter:block/research_table_compute",
+        "y": 270
+      }
     }
-  }
+  ]
 }

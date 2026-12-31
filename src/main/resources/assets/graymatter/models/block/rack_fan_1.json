@@ -1,0 +1,30 @@
+{
+  "textures": {
+    "panel": "graymatter:block/rack_fan"
+  },
+  "elements": [
+    {
+      "from": [
+        4,
+        8,
+        15.99
+      ],
+      "to": [
+        12,
+        14,
+        16.01
+      ],
+      "faces": {
+        "south": {
+          "texture": "#panel",
+          "uv": [
+            0,
+            0,
+            16,
+            16
+          ]
+        }
+      }
+    }
+  ]
+}

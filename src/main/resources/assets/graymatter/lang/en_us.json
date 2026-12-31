@@ -55,6 +55,7 @@
   "item.graymatter.creative_memory": "Creative Memory",
   "block.graymatter.creative_nanite_tank": "Creative Nanite Tank",
   "block.graymatter.creative_material_tank": "Creative Material Tank",
-  "block.graymatter.nanotube_segment": "Nanotube"
+  "block.graymatter.nanotube_segment": "Nanotube",
+  "item.graymatter.tier1_cooling_fan": "Tier 1 Cooling Fan",
+  "block.graymatter.disassembler": "Tier 1 Disassembler"
 }
-

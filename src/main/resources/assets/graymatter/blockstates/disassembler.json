@@ -1,0 +1,10 @@
+{
+  "variants": {
+    "up=false": {
+      "model": "graymatter:block/disassembler"
+    },
+    "up=true": {
+      "model": "graymatter:block/disassembler_active"
+    }
+  }
+}

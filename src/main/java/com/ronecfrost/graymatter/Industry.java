@@ -10,7 +10,7 @@ import net.neoforged.neoforge.registries.*;
 import net.neoforged.neoforge.capabilities.*;
 
 public final class Industry {
-    public enum Kind { BURNER, FABRICATOR, RACK, CORE, CREATIVE_CORE, CREATIVE_BURNER, CREATIVE_FABRICATOR, NANITE_TANK, MATERIAL_TANK, PORT, RESEARCH, CREATIVE_NANITE_TANK, CREATIVE_MATERIAL_TANK }
+    public enum Kind { BURNER, FABRICATOR, RACK, CORE, CREATIVE_CORE, CREATIVE_BURNER, CREATIVE_FABRICATOR, NANITE_TANK, MATERIAL_TANK, PORT, RESEARCH, CREATIVE_NANITE_TANK, CREATIVE_MATERIAL_TANK, DISASSEMBLER }
     public static boolean isTank(Kind k){return k==Kind.NANITE_TANK||k==Kind.MATERIAL_TANK||k==Kind.CREATIVE_NANITE_TANK||k==Kind.CREATIVE_MATERIAL_TANK;}
     static final Map<String,DeferredItem<Item>> PARTS=new LinkedHashMap<>();
     static final Map<String,DeferredBlock<Block>> ORES=new LinkedHashMap<>();
@@ -36,8 +36,8 @@ public final class Industry {
         storageBlock("raw_tin_block",5f);storageBlock("tin_block",4f);
         STEEL_FRAME=GrayMatter.BLOCKS.register("steel_frame",()->new SteelFrameBlock(BlockBehaviour.Properties.of().strength(4f,6f).requiresCorrectToolForDrops().noOcclusion().sound(net.minecraft.world.level.block.SoundType.METAL)));
         DISPLAY.add(GrayMatter.ITEMS.register("steel_frame",()->new BlockItem(STEEL_FRAME.get(),new Item.Properties())));
-        for(String p:List.of("steel_ingot","carbon_charged_iron","silicon","euv_mirror","tier1_processor","tier1_memory","creative_processor","creative_memory"))part(p);
-        machine(Kind.BURNER,"coal_burner");machine(Kind.FABRICATOR,"nanofabricator");
+        for(String p:List.of("steel_ingot","carbon_charged_iron","silicon","euv_mirror","tier1_processor","tier1_memory","creative_processor","creative_memory","tier1_cooling_fan"))part(p);
+        machine(Kind.BURNER,"coal_burner");machine(Kind.FABRICATOR,"nanofabricator");machine(Kind.DISASSEMBLER,"disassembler");
         machine(Kind.RACK,"server_rack");machine(Kind.RESEARCH,"research_table");machine(Kind.CORE,"nanite_core");
         machine(Kind.CREATIVE_CORE,"creative_nanite_core");machine(Kind.CREATIVE_BURNER,"creative_power_supply");
         machine(Kind.CREATIVE_FABRICATOR,"creative_nanofabricator");
@@ -54,14 +54,17 @@ public final class Industry {
             if(name.equals("tier1_memory")||name.equals("creative_memory"))return new ResearchDriveItem(name.equals("creative_memory"));
             if(name.equals("tier1_processor")||name.equals("creative_processor"))return new Item(new Item.Properties()){
                 @Override public void appendHoverText(ItemStack stack,TooltipContext context,List<net.minecraft.network.chat.Component> lines,TooltipFlag flag){
-                    lines.add(net.minecraft.network.chat.Component.literal(name.equals("creative_processor")?"Processing power: Instant research":"Processing power: 1 RU/s"));
+                    lines.add(net.minecraft.network.chat.Component.literal(name.equals("creative_processor")?"Processing power: Instant research":"Processing power: 1 RU/min | Heat: 10 HU/s"));
                 }
+            };
+            if(name.equals("tier1_cooling_fan"))return new Item(new Item.Properties()){
+                @Override public void appendHoverText(ItemStack stack,TooltipContext context,List<net.minecraft.network.chat.Component> lines,TooltipFlag flag){lines.add(net.minecraft.network.chat.Component.literal("Cooling: 25 HU/s at full airflow"));}
             };
             return new Item(new Item.Properties());
         });PARTS.put(name,p);DISPLAY.add(p);
     }
     private static void machine(Kind kind,String name){
-        var b=GrayMatter.BLOCKS.register(name,()->kind==Kind.PORT?new NanoPortBlock(BlockBehaviour.Properties.of().strength(4f,6f).requiresCorrectToolForDrops().noOcclusion()):kind==Kind.RACK?new ServerRackBlock(BlockBehaviour.Properties.of().strength(4f,6f).requiresCorrectToolForDrops().noOcclusion()):new MachineBlock(kind,BlockBehaviour.Properties.of().strength(4f,6f).requiresCorrectToolForDrops().noOcclusion()));
+        var b=GrayMatter.BLOCKS.register(name,()->kind==Kind.PORT?new NanoPortBlock(BlockBehaviour.Properties.of().strength(4f,6f).requiresCorrectToolForDrops().noOcclusion()):kind==Kind.RACK?new ServerRackBlock(BlockBehaviour.Properties.of().strength(4f,6f).requiresCorrectToolForDrops().noOcclusion()):kind==Kind.RESEARCH?new PersonalComputerBlock(BlockBehaviour.Properties.of().strength(4f,6f).requiresCorrectToolForDrops().noOcclusion()):new MachineBlock(kind,BlockBehaviour.Properties.of().strength(4f,6f).requiresCorrectToolForDrops().noOcclusion()));
         MACHINES.put(kind,b);DeferredItem<BlockItem> i=GrayMatter.ITEMS.register(name,()->new BlockItem(b.get(),new Item.Properties()){
             @Override public void appendHoverText(ItemStack stack,Item.TooltipContext ctx,List<net.minecraft.network.chat.Component> lines,TooltipFlag flag){
                 if(kind==Kind.CREATIVE_NANITE_TANK){lines.add(net.minecraft.network.chat.Component.literal("Unlimited nanites"));return;}

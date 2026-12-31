@@ -190,6 +190,318 @@
         "model": "graymatter:block/server_rack_slot_4",
         "y": 270
       }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "thermal": "0"
+      },
+      "apply": {
+        "model": "graymatter:block/rack_thermal_0"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "thermal": "1"
+      },
+      "apply": {
+        "model": "graymatter:block/rack_thermal_1"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "thermal": "2"
+      },
+      "apply": {
+        "model": "graymatter:block/rack_thermal_2"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "thermal": "3"
+      },
+      "apply": {
+        "model": "graymatter:block/rack_thermal_3"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "thermal": "4"
+      },
+      "apply": {
+        "model": "graymatter:block/rack_thermal_4"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "thermal": "4"
+      },
+      "apply": {
+        "model": "graymatter:block/rack_thermal_alert"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "up": "true"
+      },
+      "apply": {
+        "model": "graymatter:block/rack_fan_1"
+      }
+    },
+    {
+      "when": {
+        "facing": "north",
+        "down": "true"
+      },
+      "apply": {
+        "model": "graymatter:block/rack_fan_2"
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "thermal": "0"
+      },
+      "apply": {
+        "model": "graymatter:block/rack_thermal_0",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "thermal": "1"
+      },
+      "apply": {
+        "model": "graymatter:block/rack_thermal_1",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "thermal": "2"
+      },
+      "apply": {
+        "model": "graymatter:block/rack_thermal_2",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "thermal": "3"
+      },
+      "apply": {
+        "model": "graymatter:block/rack_thermal_3",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "thermal": "4"
+      },
+      "apply": {
+        "model": "graymatter:block/rack_thermal_4",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "thermal": "4"
+      },
+      "apply": {
+        "model": "graymatter:block/rack_thermal_alert",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "up": "true"
+      },
+      "apply": {
+        "model": "graymatter:block/rack_fan_1",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "east",
+        "down": "true"
+      },
+      "apply": {
+        "model": "graymatter:block/rack_fan_2",
+        "y": 90
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "thermal": "0"
+      },
+      "apply": {
+        "model": "graymatter:block/rack_thermal_0",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "thermal": "1"
+      },
+      "apply": {
+        "model": "graymatter:block/rack_thermal_1",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "thermal": "2"
+      },
+      "apply": {
+        "model": "graymatter:block/rack_thermal_2",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "thermal": "3"
+      },
+      "apply": {
+        "model": "graymatter:block/rack_thermal_3",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "thermal": "4"
+      },
+      "apply": {
+        "model": "graymatter:block/rack_thermal_4",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "thermal": "4"
+      },
+      "apply": {
+        "model": "graymatter:block/rack_thermal_alert",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "up": "true"
+      },
+      "apply": {
+        "model": "graymatter:block/rack_fan_1",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "south",
+        "down": "true"
+      },
+      "apply": {
+        "model": "graymatter:block/rack_fan_2",
+        "y": 180
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "thermal": "0"
+      },
+      "apply": {
+        "model": "graymatter:block/rack_thermal_0",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "thermal": "1"
+      },
+      "apply": {
+        "model": "graymatter:block/rack_thermal_1",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "thermal": "2"
+      },
+      "apply": {
+        "model": "graymatter:block/rack_thermal_2",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "thermal": "3"
+      },
+      "apply": {
+        "model": "graymatter:block/rack_thermal_3",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "thermal": "4"
+      },
+      "apply": {
+        "model": "graymatter:block/rack_thermal_4",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "thermal": "4"
+      },
+      "apply": {
+        "model": "graymatter:block/rack_thermal_alert",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "up": "true"
+      },
+      "apply": {
+        "model": "graymatter:block/rack_fan_1",
+        "y": 270
+      }
+    },
+    {
+      "when": {
+        "facing": "west",
+        "down": "true"
+      },
+      "apply": {
+        "model": "graymatter:block/rack_fan_2",
+        "y": 270
+      }
     }
   ]
 }

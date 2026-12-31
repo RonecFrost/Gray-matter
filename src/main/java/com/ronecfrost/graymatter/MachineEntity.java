@@ -24,11 +24,60 @@ import net.neoforged.neoforge.items.wrapper.InvWrapper;
 
 public final class MachineEntity extends BlockEntity implements IEnergyStorage {
     static final int ENERGY_CAP=64000, FAB_COST=40, FAB_TICKS=100, BATCH=128, TIN_CAP=32768, NANITE_CAP=1000000, MAT_CAP=4096, BUFFER=8192;
-    private int energy,burn,progress,tin,stock;
+    private int energy,burn,progress,tin,stock,disassemblyNanites;
     static final int FAB_MATERIAL_CAP=4096, FAB_TYPES=8, SIGNAL_RANGE=32;
     private final Map<String,Integer> feedstock=new LinkedHashMap<>();
-    private boolean active,cooled;
-    static final int COOLANT_CAP=4000,LIQUID_CAP=16000,COOLANT_PER_CPU=10;
+    private boolean active;
+    private int burnerVisualTicks,pcUsers;
+    private int thermalMode,airflow=100,warmup;
+    private double heat,heating,cooling,rising,exhaust;
+    private boolean thermalPaused;
+    private long busyUntil=Long.MIN_VALUE;
+    void pcOpened(){pcUsers++;}
+    void pcClosed(){pcUsers=Math.max(0,pcUsers-1);}
+    void setThermalMode(int mode){mode=Math.clamp(mode,0,2);if(mode==thermalMode)return;thermalMode=mode;thermalPaused=mode!=2&&heat>=ThermalModel.cutoff(mode);setChanged();}
+    private int fans(){int n=0;for(int i=4;i<6;i++)if(inventory.getItem(i).is(Industry.PARTS.get("tier1_cooling_fan").get()))n++;return n;}
+    private boolean obstructed(Direction d){
+        BlockPos pos=worldPosition.relative(d);
+        if(!level.hasChunkAt(pos))return true;
+        var state=level.getBlockState(pos);
+        return !state.isAir()&&!state.is(Industry.TUBE.get())&&!(state.getBlock() instanceof NanoPortBlock)&&!state.getCollisionShape(level,pos).isEmpty();
+    }
+    private void thermalSecond(boolean computing){
+        var front=getBlockState().getValue(ServerRackBlock.FACING);
+        airflow=ThermalModel.airflow(obstructed(Direction.UP),obstructed(front.getClockWise()),obstructed(front.getCounterClockWise()),obstructed(front),obstructed(front.getOpposite()));
+        warmup=Math.clamp(warmup+(computing?1:-2),0,ThermalModel.WARMUP);
+        heating=componentCount("tier1_processor")*ThermalModel.CPU_HEAT*warmup/ThermalModel.WARMUP;
+        // Only heat actually discharged into the air below contributes; never force-load neighbors.
+        rising=0;
+        for(int i=1;i<=ThermalModel.RISING.length;i++){
+            var p=worldPosition.below(i);
+            if(!level.hasChunkAt(p)||!(level.getBlockEntity(p) instanceof MachineEntity rack)||rack.kind()!=Industry.Kind.RACK)break;
+            rising+=rack.exhaust*ThermalModel.RISING[i-1];
+        }
+        cooling=ThermalModel.cooling(active?fans():0,airflow);
+        // Export only locally produced heat to the plume; avoid recursive counting of the same exhaust.
+        exhaust=Math.min(heating,cooling);
+        heat=ThermalModel.step(heat,heating,rising,cooling);
+        if(thermalMode==2)thermalPaused=false;
+        else if(thermalPaused){if(heat<=ThermalModel.restart(thermalMode))thermalPaused=false;}
+        else if(heat>=ThermalModel.cutoff(thermalMode))thermalPaused=true;
+        if(level.getGameTime()%200==0&&heat>=30)thermalDamage();
+        var state=getBlockState();var next=state.setValue(ServerRackBlock.THERMAL,ThermalModel.state(heat));
+        if(next!=state)level.setBlock(worldPosition,next,3);
+        setChanged();
+    }
+    private void thermalDamage(){
+        double chance=switch(ThermalModel.state(heat)){case 1->.002;case 2->.01;case 3->.05;case 4->.20;default->0;};
+        if(level.getRandom().nextDouble()>=chance)return;
+        int i=level.getRandom().nextInt(4);var stack=inventory.getItem(i);
+        if(stack.is(Industry.PARTS.get("tier1_processor").get()))inventory.setItem(i,ItemStack.EMPTY);
+        else if(ResearchDriveItem.isDrive(stack)&&!ResearchDriveItem.unlimited(stack)){
+            var files=ResearchDriveItem.files(stack);var keys=new ArrayList<>(files.getAllKeys());
+            if(!keys.isEmpty()){files.remove(keys.get(level.getRandom().nextInt(keys.size())));ResearchDriveItem.files(stack,files);inventory.setChanged();}
+        }
+    }
+    static final int COOLANT_CAP=4000,LIQUID_CAP=16000;
     private final FluidTank liquid;
     final ResearchState research=new ResearchState();
     final CoreLogistics logistics=new CoreLogistics();
@@ -64,9 +113,9 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
         }
     };
     static int slotCount(Industry.Kind k){return switch(k){
-        case BURNER,CREATIVE_BURNER,PORT->2;case RACK->4;case FABRICATOR,CREATIVE_FABRICATOR->5;default->0;};}
+        case BURNER,CREATIVE_BURNER,PORT->2;case RACK->6;case DISASSEMBLER->4;case FABRICATOR,CREATIVE_FABRICATOR->5;default->0;};}
     static int slotLimit(Industry.Kind k,int i){return switch(k){
-        case RACK->1;case BURNER,CREATIVE_BURNER->i==1?1:64;
+        case RACK->1;case DISASSEMBLER->i==0?64:1;case BURNER,CREATIVE_BURNER->i==1?1:64;
         case FABRICATOR,CREATIVE_FABRICATOR->i>=2?1:64;case PORT->i==1?1:64;default->0;};}
     static boolean accepts(Industry.Kind k,int i,ItemStack s){
         if(s.isEmpty()||i<0||i>=slotCount(k))return false;
@@ -74,12 +123,13 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
         boolean reservoir=s.getItem() instanceof ReservoirItem r&&!r.unlimited;
         return switch(k){
             case BURNER,CREATIVE_BURNER->i==0?s.is(Items.COAL)||s.is(Items.CHARCOAL):s.getItem() instanceof ControllerItem c&&!c.unlocksAllPrograms();
-            case RACK->s.is(Industry.PARTS.get("tier1_processor").get())||s.is(Industry.PARTS.get("tier1_memory").get())||s.is(Industry.PARTS.get("creative_processor").get())||s.is(Industry.PARTS.get("creative_memory").get());
+            case RACK->i>=4?s.is(Industry.PARTS.get("tier1_cooling_fan").get()):s.is(Industry.PARTS.get("tier1_processor").get())||s.is(Industry.PARTS.get("tier1_memory").get())||s.is(Industry.PARTS.get("creative_processor").get())||s.is(Industry.PARTS.get("creative_memory").get());
             case FABRICATOR,CREATIVE_FABRICATOR->switch(i){
                 case 0->s.is(Items.COAL)||s.is(Items.CHARCOAL)||s.is(Industry.PARTS.get("silicon").get());
                 case 1->Industry.inTag(s,"ingots/tin");case 2,3->portable;case 4->reservoir;default->false;
             };
             case PORT->i==0?portable||reservoir||ResourceTankItem.validMaterial(s):portable||reservoir;
+            case DISASSEMBLER->switch(i){case 0->ResourceTankItem.validMaterial(s);case 1->reservoir;case 2->portable;case 3->ResearchDriveItem.isDrive(s);default->false;};
             default->false;
         };
     }
@@ -149,13 +199,16 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
         }
         return switch(i){
             case MachineMenu.ENERGY->getEnergyStored();case MachineMenu.BURN->burn;case MachineMenu.PROGRESS->progress;
-            case MachineMenu.TIN->tin;case MachineMenu.NANITES->stock;case MachineMenu.MATERIAL->materialTotal();
+            case MachineMenu.TIN->tin;case MachineMenu.NANITES->disassembler()?disassemblyNanites:stock;case MachineMenu.MATERIAL->materialTotal();
             case MachineMenu.CPU->kind()==Industry.Kind.RACK?componentCount("tier1_processor"):0;
             case MachineMenu.CREATIVE_CPU->kind()==Industry.Kind.RACK?componentCount("creative_processor"):0;
             case MachineMenu.CREATIVE_MEMORY->kind()==Industry.Kind.RACK?componentCount("creative_memory"):0;
             case MachineMenu.MEMORY->kind()==Industry.Kind.RACK?componentCount("tier1_memory"):0;
             case MachineMenu.ACTIVE->active?1:0;
             case MachineMenu.COOLANT->liquid.getFluidAmount();case MachineMenu.COMPUTE->processingRate();
+            case MachineMenu.HEAT->(int)Math.round(heat*10);case MachineMenu.HEATING->(int)Math.round(heating*10);
+            case MachineMenu.COOLING->(int)Math.round(cooling*10);case MachineMenu.RISING->(int)Math.round(rising*10);
+            case MachineMenu.AIRFLOW->airflow;case MachineMenu.THERMAL_MODE->thermalMode;case MachineMenu.THROTTLED->thermalPaused?1:0;
             case MachineMenu.PORT_FLUID->kind()==Industry.Kind.PORT?fluidCells().stream().mapToInt(c->c.liquid.getFluidAmount()).sum():0;
             case MachineMenu.PORT_FLUID_CAP->kind()==Industry.Kind.PORT?fluidCells().size()*LIQUID_CAP:0;
             case MachineMenu.PORT_FLUID_TYPE->kind()==Industry.Kind.PORT?fluidCells().stream().filter(c->!c.liquid.isEmpty()).findFirst().map(c->BuiltInRegistries.FLUID.getId(c.liquid.getFluid().getFluid())).orElse(0):0;
@@ -169,11 +222,12 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
             @Override protected void onContentsChanged(){MachineEntity.this.setChanged();}
         };
     }
-    int processingRate(){return active?componentCount("tier1_processor")*(cooled?2:1):0;}
+    int processingRate(){return active&&!thermalPaused?componentCount("tier1_processor"):0;}
     IFluidHandler fluidCapability(){return kind()==Industry.Kind.RACK?liquid:kind()==Industry.Kind.PORT||tank()?portFluids:null;}
 
     Industry.Kind kind(){return ((MachineBlock)getBlockState().getBlock()).kind;}
     private boolean gen(){return kind()==Industry.Kind.BURNER||kind()==Industry.Kind.CREATIVE_BURNER;}
+    private boolean disassembler(){return kind()==Industry.Kind.DISASSEMBLER;}
     private boolean fab(){return kind()==Industry.Kind.FABRICATOR||kind()==Industry.Kind.CREATIVE_FABRICATOR;}
     boolean tank(){return Industry.isTank(kind());}
     boolean infiniteTank(){return kind()==Industry.Kind.CREATIVE_NANITE_TANK||kind()==Industry.Kind.CREATIVE_MATERIAL_TANK;}
@@ -186,9 +240,9 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
     void refundLocalNanites(int n){if(n>0&&!infiniteTank()&&tank()&&liquid.isEmpty()&&(resource().isEmpty()||resource().equals(NANITE_RESOURCE))){stock=Math.min(NANITE_CAP,stock+n);material=NANITE_RESOURCE;setChanged();}}
     void selectCreativeMaterial(ItemStack sample){if(kind()==Industry.Kind.CREATIVE_MATERIAL_TANK&&ResourceTankItem.validMaterial(sample)){material=ResourceTankItem.key(sample);stock=MAT_CAP;setChanged();}}
     private boolean creative(){return kind()==Industry.Kind.CREATIVE_BURNER||kind()==Industry.Kind.CREATIVE_CORE||kind()==Industry.Kind.CREATIVE_FABRICATOR;}
-    IEnergyStorage energyCapability(){return gen()||fab()||kind()==Industry.Kind.RACK||kind()==Industry.Kind.CORE?this:null;}
-    IItemHandler itemCapability(){return kind()==Industry.Kind.PORT?portItems:kind()==Industry.Kind.BURNER||kind()==Industry.Kind.FABRICATOR||kind()==Industry.Kind.RACK?inventoryHandler:null;}
-    @Override public boolean canReceive(){return !gen()&&!creative()&&(fab()||kind()==Industry.Kind.RACK||kind()==Industry.Kind.CORE);}
+    IEnergyStorage energyCapability(){return gen()||fab()||disassembler()||kind()==Industry.Kind.RACK||kind()==Industry.Kind.CORE?this:null;}
+    IItemHandler itemCapability(){return kind()==Industry.Kind.PORT?portItems:kind()==Industry.Kind.BURNER||kind()==Industry.Kind.FABRICATOR||disassembler()||kind()==Industry.Kind.RACK?inventoryHandler:null;}
+    @Override public boolean canReceive(){return !gen()&&!creative()&&(fab()||disassembler()||kind()==Industry.Kind.RACK||kind()==Industry.Kind.CORE);}
     @Override public boolean canExtract(){return gen();}
     @Override public int getEnergyStored(){return creative()?ENERGY_CAP:energy;}
     @Override public int getMaxEnergyStored(){return ENERGY_CAP;}
@@ -199,22 +253,23 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
     void tick(){
         migrateInventory();
         if(kind()==Industry.Kind.PORT){processPort();return;}
-        if(kind()==Industry.Kind.RESEARCH){if(level.getGameTime()%20==0){refreshResearch();if(research.advance())setChanged();}return;}
+        if(disassembler()){tickDisassembler();return;}
+        if(kind()==Industry.Kind.RESEARCH){
+            if(level.getGameTime()%20==0){refreshResearch();if(research.advance()||research.active!=0)setChanged();
+                visual(new Direction[]{Direction.UP,Direction.DOWN},new boolean[]{pcUsers>0||research.active!=0,research.active!=0&&(research.cpu>0||research.instant)});
+            }return;
+        }
         if(isCore()){logistics.tick(this);return;}
         if(kind()==Industry.Kind.RACK){
-            int load=2*(componentCount("tier1_processor")+componentCount("tier1_memory"));
-            active=load>0&&energy>=load;
-            if(active){energy-=load;setChanged();}
-            if(componentCount("creative_processor")>0&&load==0)active=true;
-            int cpu=componentCount("tier1_processor");
-            if(!active||cpu==0)cooled=false;
-            else if(level.getGameTime()%20==0){
-                int need=cpu*COOLANT_PER_CPU;
-                cooled=liquid.getFluidAmount()>=need;
-                if(cooled)liquid.drain(need,FluidAction.EXECUTE);
-            }
-            Direction[] slots={Direction.NORTH,Direction.EAST,Direction.SOUTH,Direction.WEST};
-            boolean[] occupied=new boolean[4];for(int i=0;i<4;i++)occupied[i]=!inventory.getItem(i).isEmpty();
+            int cpu=componentCount("tier1_processor"),memory=componentCount("tier1_memory");
+            boolean requested=level.getGameTime()<=busyUntil&&!thermalPaused;
+            int load=2*(requested?cpu:0)+2*memory+fans();
+            active=cpu+memory+fans()>0&&energy>=Math.max(load,2);
+            if(active&&load>0){energy-=load;setChanged();}
+            if(level.getGameTime()%20==0)thermalSecond(active&&requested&&cpu>0);
+            if(componentCount("creative_processor")>0&&cpu+memory+fans()==0)active=true;
+            Direction[] slots={Direction.NORTH,Direction.EAST,Direction.SOUTH,Direction.WEST,Direction.UP,Direction.DOWN};
+            boolean[] occupied=new boolean[6];for(int i=0;i<6;i++)occupied[i]=!inventory.getItem(i).isEmpty();
             visual(slots,occupied);return;
         }
         if(gen()){
@@ -228,7 +283,7 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
                 int n=ControllerItem.charge(charge,Math.min(80,getEnergyStored()));
                 if(n>0){extractEnergy(n,false);inventory.setChanged();}
             }
-            if(!creative())visual(new Direction[]{Direction.UP},new boolean[]{active});
+            if(!creative()){if(active)burnerVisualTicks=20;else if(burnerVisualTicks>0)burnerVisualTicks--;visual(new Direction[]{Direction.UP},new boolean[]{burnerVisualTicks>0});}
             int budget=creative()?Integer.MAX_VALUE:Math.min(80,energy);
             for(Direction d:Direction.values()){
                 if(budget<=0)break;var dest=worldPosition.relative(d);
@@ -265,6 +320,38 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
                 }
             }
         }
+    }
+    private void tickDisassembler(){
+        ItemStack supply=inventory.getItem(1),out=inventory.getItem(2);
+        if(accepts(kind(),1,supply)){
+            long old=ReservoirItem.amount(supply);int n=(int)Math.min(old,Math.min(128,BUFFER-disassemblyNanites));
+            if(n>0){disassemblyNanites+=n;ReservoirItem.set(supply,old-n);inventory.setChanged();}
+        }
+        if(accepts(kind(),2,out)){
+            int old=ResourceTankItem.amount(out);String id=old==0?feedstock.keySet().stream().findFirst().orElse(""):ResourceTankItem.material(out);
+            int n=unfeed(id,Math.min(64,ResourceTankItem.CAPACITY-old));
+            if(n>0){ResourceTankItem.set(out,id,old+n);inventory.setChanged();}
+        }
+        if(level.getGameTime()%20==0)for(Direction d:Direction.values()){
+            BlockPos p=worldPosition.relative(d);if(!level.hasChunkAt(p))continue;
+            if(level.getBlockEntity(p) instanceof MachineEntity other&&(other.tank()||other.kind()==Industry.Kind.PORT)){
+                if(NANITE_RESOURCE.equals(other.bulkResource()))other.moveBulkTo(this,128);
+                if(!feedstock.isEmpty()&&!other.bulkResource().equals(NANITE_RESOURCE))moveBulkTo(other,64);
+            }
+        }
+        ItemStack in=inventory.getItem(0);active=false;
+        if(accepts(kind(),0,in)&&disassemblyNanites>=10&&energy>=40&&materialTotal()<FAB_MATERIAL_CAP){
+            String id=ResourceTankItem.key(in);
+            if(feedstock.containsKey(id)||feedstock.size()<FAB_TYPES){
+                active=true;
+                if(++progress>=20){
+                    if(feed(id,1)==1){inventory.removeItem(0,1);disassemblyNanites--;energy-=40;}
+                    progress=0;
+                }setChanged();
+            }
+        }
+        if(!active&&progress!=0){progress=0;setChanged();}
+        visual(new Direction[]{Direction.UP},new boolean[]{active});
     }
     void fillReservoir(Player p,ItemStack stack){
         long old=ReservoirItem.amount(stack);
@@ -363,18 +450,24 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
     }
     int insertNanites(int amount){return insertStock(NANITE_RESOURCE,amount,false);}
     // Gray Matter bulk contents remain exact integer nanite/material units, rather than lossy mB conversions.
-    public boolean bulkEndpoint(){return tank()||kind()==Industry.Kind.PORT||fab();}
+    public boolean bulkEndpoint(){return tank()||kind()==Industry.Kind.PORT||fab()||disassembler();}
     String bulkResource(){
         if(fab())return stock>0||creative()?NANITE_RESOURCE:"";
+        if(disassembler())return feedstock.keySet().stream().findFirst().orElse("");
         if(!bulkEndpoint())return "";
         for(var network:networks())for(var c:network.cells())if(!c.resource().isEmpty())return c.resource();
         return "";
     }
     private int bulkAvailable(String id,int max){
         if(fab())return id.equals(NANITE_RESOURCE)?(creative()?max:Math.min(stock,max)):0;
+        if(disassembler())return Math.min(max,feedstock.getOrDefault(id,0));
         return withdrawStock(id,max,true);
     }
     private int acceptBulk(String id,int max,boolean simulate){
+        if(disassembler()){
+            if(!id.equals(NANITE_RESOURCE))return 0;
+            int n=Math.max(0,Math.min(max,BUFFER-disassemblyNanites));if(!simulate&&n>0){disassemblyNanites+=n;setChanged();}return n;
+        }
         if(fab()){
             if(!id.equals("minecraft:coal")&&!id.equals("minecraft:charcoal")&&!id.equals(GrayMatter.ID+":silicon"))return 0;
             if(simulate)return feedstock.containsKey(id)||feedstock.size()<FAB_TYPES?Math.min(max,FAB_MATERIAL_CAP-materialTotal()):0;
@@ -383,6 +476,7 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
         return insertStock(id,max,simulate);
     }
     private int extractBulk(String id,int n){
+        if(disassembler())return unfeed(id,n);
         if(fab()){
             if(!id.equals(NANITE_RESOURCE))return 0;
             if(creative())return n;int amount=Math.min(stock,n);stock-=amount;if(amount>0)setChanged();return amount;
@@ -437,9 +531,10 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
         if(kind()!=Industry.Kind.RESEARCH)return;
         if(research.migrateLegacy())setChanged();
         if(!owner.equals(worldPosition))return;
+        research.instant=racks.stream().anyMatch(rack->rack.componentCount("creative_processor")>0);
         for(var rack:racks){
-            research.instant|=rack.componentCount("creative_processor")>0;
             research.cpu+=rack.processingRate();
+            if(research.active!=0&&!research.instant)rack.busyUntil=level.getGameTime()+21;
         }
     }
     private static List<BlockPos> dataNeighbors(MachineEntity m){
@@ -620,6 +715,7 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
             case CORE -> coreName+" | "+energy+" FE | "+worldPosition.toShortString();
             case CREATIVE_CORE -> coreName+" | all programs available";
             case RESEARCH -> "PC";
+            case DISASSEMBLER -> "Disassembler | "+materialTotal()+" materials | "+disassemblyNanites+" N";
             case RACK -> "Rack | "+componentCount("tier1_processor")+" CPU | "+componentCount("tier1_memory")+" RAM | "+(active?"Powered":"Idle");
             case NANITE_TANK, MATERIAL_TANK, CREATIVE_NANITE_TANK, CREATIVE_MATERIAL_TANK -> "Universal Tank | "+describeNetwork(connected(this));
             case PORT -> {var ns=networks();yield ns.isEmpty()?"Port | No adjacent tank":"Port | "+String.join(" ; ",ns.stream().map(MachineEntity::describeNetwork).toList());}
@@ -650,20 +746,20 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
     }
     @Override public net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket getUpdatePacket(){return tank()?net.minecraft.network.protocol.game.ClientboundBlockEntityDataPacket.create(this):null;}
     @Override protected void saveAdditional(CompoundTag t,HolderLookup.Provider reg){
-        super.saveAdditional(t,reg);if(kind()==Industry.Kind.RESEARCH){t.putBoolean("DriveStorageV1",true);t.put("ResearchMigration",research.saveLegacy());}if(isCore())t.put("Logistics",logistics.save(reg));t.putBoolean("MachineSlotsV2",!needsMigration);t.putString("CoreName",coreName);
+        super.saveAdditional(t,reg);if(kind()==Industry.Kind.RESEARCH){t.putBoolean("DriveStorageV1",true);t.put("ResearchMigration",research.saveLegacy());t.putInt("ResearchRemainder",research.computeRemainder);}if(isCore())t.put("Logistics",logistics.save(reg));t.putBoolean("MachineSlotsV2",!needsMigration);t.putString("CoreName",coreName);
         CompoundTag feed=new CompoundTag();feedstock.forEach(feed::putInt);t.put("Feedstock",feed);
-        for(int i=0;i<9;i++)t.put("Recovery"+i,recovery.getItem(i).saveOptional(reg));t.putInt("Energy",energy);t.putInt("Burn",burn);t.putInt("Progress",progress);t.putInt("Tin",tin);t.putInt("Stock",stock);t.putString("Material",material);t.put("Liquid",liquid.writeToNBT(reg,new CompoundTag()));
+        for(int i=0;i<9;i++)t.put("Recovery"+i,recovery.getItem(i).saveOptional(reg));t.putInt("Energy",energy);t.putInt("Burn",burn);t.putInt("Progress",progress);t.putInt("Tin",tin);t.putInt("Stock",stock);t.putInt("DisassemblyNanites",disassemblyNanites);if(kind()==Industry.Kind.RACK){t.putDouble("RackHeat",heat);t.putInt("RackWarmup",warmup);t.putInt("ThermalMode",thermalMode);t.putBoolean("ThermalPaused",thermalPaused);}t.putString("Material",material);t.put("Liquid",liquid.writeToNBT(reg,new CompoundTag()));
         for(int i=0;i<9;i++)t.put("Slot"+i,inventory.getItem(i).saveOptional(reg));
     }
     @Override protected void loadAdditional(CompoundTag t,HolderLookup.Provider reg){
         super.loadAdditional(t,reg);
         if(t.getBoolean("TankVisual")){syncedTankFill=Math.clamp(t.getInt("Fill"),0,64);syncedTankKey=t.getString("Resource");return;}
-        if(kind()==Industry.Kind.RESEARCH)research.loadLegacy(t.getCompound(t.getBoolean("DriveStorageV1")?"ResearchMigration":"Research"));if(isCore())logistics.load(t.getCompound("Logistics"),reg);
+        if(kind()==Industry.Kind.RESEARCH){research.loadLegacy(t.getCompound(t.getBoolean("DriveStorageV1")?"ResearchMigration":"Research"));research.computeRemainder=Math.clamp(t.getInt("ResearchRemainder"),0,5999);}if(isCore())logistics.load(t.getCompound("Logistics"),reg);
         needsMigration=!t.getBoolean("MachineSlotsV2")&&slotCount(kind())>0;
         String saved=t.getString("CoreName");if(!saved.isBlank())coreName=saved.substring(0,Math.min(24,saved.length()));
         feedstock.clear();CompoundTag feed=t.getCompound("Feedstock");for(String id:feed.getAllKeys())feed(id,Math.max(0,feed.getInt(id)));
         for(int i=0;i<9;i++)recovery.setItem(i,ItemStack.parseOptional(reg,t.getCompound("Recovery"+i)));energy=Math.clamp(t.getInt("Energy"),0,ENERGY_CAP);burn=Math.clamp(t.getInt("Burn"),0,1600);progress=Math.clamp(t.getInt("Progress"),0,FAB_TICKS);tin=Math.clamp(t.getInt("Tin"),0,TIN_CAP);
-        material=t.getString("Material");liquid.readFromNBT(reg,t.getCompound("Liquid"));cooled=false;
+        disassemblyNanites=Math.clamp(t.getInt("DisassemblyNanites"),0,BUFFER);material=t.getString("Material");liquid.readFromNBT(reg,t.getCompound("Liquid"));heat=Math.clamp(t.getDouble("RackHeat"),0,100);warmup=Math.clamp(t.getInt("RackWarmup"),0,ThermalModel.WARMUP);thermalMode=Math.clamp(t.getInt("ThermalMode"),0,2);thermalPaused=t.getBoolean("ThermalPaused");
         if(tank()){
             // v0.6.6 nanite tanks stored stock with an empty Material field.
             if(t.getInt("Stock")>0&&material.isEmpty())material=NANITE_RESOURCE;

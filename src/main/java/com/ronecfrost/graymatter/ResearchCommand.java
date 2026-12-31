@@ -20,6 +20,7 @@ public record ResearchCommand(int action,int project,String drive,String name) i
         var machine=menu.machine;boolean table=menu.kind==Industry.Kind.RESEARCH;if(!table&&!machine.isCore())return;
         machine.refreshResearch();var r=machine.research;String status="";var tablet=ControllerItem.findTablet(p);
         if(msg.action==5){status=r.rename(msg.drive,msg.name)?"Drive renamed":"Invalid or duplicate drive name";}
+        else if(msg.action==10){if(!table)return;status="Uploaded "+r.uploadMaterials(tablet,msg.drive)+" new discoveries";}
         else if(msg.action!=0){
             if(msg.project<0||msg.project>=ResearchProject.values().length)return;
             var project=ResearchProject.values()[msg.project];if(!project.available())return;
@@ -35,7 +36,7 @@ public record ResearchCommand(int action,int project,String drive,String name) i
             }
         }
         if(msg.action!=0)machine.setChanged();
-        PacketDistributor.sendToPlayer(p,new ResearchSnapshot(menu.containerId,r.completed,r.active,r.progress.clone(),r.cpu,r.capacity,r.used(),r.racks,r.instant,r.unlimited,ControllerItem.programs(tablet),!tablet.isEmpty(),status,r.snapshot(),ControllerItem.storageCapacity(tablet)));
+        PacketDistributor.sendToPlayer(p,new ResearchSnapshot(menu.containerId,r.completed,r.active,r.progress.clone(),r.cpu,r.capacity,r.used(),r.racks,r.instant,r.unlimited,ControllerItem.programs(tablet),!tablet.isEmpty(),status,r.snapshot(),ControllerItem.storageCapacity(tablet),r.materials()));
     });}
 }
 

@@ -91,6 +91,12 @@ public class MachineBlock extends Block implements EntityBlock {
                     BlockItem.setBlockEntityData(drop,Industry.ENTITY.get(),m.saveWithoutMetadata(builder.getLevel().registryAccess()));
             }
         }
+        if(kind==Industry.Kind.DISASSEMBLER&&builder.getOptionalParameter(net.minecraft.world.level.storage.loot.parameters.LootContextParams.BLOCK_ENTITY) instanceof MachineEntity m){
+            var tag=m.saveWithoutMetadata(builder.getLevel().registryAccess());
+            for(int i=0;i<9;i++){tag.remove("Slot"+i);tag.remove("Recovery"+i);}
+            tag.putInt("Progress",0);
+            for(var drop:drops)if(drop.is(asItem()))BlockItem.setBlockEntityData(drop,Industry.ENTITY.get(),tag);
+        }
         return drops;
     }
     @Override protected void onRemove(BlockState s,Level level,BlockPos pos,BlockState next,boolean moving){

@@ -1,8 +1,12 @@
 {
-  "parent": "minecraft:block/cube_bottom_top",
+  "parent": "minecraft:block/cube",
   "textures": {
-    "side": "graymatter:block/research_table_side",
-    "top": "graymatter:block/research_table_top",
-    "bottom": "graymatter:block/server_rack_shell"
+    "particle": "graymatter:block/pc_side",
+    "north": "graymatter:block/pc_front_off",
+    "south": "graymatter:block/pc_back",
+    "east": "graymatter:block/pc_side",
+    "west": "graymatter:block/pc_side",
+    "up": "graymatter:block/pc_top",
+    "down": "graymatter:block/server_rack_shell"
   }
 }

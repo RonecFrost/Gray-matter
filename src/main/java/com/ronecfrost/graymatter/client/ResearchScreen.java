@@ -15,7 +15,7 @@ import static com.ronecfrost.graymatter.ResearchProject.*;
 
 /** Original desktop shell and a single, spatial research atlas. Research state comes from real drives. */
 public final class ResearchScreen extends AbstractContainerScreen<MachineMenu> {
-    private enum View { DESKTOP, RESEARCH, SETTINGS, DIAGNOSTICS }
+    private enum View { DESKTOP, RESEARCH, SETTINGS, DIAGNOSTICS, MATERIALS }
     private record Node(String label,int x,int y,int size,ResearchProject... ranks){}
     private static final Node FOUNDATION=new Node("Foundations",0,0,50);
     private static final List<Node> NODES=List.of(
@@ -54,11 +54,12 @@ public final class ResearchScreen extends AbstractContainerScreen<MachineMenu> {
         new Node("Relays",130,368,34,NETWORK_2),
         new Node("Advanced logistics",260,368,34,LOGISTICS_2)
     );
-    private static final String[] APPS={"Research","Files","Diagnostics","Settings"};
-    private static final Item[] ICONS={Items.BOOK,Items.CHEST,Items.COMPARATOR,Items.REDSTONE};
+    private static final String[] APPS={"Research","Files","Diagnostics","Settings","Materials"};
+    private static final Item[] ICONS={Items.BOOK,Items.CHEST,Items.COMPARATOR,Items.REDSTONE,Items.SPYGLASS};
     private View view=View.DESKTOP;
     private ResearchSnapshot state;
     private Node selected=FOUNDATION;
+    private int materialPage;
     private int rank,clock,x,y,w,h,mapX,mapY,mapW,mapH,dragIcon=-1,lastIcon=-1;
     private long lastClick;
     private double panX,panY,zoom=.5,downX,downY;
@@ -76,7 +77,7 @@ public final class ResearchScreen extends AbstractContainerScreen<MachineMenu> {
         }
     }
     private void open(View v){view=v;message="";rebuildWidgets();}
-    private void app(int i){switch(i){case 0->open(View.RESEARCH);case 1->minecraft.setScreen(new DriveScreen(menu,this,driveId));case 2->open(View.DIAGNOSTICS);case 3->open(View.SETTINGS);}}
+    private void app(int i){switch(i){case 0->open(View.RESEARCH);case 1->minecraft.setScreen(new DriveScreen(menu,this,driveId));case 2->open(View.DIAGNOSTICS);case 3->open(View.SETTINGS);case 4->open(View.MATERIALS);}}
     private Button button(String t,int bx,int by,int bw,int bh,Runnable r){return addRenderableWidget(TechUi.button(Component.literal(t),b->r.run()).bounds(bx,by,bw,bh).build());}
     @Override protected void init(){
         imageWidth=Math.max(180,width-12);imageHeight=Math.max(150,height-12);
@@ -84,10 +85,15 @@ public final class ResearchScreen extends AbstractContainerScreen<MachineMenu> {
         run=install=drive=previous=next=null;search=null;
         button("Close",x+w-55,y+h-23,48,18,this::onClose);
         if(view==View.DESKTOP){
-            for(int i=0;i<APPS.length;i++){int n=i;button(APPS[i],x+7+i*Math.max(33,Math.min(66,(w-70)/4)),y+h-23,Math.max(31,Math.min(64,(w-70)/4)),18,()->app(n));}
+            for(int i=0;i<APPS.length;i++){int n=i;button(APPS[i],x+7+i*Math.max(20,Math.min(66,(w-70)/5)),y+h-23,Math.max(18,Math.min(64,(w-70)/5)),18,()->app(n));}
         }else{
             button("Desktop",x+7,y+h-23,65,18,()->open(View.DESKTOP));
             if(view==View.SETTINGS)button(DesktopPreferences.crt()?"CRT effect: ON":"CRT effect: OFF",x+15,y+59,Math.min(170,w-30),22,()->{DesktopPreferences.crt(!DesktopPreferences.crt());rebuildWidgets();});
+            if(view==View.MATERIALS){
+                button("Upload tablet",x+8,y+28,100,18,()->send(10,0));
+                button("<",x+w-56,y+28,22,18,()->materialPage=Math.max(0,materialPage-1));
+                button(">",x+w-30,y+28,22,18,()->materialPage++);
+            }
             if(view==View.RESEARCH){
                 int side=Math.min(174,Math.max(112,w/3));
                 mapX=x+7;mapY=y+48;mapW=w-side-20;mapH=h-80;
@@ -156,7 +162,7 @@ public final class ResearchScreen extends AbstractContainerScreen<MachineMenu> {
     @Override public void renderBackground(GuiGraphics g,int mx,int my,float partial){g.fill(0,0,width,height,0x84070c13);renderBg(g,partial,mx,my);}
     @Override protected void renderBg(GuiGraphics g,float partial,int mx,int my){
         TechUi.panel(g,x,y,w,h);
-        text(g,"GRAY MATTER  /  "+switch(view){case DESKTOP->"WORKSTATION";case RESEARCH->"RESEARCH ATLAS";case SETTINGS->"SETTINGS";case DIAGNOSTICS->"DIAGNOSTICS";},x+8,y+8,w-16,TechUi.ACCENT);
+        text(g,"GRAY MATTER  /  "+switch(view){case DESKTOP->"WORKSTATION";case RESEARCH->"RESEARCH ATLAS";case SETTINGS->"SETTINGS";case DIAGNOSTICS->"DIAGNOSTICS";case MATERIALS->"MATERIAL DATABASE";},x+8,y+8,w-16,TechUi.ACCENT);
         if(view==View.DESKTOP){
             g.fillGradient(x+2,y+30,x+w-2,y+h-28,0xff152e3b,0xff08151e);
             for(int n=0;n<7;n++){int off=n*19;line(g,x+w/2+off,y+31,x+w-3,y+h/2+off/3,0xff204653);line(g,x+w/2+off,y+31,x+w/2+off-35,y+77,0xff204653);}
@@ -175,10 +181,16 @@ public final class ResearchScreen extends AbstractContainerScreen<MachineMenu> {
             text(g,"Saved locally. Default: off.",x+15,y+100,w-30,TechUi.MUTED);
         }else if(view==View.DIAGNOSTICS){
             String[] rows=state==null?new String[]{"Scanning connected hardware..."}:new String[]{
-                "Connected racks: "+state.racks(),"Physical drives: "+state.drives().size(),"Compute: "+(state.instant()?"Instant":state.cpu()+" RU/s"),
+                "Connected racks: "+state.racks(),"Physical drives: "+state.drives().size(),"Compute: "+(state.instant()?"Instant":String.format(Locale.ROOT,"%.2f RU/min",state.cpu()*ResearchProject.efficiency(bits())/100.0)),
                 "Optimization: "+ResearchProject.efficiency(bits())+"%","Storage: "+MemorySize.format(state.used())+" / "+MemorySize.format(state.unlimited()?Long.MAX_VALUE:state.capacity()),
                 "Active simulations: "+Long.bitCount(state.active()),"Stored programs: "+Long.bitCount(bits())};
             for(int i=0;i<rows.length;i++)text(g,rows[i],x+16,y+40+i*15,w-30,TechUi.TEXT);
+        }else if(view==View.MATERIALS){
+            var materials=state==null?List.<String>of():state.materials();
+            int rows=Math.max(1,(h-86)/12);materialPage=Math.clamp(materialPage,0,Math.max(0,(materials.size()-1)/rows));
+            text(g,materials.size()+" discoveries on connected drives",x+8,y+49,w-16,TechUi.MUTED);
+            for(int i=0;i<rows&&materialPage*rows+i<materials.size();i++)text(g,materials.get(materialPage*rows+i),x+8,y+62+12*i,w-16,TechUi.TEXT);
+            text(g,message,x+80,y+h-19,w-140,TechUi.ACCENT);
         }else drawMap(g,mx,my);
     }
     private void drawMap(GuiGraphics g,int mx,int my){
@@ -220,7 +232,7 @@ public final class ResearchScreen extends AbstractContainerScreen<MachineMenu> {
         }
         if(!message.isBlank())text(g,message,x+80,y+h-18,w-141,TechUi.AMBER);
         else text(g,"Drag map  |  Scroll zoom  |  "+Math.round(zoom*100)+"%",x+80,y+h-18,w-141,TechUi.MUTED);
-        if(state!=null)text(g,(state.instant()?"Instant":state.cpu()+" RU/s")+" | "+MemorySize.format(state.used())+" / "+MemorySize.format(state.unlimited()?Long.MAX_VALUE:state.capacity()),mapX,y+15,mapW,TechUi.MUTED);
+        if(state!=null)text(g,(state.instant()?"Instant":String.format(Locale.ROOT,"%.2f RU/min",state.cpu()*ResearchProject.efficiency(bits())/100.0))+" | "+MemorySize.format(state.used())+" / "+MemorySize.format(state.unlimited()?Long.MAX_VALUE:state.capacity()),mapX,y+15,mapW,TechUi.MUTED);
     }
     private void edge(GuiGraphics g,Node a,Node b,Set<String> edges){
         if(!edges.add(a.label+"|"+b.label))return;

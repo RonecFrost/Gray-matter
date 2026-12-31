@@ -74,9 +74,11 @@ final class ResearchState {
         recount();
     }
     boolean advance(){
-        if(active==0||cpu<=0&&!instant){computeRemainder=0;return false;}
+        if(active==0){computeRemainder=0;return false;}
+        if(cpu<=0&&!instant)return false;
         long scaled=(long)cpu*ResearchProject.efficiency(completed)+computeRemainder;
-        int effective=(int)Math.min(Integer.MAX_VALUE,scaled/100);computeRemainder=(int)(scaled%100);
+        int effective=(int)Math.min(Integer.MAX_VALUE,scaled/6000);computeRemainder=(int)(scaled%6000);
+        if(effective==0&&!instant)return false;
         List<ResearchProject> jobs=new ArrayList<>();for(var p:ResearchProject.values())if((active&p.bit())!=0)jobs.add(p);
         int count=jobs.size(),base=effective/count,extra=effective%count;boolean changed=false;
         for(int i=0;i<count;i++){
@@ -88,6 +90,16 @@ final class ResearchState {
         }
         cursor=(cursor+Math.max(1,extra))%count;
         if(changed)recount();return changed;
+    }
+    int uploadMaterials(ItemStack tablet,String id){
+        var source=MaterialScans.entries(tablet);if(source.isEmpty())return 0;
+        Drive target=id.isBlank()?(drives.isEmpty()?null:drives.getFirst()):drive(id);
+        if(target==null)return 0;
+        int added=MaterialScans.merge(target.stack(),source);if(added>0)target.rack().inventory.setChanged();return added;
+    }
+    List<String> materials(){
+        var ids=new TreeSet<String>();for(var d:drives){ids.addAll(MaterialScans.entries(d.stack()));if(ids.size()>=1024)break;}
+        return ids.stream().limit(1024).toList();
     }
     boolean importProgram(ResearchProject p,String id){
         if(!p.available())return false;var d=choose(p,id);if(d==null)return false;
