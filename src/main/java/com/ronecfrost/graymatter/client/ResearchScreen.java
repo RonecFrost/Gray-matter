@@ -17,7 +17,7 @@ import static com.ronecfrost.graymatter.ResearchProject.*;
 public final class ResearchScreen extends AbstractContainerScreen<MachineMenu> {
     private enum View { DESKTOP, RESEARCH, SETTINGS, DIAGNOSTICS, MATERIALS }
     private record Node(String label,int x,int y,int size,ResearchProject... ranks){}
-    private static final Node FOUNDATION=new Node("Foundations",0,0,50);
+    private static final Node FOUNDATION=new Node("Tier 1",0,0,50);
     private static final List<Node> NODES=List.of(
         FOUNDATION,
         new Node("Build",-158,-78,46,BUILD,BUILD_LINE,BUILD_PLANE,BUILD_CUBOID),

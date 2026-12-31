@@ -25,18 +25,18 @@ public final class RouteEndpointsScreen extends Screen {
         return addRenderableWidget(TechUi.button(Component.literal(caption),b->action.run()).bounds(bx,by,bw,bh).build());
     }
     private void request(){PacketDistributor.sendToServer(LogisticsCommand.simple(0,0));}
-    private List<RouteDraft.Port> ports(){return draft.ports(input);}
+    private List<RouteDraft.Port> ports(){return draft.connectionNetwork()?draft.connectionPoints():draft.ports(input);}
     private int lastPage(){return Math.max(0,(ports().size()-1)/Math.max(1,rows));}
     private RouteDraft.Port row(int i){int n=page*rows+i;return n<ports().size()?ports().get(n):null;}
     private LogisticsSnapshot.EndpointInfo info(RouteDraft.Port port){
-        if(state!=null)for(var e:state.endpoints())if(e.input()==input&&e.pos().equals(port.pos())&&e.face()==port.face())return e;
+        if(state!=null)for(var e:state.endpoints())if((draft.connectionNetwork()||e.input()==input)&&e.pos().equals(port.pos())&&e.face()==port.face())return e;
         return null;
     }
     private void switchSide(boolean value){input=value;page=0;message="";}
     private void edit(int action,int i){
         var port=row(i);if(port==null||waiting||state==null||!state.editable())return;
         waiting=true;openingSlots=action==24;message=openingSlots?"Opening slots...":"Removing endpoint...";
-        PacketDistributor.sendToServer(LogisticsCommand.endpointEdit(action,input,port.pos(),port.face(),draft.editingId()));
+        PacketDistributor.sendToServer(LogisticsCommand.endpointEdit(action,draft.connectionNetwork()?draft.contains(true,port.pos(),port.face()):input,port.pos(),port.face(),draft.editingId()));
     }
     void receive(LogisticsSnapshot response){
         state=response;draft=response.draft();page=Math.clamp(page,0,lastPage());
@@ -79,10 +79,10 @@ public final class RouteEndpointsScreen extends Screen {
         TechUi.window(g,width,height,x,y,w,h);
         g.drawCenteredString(font,"ROUTE ENDPOINTS",x+w/2,y+13,TechUi.ACCENT);
         boolean canEdit=!waiting&&state!=null&&state.editable()&&!state.core().isEmpty(),item=ConduitType.of(draft.filter())==ConduitType.ITEMS;
-        inputs.setMessage(Component.literal("Inputs "+draft.inputs().size()+"/"+RouteDraft.MAX_PORTS));
-        outputs.setMessage(Component.literal("Outputs "+draft.outputs().size()+"/"+RouteDraft.MAX_PORTS));
+        inputs.setMessage(Component.literal(draft.connectionNetwork()?"Points "+draft.connectionPoints().size():"Inputs "+draft.inputs().size()+(draft.tube()&&item?"/8":"")));
+        outputs.setMessage(Component.literal("Outputs "+draft.outputs().size()+(!draft.tube()?"/1":"")));outputs.visible=!draft.connectionNetwork();
         inputs.active=!waiting&&!input;outputs.active=!waiting&&input;back.active=!waiting;
-        add.active=canEdit&&!(input&&draft.request())&&ports().size()<RouteDraft.MAX_PORTS;
+        add.active=canEdit&&!(input&&draft.request())&&ports().size()<(draft.connectionNetwork()?RouteDraft.MAX_PORTS:draft.endpointLimit(input));
         page=Math.clamp(page,0,lastPage());previous.active=!waiting&&page>0;next.active=!waiting&&page<lastPage();
         for(int i=0;i<rows;i++){
             var port=row(i);Button removeButton=remove.get(i),slotButton=slots.get(i);

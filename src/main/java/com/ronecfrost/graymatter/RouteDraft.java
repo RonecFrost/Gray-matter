@@ -5,7 +5,7 @@ import java.util.*;
 
 /** One saved program has independent lists of endpoint faces and capability-relative slots. */
 public record RouteDraft(List<Port> inputs,List<Port> outputs,String filter,int batch,int target,int reserve,boolean tube,int speed,boolean request,int editingId,String name,int folder,boolean isolated,List<BlockPos> waypoints){
-    public static final int MAX_PORTS=8,MAX_WAYPOINTS=16;
+    public static final int MAX_PORTS=512,ITEM_INPUT_LIMIT=8,MAX_WAYPOINTS=16;
     public RouteDraft(List<Port> inputs,List<Port> outputs,String filter,int batch,int target,int reserve,boolean tube,int speed,boolean request,int editingId,String name,int folder,boolean isolated){this(inputs,outputs,filter,batch,target,reserve,tube,speed,request,editingId,name,folder,isolated,List.of());}
     public record Face(BlockPos pos,Direction face){}
     public record Port(BlockPos pos,Direction face,int slot,boolean pump){public Port(BlockPos pos,Direction face,int slot){this(pos,face,slot,false);}}
@@ -18,6 +18,17 @@ public record RouteDraft(List<Port> inputs,List<Port> outputs,String filter,int 
         this(source==null?List.of():List.of(new Port(source,sourceFace,sourceSlot)),output==null?List.of():List.of(new Port(output,outputFace,outputSlot)),filter,batch,target,reserve,tube,speed,request,editingId,name,folder,false);
     }
     public List<Port> ports(boolean input){return input?inputs:outputs;}
+    public boolean connectionNetwork(){var t=ConduitType.of(filter);return tube&&(t==ConduitType.POWER||t==ConduitType.DATA);}
+    public List<Port> connectionPoints(){var p=new ArrayList<Port>(inputs);p.addAll(outputs);return List.copyOf(p);}
+    public int endpointLimit(boolean input){return !tube&&!input?1:tube&&input&&ConduitType.of(filter)==ConduitType.ITEMS?ITEM_INPUT_LIMIT:MAX_PORTS;}
+    public RouteDraft toggleConnection(BlockPos pos,Direction face){
+        var p=new ArrayList<>(connectionPoints());
+        if(!p.removeIf(v->v.pos().equals(pos)&&v.face()==face)&&p.size()<MAX_PORTS)p.add(new Port(pos,face,-1));
+        return new RouteDraft(p.isEmpty()?List.of():List.of(p.getFirst()),p.size()<2?List.of():p.subList(1,p.size()),filter,batch,target,reserve,tube,speed,request,editingId,name,folder,isolated,waypoints);
+    }
+    public RouteDraft removeConnection(BlockPos pos,Direction face){return connectionPoints().stream().anyMatch(v->v.pos().equals(pos)&&v.face()==face)?toggleConnection(pos,face):this;}
+    public boolean validEndpointCounts(){return connectionNetwork()?connectionPoints().size()>=2&&connectionPoints().size()<=MAX_PORTS:inputs.size()<=endpointLimit(true)&&outputs.size()<=endpointLimit(false);}
+
     public BlockPos source(){return inputs.isEmpty()?null:inputs.getFirst().pos();}
     public BlockPos output(){return outputs.isEmpty()?null:outputs.getFirst().pos();}
     public Direction sourceFace(){return inputs.isEmpty()?Direction.UP:inputs.getFirst().face();}
@@ -59,7 +70,7 @@ public record RouteDraft(List<Port> inputs,List<Port> outputs,String filter,int 
     public RouteDraft addWaypoint(BlockPos p){var nodes=new ArrayList<>(waypoints);if(nodes.size()<MAX_WAYPOINTS&&!nodes.contains(p))nodes.add(p);return withWaypoints(nodes);}
     public RouteDraft removeWaypoint(int index){var nodes=new ArrayList<>(waypoints);if(index<0)index=nodes.size()-1;if(index>=0&&index<nodes.size())nodes.remove(index);return withWaypoints(nodes);}
     static List<BlockPos> loadWaypoints(CompoundTag t){return Arrays.stream(t.getLongArray("Waypoints")).limit(MAX_WAYPOINTS).mapToObj(BlockPos::of).distinct().toList();}
-    public boolean hasWork(){return !waypoints.isEmpty()||editingId>0||!inputs.isEmpty()||!outputs.isEmpty()||!filter.equals("*")||!name.isBlank();}
+    public boolean hasWork(){return tube||!waypoints.isEmpty()||editingId>0||!inputs.isEmpty()||!outputs.isEmpty()||!filter.equals("*")||!name.isBlank();}
     static ListTag savePorts(List<Port> ports){var list=new ListTag();for(var p:ports){var t=new CompoundTag();t.putLong("Pos",p.pos().asLong());t.putInt("Face",p.face().get3DDataValue());t.putInt("Slot",p.slot());t.putBoolean("Pump",p.pump());list.add(t);}return list;}
     static List<Port> loadPorts(CompoundTag t,String key){
         List<Port> result=new ArrayList<>();Set<Face> seen=new HashSet<>();var list=t.getList(key,Tag.TAG_COMPOUND);

@@ -131,6 +131,11 @@ public final class ClientEvents {
             }
             SelectionXray.render(event.getPoseStack().last().pose(),event.getCamera().getPosition(),outlines);
         }
+        if(holding&&!ConnectionSelectorScreen.highlights(mc).isEmpty()){
+            var selected=new ArrayList<SelectionXray.Outline>();
+            for(var pos:ConnectionSelectorScreen.highlights(mc))if(pos.distSqr(mc.player.blockPosition())<=128*128)selected.add(new SelectionXray.Outline(new AABB(pos).inflate(.015),.9f,.8f,.25f,.85f,false));
+            SelectionXray.render(event.getPoseStack().last().pose(),event.getCamera().getPosition(),selected);
+        }
         if(holding&&LogisticsScreen.machineSelection()){
             var target=LogisticsScreen.machineTarget(mc);
             if(target!=null){var state=mc.level.getBlockState(target);boolean valid=ConstructionSpace.open(state)||state.is(GrayMatter.PUMP.get())||state.is(GrayMatter.MATERIAL.get());

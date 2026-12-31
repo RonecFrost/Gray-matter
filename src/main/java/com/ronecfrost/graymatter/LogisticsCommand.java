@@ -28,9 +28,13 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
     }
     private static void send(ServerPlayer p,MachineEntity core,boolean edit,String status,RouteDraft draft){send(p,core,edit,status,draft,null);}
     private static void send(ServerPlayer p,MachineEntity core,boolean edit,String status,RouteDraft draft,LogisticsSnapshot.Inspect inspect){
+        sendSelection(p,core,edit,status,draft,core==null?List.of():core.logistics.lines,null,inspect);
+    }
+    private static void sendSelection(ServerPlayer p,MachineEntity core,boolean edit,String status,RouteDraft draft,List<CoreLogistics.Line> lines,CoreLogistics.Line selected){sendSelection(p,core,edit,status,draft,lines,selected,null);}
+    private static void sendSelection(ServerPlayer p,MachineEntity core,boolean edit,String status,RouteDraft draft,List<CoreLogistics.Line> lines,CoreLogistics.Line selected,LogisticsSnapshot.Inspect inspect){
         List<LogisticsSnapshot.Entry> entries=new ArrayList<>();
-        if(core!=null)for(var line:core.logistics.lines)entries.add(new LogisticsSnapshot.Entry(line.id,line.from.pos(),line.to.pos(),line.filter,line.batch,line.target,line.reserve,line.enabled,line.pendingEdit!=null?"Edit pending":line.status,line.tube,line.speed,line.request,line.from.face(),line.from.slot(),line.to.face(),line.to.slot(),line.displayName(),line.folder,line.deleting||line.switching||line.pendingEdit!=null,line.inputs.size(),line.outputs.size(),line.isolated));
-        PacketDistributor.sendToPlayer(p,new LogisticsSnapshot(core==null?"":core.coreName(),core==null?0:core.getEnergyStored(),edit,entries,status,draft,unlocked(p,core,ResearchProject.NANOTUBES),unlocked(p,core,ResearchProject.REQUESTS),inspect,unlocked(p,core,ResearchProject.FILE_MANAGEMENT),core==null?List.of():core.logistics.folders.list(),utilityMask(p,core),describeEndpoints(p,core,draft)));
+        for(var line:lines)entries.add(new LogisticsSnapshot.Entry(line.id,line.from.pos(),line.to.pos(),line.filter,line.batch,line.target,line.reserve,line.enabled,line.pendingEdit!=null?"Edit pending":line.status,line.tube,line.speed,line.request,line.from.face(),line.from.slot(),line.to.face(),line.to.slot(),line.displayName(),line.folder,line.deleting||line.switching||line.pendingEdit!=null,line.inputs.size(),line.outputs.size(),line.isolated));
+        PacketDistributor.sendToPlayer(p,new LogisticsSnapshot(core==null?"":core.coreName(),core==null?0:core.getEnergyStored(),edit,entries,status,draft,unlocked(p,core,ResearchProject.NANOTUBES),unlocked(p,core,ResearchProject.REQUESTS),inspect,unlocked(p,core,ResearchProject.FILE_MANAGEMENT),core==null?List.of():core.logistics.folders.list(),utilityMask(p,core),describeEndpoints(p,core,draft),selected==null?0:selected.id,selected==null?List.of():selected.tubeCells));
     }
     private static List<LogisticsSnapshot.EndpointInfo> describeEndpoints(ServerPlayer p,MachineEntity core,RouteDraft draft){
         if(core==null)return List.of();
@@ -74,10 +78,27 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
             send(p,core,true,result,ControllerItem.draft(tablet,p.level()));return;
         }
         if(core==null){send(p,null,false,"Connect to an in-range core",RouteDraft.EMPTY);return;}
+        if(msg.action==30||msg.action==31){
+            var lines=core.logistics;boolean editable=lines.canEdit(p.getUUID());
+            if(!CoreLogistics.range(core,msg.from)||!p.level().hasChunkAt(msg.from)||p.distanceToSqr(net.minecraft.world.phys.Vec3.atCenterOf(msg.from))>25*25||!p.mayUseItemAt(msg.from,msg.fromFace,tablet)||!(p.level().getBlockEntity(msg.from) instanceof TubeSegmentEntity segment)){
+                send(p,core,false,"Select a conduit belonging to the linked core",ControllerItem.draft(tablet,p.level()));return;
+            }
+            var matches=lines.lines.stream().filter(v->v.tube&&segment.owns(core.getBlockPos(),v.tubeToken)&&v.tubeCells.contains(msg.from)).toList();
+            var chosen=matches.stream().filter(v->v.id==msg.id).findFirst().orElse(matches.isEmpty()?null:matches.getFirst());
+            if(msg.action==31){if(editable&&chosen!=null&&chosen.id==msg.id){lines.remove(core,chosen);core.setChanged();send(p,core,editable,"Reclamation requested",ControllerItem.draft(tablet,p.level()));}else send(p,core,false,"Connection unavailable or not owned",ControllerItem.draft(tablet,p.level()));return;}
+            sendSelection(p,core,editable,chosen==null?"No connection on linked core":"Connection selected",ControllerItem.draft(tablet,p.level()),matches,chosen);return;
+        }
         if(!unlocked(p,core,ResearchProject.LOGISTICS)){send(p,core,false,"Research and install Logistics first",RouteDraft.EMPTY);return;}
         var l=core.logistics;boolean edit=l.canEdit(p.getUUID());String status="";
         RouteDraft draft=ControllerItem.draft(tablet,p.level());
-        if(msg.action>=16&&msg.action<=21){
+        if(msg.action==32){
+            var kinds=ConduitType.values();
+            if(!edit)status="Only the core owner can configure routes";
+            else if(draft.hasWork())status="Resume or clear the saved draft first";
+            else if(msg.id<0||msg.id>=kinds.length)status="Unknown connection type";
+            else if(!unlocked(p,core,kinds[msg.id].research()))status="Research and install "+kinds[msg.id].research().label+" first";
+            else{var kind=kinds[msg.id];draft=RouteDraft.EMPTY.settings(kind==ConduitType.ITEMS?"*":kind.token,16,0,0,true,40,false).inFolder(unlocked(p,core,ResearchProject.FILE_MANAGEMENT)&&l.folders.exists(msg.target)?msg.target:0);ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();status="Draft ready";}
+        }else if(msg.action>=16&&msg.action<=21){
             boolean unlocked=unlocked(p,core,ResearchProject.FILE_MANAGEMENT);
             if(!edit)status="Only the core owner can configure routes";
             else if(msg.action==16){
@@ -114,7 +135,7 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
             else if(msg.id<1||msg.id>2||msg.target!=draft.editingId())status="Draft changed; reopen endpoint manager";
             else if(!draft.contains(input,msg.from,msg.fromFace))status="Endpoint is no longer selected";
             else{
-                draft=msg.action==23?draft.remove(input,msg.from,msg.fromFace):draft.focusPosition(input,msg.from,msg.fromFace);
+                draft=msg.action==23?(draft.connectionNetwork()?draft.removeConnection(msg.from,msg.fromFace):draft.remove(input,msg.from,msg.fromFace)):draft.focusPosition(input,msg.from,msg.fromFace);
                 ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();
                 status=msg.action==23?(input?"Input removed":"Output removed"):"Endpoint focused";
             }
@@ -142,13 +163,14 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
             else{draft=draft.slot(input,msg.fromFace,slot);ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();status="Slot selected";}
         }else if(msg.action==13||msg.action==14){
             if(!edit)status="Only the core owner can configure routes";
+            else if(draft.editingId()==0)status="Filters are reserved for future logistics research";
             else if(msg.action==13&&(msg.id<0||msg.id>=p.getInventory().getContainerSize()||p.getInventory().getItem(msg.id).isEmpty()))status="Carry an item to set a filter";
             else{String filter=msg.action==14?"*":net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(p.getInventory().getItem(msg.id).getItem()).toString();
                 draft=draft.filter(filter);ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();status="Filter selected";}
         }else if(msg.action==4||msg.action==5){
             boolean input=msg.action==4;var type=ConduitType.of(draft.filter());
             var e=new CoreLogistics.Endpoint(msg.from,msg.fromFace);
-            boolean selected=draft.contains(input,e.pos(),e.face());
+            boolean neutral=draft.connectionNetwork();boolean selected=neutral?draft.connectionPoints().stream().anyMatch(v->v.pos().equals(e.pos())&&v.face()==e.face()):draft.contains(input,e.pos(),e.face());
             if(!edit)status="Only the core owner can configure routes";
             else if(input&&draft.request())status="Request mode searches for inputs automatically";
             else if(input&&type==ConduitType.LIQUID&&p.level().hasChunkAt(msg.from)&&p.level().getBlockState(msg.from).is(net.minecraft.world.level.block.Blocks.WATER)){
@@ -156,9 +178,9 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
                 draft=result.draft();status=result.status();ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();
             }
             else if(!selected&&!endpoint(p,core,e,tablet,true,type,input))status=type==ConduitType.LIQUID&&input?"Select a tank, fabricator, water source or pump outlet face in range":"Select a compatible endpoint in the core's 32-block cube";
-            else if(draft.contains(!input,e.pos(),e.face()))status="Input and output must be different faces";
-            else if(!selected&&draft.ports(input).size()>=RouteDraft.MAX_PORTS)status="Endpoint limit: "+RouteDraft.MAX_PORTS+" per side";
-            else{draft=selected?draft.remove(input,e.pos(),e.face()):draft.toggle(input,e.pos(),e.face(),e.pump());ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();status=(input?"Inputs: ":"Outputs: ")+draft.ports(input).size()+"/"+RouteDraft.MAX_PORTS+(selected?" | removed":" | added");}
+            else if(!neutral&&draft.contains(!input,e.pos(),e.face()))status="Input and output must be different faces";
+            else if(!selected&&(neutral?draft.connectionPoints().size()>=RouteDraft.MAX_PORTS:draft.ports(input).size()>=draft.endpointLimit(input)))status=neutral?"Network safety limit reached":!draft.tube()&&!input?"Couriers use one destination":draft.tube()&&input&&type==ConduitType.ITEMS?"Item tube limit: 8 inputs":"Endpoint safety limit reached";
+            else{draft=neutral?draft.toggleConnection(e.pos(),e.face()):selected?draft.remove(input,e.pos(),e.face()):draft.toggle(input,e.pos(),e.face(),e.pump());ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();status=(neutral?"Connection points: "+draft.connectionPoints().size():(input?"Inputs: ":"Outputs: ")+draft.ports(input).size())+(selected?" | removed":" | added");}
         }else if(msg.action==6){
             draft=RouteDraft.EMPTY;ControllerItem.storeDraft(tablet,p.level(),draft);p.getInventory().setChanged();status="Draft cleared";
         }else if(msg.action==7||msg.action==1||msg.action==15){
@@ -167,13 +189,14 @@ public record LogisticsCommand(int action,int id,BlockPos from,Direction fromFac
             else if(name==null||!settingsValid(msg))status="Invalid name or quantities";
             else if(type!=ConduitType.ITEMS&&(!msg.tube||msg.request||!unlocked(p,core,type.research())&&(existing==null||ConduitType.of(existing.filter)!=type)))status="Research and install "+type.research().label+" first";
             else if(type==ConduitType.ITEMS&&msg.tube&&!unlocked(p,core,ResearchProject.NANOTUBES)&&(existing==null||!existing.tube||ConduitType.of(existing.filter)!=ConduitType.ITEMS))status="Research and install Item transport first";
-            else if(msg.request&&!unlocked(p,core,ResearchProject.REQUESTS)&&(existing==null||!existing.request))status="Research and install Requesting inventories first";
+            else if(msg.request&&(existing==null||!existing.request))status="New requests are deferred to advanced filtering";
             else{
-                String chosen=type!=ConduitType.ITEMS?type.token:ConduitType.of(draft.filter())!=ConduitType.ITEMS?"*":draft.filter();
-                draft=draft.settings(chosen,msg.batch,msg.target,msg.reserve,msg.tube,Math.clamp(msg.speed,0,100),msg.request).named(name).isolation(msg.isolated);
+                String chosen=type!=ConduitType.ITEMS?type.token:existing!=null&&ConduitType.of(existing.filter)==ConduitType.ITEMS?existing.filter:"*";
+                draft=draft.settings(chosen,msg.batch,msg.target,msg.reserve,msg.tube,existing==null?40:existing.speed,msg.request).named(name).isolation(msg.tube&&unlocked(p,core,ResearchProject.BUNDLED_CONDUITS)&&msg.isolated||existing!=null&&existing.isolated&&!unlocked(p,core,ResearchProject.BUNDLED_CONDUITS));
                 if(!l.folders.exists(draft.folder()))draft=draft.inFolder(0);
                 if(msg.action==7)status="Draft saved";
-                else if(draft.output()==null||(!draft.request()&&draft.source()==null))status="Select the required inventories first";
+                else if(draft.output()==null||(!draft.request()&&draft.source()==null))status=draft.connectionNetwork()?"Select at least two connection points":"Select the required inventories first";
+                else if(!draft.validEndpointCounts()&&!(existing!=null&&!existing.tube&&existing.outputs.size()>1&&draft.outputs().size()<=existing.outputs.size()))status="Invalid endpoint count for this transport";
                 else if(draft.inputs().stream().anyMatch(RouteDraft.Port::pump)&&type!=ConduitType.LIQUID)status="Remove pump inputs before changing transport type";
                 else if(draft.inputs().stream().anyMatch(RouteDraft.Port::pump)&&!unlocked(p,core,ResearchProject.FLUID_PUMP))status="Research and install Fluid pump first";
                 else if(draft.request()&&(draft.target()<=0||draft.filter().equals("*")))status="Request needs an item sample and positive target amount";

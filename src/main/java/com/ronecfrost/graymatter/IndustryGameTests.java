@@ -518,7 +518,14 @@ public final class IndustryGameTests {
         tank.refundLocalNanites(1000);source.setItem(0,new ItemStack(Items.STONE,12));core.receiveEnergy(100,false);
         var a=new CoreLogistics.Endpoint(test.absolutePos(src),net.minecraft.core.Direction.UP);var b=new CoreLogistics.Endpoint(test.absolutePos(dst),net.minecraft.core.Direction.UP);
         test.assertTrue(core.logistics.add(java.util.UUID.randomUUID(),a,b,"minecraft:stone",8,0,2,true,40),"Route setup failed");
-        core.logistics.tick(core);var line=core.logistics.lines.getFirst();
+        var line=core.logistics.lines.getFirst();core.logistics.tick(core);
+        test.assertTrue(line.tubeStage==TubeNetwork.READY&&line.tubePaid==0&&line.materialPaid==0&&tank.localNanites(2000,true)==1000,"Missing steel prevents construction without consuming nanites");
+        var materialPos=np.above().relative(Direction.NORTH);
+        test.setBlock(materialPos,Industry.MACHINES.get(Industry.Kind.MATERIAL_TANK).get());
+        var port=(MachineEntity)level.getBlockEntity(test.absolutePos(np.above()));
+        test.assertTrue(port.insertMaterial(GrayMatter.ID+":steel_ingot",10,false)==10,"Fund steel nanomaterial through adjacent tank");
+        for(int i=0;i<15&&line.tubeStage==TubeNetwork.READY;i++)core.logistics.tick(core);
+        test.assertTrue(line.materialPaid==1&&port.withdrawMaterial(GrayMatter.ID+":steel_ingot",100,true)==9,"Exactly one steel unit reserved for two cells");
         test.assertTrue(line.tubeStage==TubeNetwork.OUTBOUND&&source.getItem(0).getCount()==12&&level.getBlockState(a.approach()).isAir(),"Tube starts construction before moving items");
         test.assertTrue(tank.localNanites(2000,true)==720&&line.tubePaid==280,"Tube reserves 200 plus 40 nanites per cell");
         boolean formedOutputFirst=false;
@@ -555,7 +562,12 @@ public final class IndustryGameTests {
         test.setBlock(dst.above(),Blocks.AIR);for(int i=0;i<120;i++)core.logistics.tick(core);
         test.assertTrue(TubeNetwork.valid(core,line)&&tank.localNanites(2000,true)==710,"Reforms using its invested material");
         var saved=core.logistics.save(level.registryAccess());core.logistics.load(saved,level.registryAccess());line=core.logistics.lines.getFirst();
-        test.assertTrue(TubeNetwork.valid(core,line)&&line.tubePaid==280,"Tube ownership and paid material persist");
+        test.assertTrue(TubeNetwork.valid(core,line)&&line.tubePaid==280&&line.materialPaid==1,"Tube ownership and both paid materials persist");
+        var legacy=saved.copy();var legacyLine=legacy.getList("Lines",net.minecraft.nbt.Tag.TAG_COMPOUND).getCompound(0);
+        legacyLine.remove("MaterialPaid");legacyLine.remove("LegacyCells");core.logistics.load(legacy,level.registryAccess());
+        var oldLine=core.logistics.lines.getFirst();test.assertTrue(oldLine.legacyCells==2&&oldLine.materialPaid==0&&TubeNetwork.valid(core,oldLine),"Pre-update completed pipe remains valid and does not gain refundable material");
+        core.logistics.load(saved,level.registryAccess());line=core.logistics.lines.getFirst();
+
         core.logistics.remove(core,line);
         test.assertTrue(tank.localNanites(2000,true)==710&&level.getBlockState(a.approach()).is(Industry.TUBE.get()),"Dismantling does not instantly remove or refund tube");
         boolean reclaimedFirst=false;
@@ -564,6 +576,7 @@ public final class IndustryGameTests {
             if(level.getBlockState(a.approach()).isAir()&&level.getBlockState(b.approach()).is(Industry.TUBE.get()))reclaimedFirst=true;
         }
         test.assertTrue(reclaimedFirst&&core.logistics.lines.isEmpty()&&level.getBlockState(a.approach()).isAir()&&level.getBlockState(b.approach()).isAir()&&tank.localNanites(2000,true)==990,"Dismantle retracts tube and returns paid nanites only after the swarm docks");
+        test.assertTrue(port.withdrawMaterial(GrayMatter.ID+":steel_ingot",100,true)==10,"Reclamation returns exactly the originally funded steel");
         test.assertTrue(MachineEntity.inSignalRange(core.getBlockPos(),core.getBlockPos().offset(32,32,32))&&!MachineEntity.inSignalRange(core.getBlockPos(),core.getBlockPos().offset(33,0,0)),"Core covers an exact 65-cube");
         var tablet=new ItemStack(GrayMatter.CONTROLLER.get());ControllerItem.bind(tablet,level,core.getBlockPos());
         var draft=RouteDraft.EMPTY.toggle(true,a.pos(),a.face()).toggle(false,b.pos(),b.face()).slot(true,a.face(),4).slot(false,b.face(),6).filter("minecraft:stone");ControllerItem.storeDraft(tablet,level,draft);
@@ -571,6 +584,40 @@ public final class IndustryGameTests {
         ControllerItem.bind(tablet,level,core.getBlockPos());test.assertTrue(ControllerItem.draft(tablet,level).equals(draft),"Draft persists after network switching");
         test.succeed();
     }
+    @GameTest(template="furnace_test")
+    public static void infrastructureEndpointRules(GameTestHelper test){
+        var owner=java.util.UUID.randomUUID();var l=new CoreLogistics();
+        var courier=RouteDraft.EMPTY;
+        for(int i=0;i<12;i++)courier=courier.toggle(true,new BlockPos(i,0,0),Direction.UP);
+        courier=courier.toggle(false,new BlockPos(0,0,1),Direction.UP);
+        test.assertTrue(courier.validEndpointCounts()&&l.addDraft(owner,courier),"More than eight courier sources allowed");
+        test.assertTrue(!courier.toggle(false,new BlockPos(1,0,1),Direction.UP).validEndpointCounts(),"New couriers have only one destination");
+        var item=courier.settings("*",16,0,0,true,40,false);
+        test.assertTrue(!item.validEndpointCounts(),"Item tube input limit remains eight");
+        var liquid=item.settings(ConduitType.LIQUID.token,16,0,0,true,40,false);
+        for(int i=1;i<12;i++)liquid=liquid.toggle(false,new BlockPos(i,0,1),Direction.UP);
+        test.assertTrue(liquid.validEndpointCounts()&&l.addDraft(owner,liquid),"Liquid accepts 12 inputs and 12 outputs");
+        var data=RouteDraft.EMPTY.settings(ConduitType.DATA.token,16,0,0,true,40,false);
+        for(int i=0;i<24;i++)data=data.toggleConnection(new BlockPos(i,0,2),Direction.UP);
+        test.assertTrue(data.connectionPoints().size()==24&&l.addDraft(owner,data)&&RouteDraft.load(data.save()).equals(data),"Neutral data points persist beyond previous eight-point cap");
+        data=data.removeConnection(data.source(),Direction.UP);
+        test.assertTrue(data.source()!=null&&data.connectionPoints().size()==23,"Deleting root connection point promotes another");
+        test.assertTrue(TubeNetwork.materialCost(ConduitType.POWER,5)==2&&TubeNetwork.materialCost(ConduitType.DATA,9)==2&&TubeNetwork.materialCost(ConduitType.ITEMS,3)==2&&TubeNetwork.materialCost(ConduitType.LIQUID,4)==2,"Costs round up whole nanomaterial units");
+        test.succeed();
+    }
+
+    @GameTest(template="furnace_test")
+    public static void reversedPowerConnection(GameTestHelper test){
+        var level=test.getLevel();BlockPos cp=new BlockPos(1,1,1),dst=new BlockPos(2,1,1),src=new BlockPos(2,1,2);
+        test.setBlock(cp,Industry.MACHINES.get(Industry.Kind.CREATIVE_CORE).get());test.setBlock(dst,Industry.MACHINES.get(Industry.Kind.RACK).get());test.setBlock(src,Industry.MACHINES.get(Industry.Kind.CREATIVE_BURNER).get());
+        var core=(MachineEntity)level.getBlockEntity(test.absolutePos(cp));var rack=(MachineEntity)level.getBlockEntity(test.absolutePos(dst));
+        var d=RouteDraft.EMPTY.settings(ConduitType.POWER.token,16,0,0,true,80,false).toggleConnection(test.absolutePos(dst),Direction.UP).toggleConnection(test.absolutePos(src),Direction.UP);
+        test.assertTrue(core.logistics.addDraft(java.util.UUID.randomUUID(),d),"Select consumer before generator");
+        for(int i=0;i<120;i++)core.logistics.tick(core);
+        test.assertTrue(TubeNetwork.valid(core,core.logistics.lines.getFirst())&&rack.getEnergyStored()>0,"Power network detects direction itself");
+        test.succeed();
+    }
+
     @GameTest(template="furnace_test")
     public static void powerCableTransport(GameTestHelper test){
         var level=test.getLevel();BlockPos cp=new BlockPos(1,1,1),src=new BlockPos(2,1,1),dst=new BlockPos(2,1,2);

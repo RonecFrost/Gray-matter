@@ -68,7 +68,7 @@ public final class PhoneScreen extends Screen {
         app("Placement",ResearchProject.PLACEMENT,ToolWheel.Page.PLACEMENT);
         app("Mining",ResearchProject.MINING,ToolWheel.Page.MINING);
         push("Areas",ResearchProject.BUILD,new ItemStack(Items.COMPASS),()->minecraft.setScreen(new ToolWheel(ToolWheel.Page.AREAS)));
-        push("Select",ResearchProject.BUILD,new ItemStack(Items.COMPASS),()->{ControllerClient.selectTool(BuildShape.SELECT);minecraft.setScreen(null);});
+        push("Selector",null,new ItemStack(Items.COMPASS),()->minecraft.setScreen(new ConnectionSelectorScreen()));
         app("Gather",ResearchProject.GATHER,ToolWheel.Page.GATHER);
         app("Blueprints",ResearchProject.BLUEPRINTS,ToolWheel.Page.BLUEPRINTS);
         app("Movement",ResearchProject.MOVEMENT,ToolWheel.Page.MOVEMENT);

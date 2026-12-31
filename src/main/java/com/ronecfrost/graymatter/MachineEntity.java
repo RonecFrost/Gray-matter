@@ -613,10 +613,10 @@ public final class MachineEntity extends BlockEntity implements IEnergyStorage {
         }
         return mask;
     }
-    private int insertMaterial(String id,int amount,boolean simulate){
+    int insertMaterial(String id,int amount,boolean simulate){
         return id.isEmpty()||id.startsWith("!")?0:insertStock(id,amount,simulate);
     }
-    private int withdrawMaterial(String id,int amount,boolean simulate){
+    int withdrawMaterial(String id,int amount,boolean simulate){
         return id.isEmpty()||id.startsWith("!")?0:withdrawStock(id,amount,simulate);
     }
     private String availableMaterial(){

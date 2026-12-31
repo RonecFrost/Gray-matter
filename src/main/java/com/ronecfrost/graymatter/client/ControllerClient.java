@@ -275,7 +275,7 @@ public final class ControllerClient {
         LegRenderer.tick();SwarmRenderer.tick();TransportRenderer.tick();MimicVisuals.tick();OreLocatorClient.tick();
         while(BLUEPRINT_ROTATE.consumeClick())if(holding&&toolUnlocked()&&mc.screen==null&&tool==BuildShape.BLUEPRINT_PLACE)BlueprintLibrary.rotateAim(Screen.hasShiftDown()?-1:1);
         while(MOVEMENT.consumeClick())if(carrying&&mc.screen==null)toggleMovement();
-        while(SELECT_TOOL.consumeClick())if(holding&&unlocked(ResearchProject.BUILD)&&mc.screen==null){selectTool(BuildShape.SELECT);notifyPlayer("Select tool | Ctrl+left: multi-select");}
+        while(SELECT_TOOL.consumeClick())if(holding&&mc.screen==null){if(unlocked(ResearchProject.BUILD)){selectTool(BuildShape.SELECT);notifyPlayer("Select tool | Ctrl+left: multi-select");}else LogisticsScreen.beginConnectionSelection(mc);}
         while(MENU.consumeClick())if(holding&&mc.screen==null){boolean drafting=LogisticsScreen.selecting();ToolWheel.home();if(drafting)mc.setScreen(LogisticsScreen.finishSelection(mc));else{LogisticsScreen.cancelSelection();mc.setScreen(new PhoneScreen());}}
         while(DELETE.consumeClick())if(holding&&mc.screen==null)delete();
         while(CLEAR.consumeClick())if(holding&&mc.screen==null){anchor=null;sampling=false;freeAim=false;AreaStore.clear();notifyPlayer("Selection cleared (areas retained)");}

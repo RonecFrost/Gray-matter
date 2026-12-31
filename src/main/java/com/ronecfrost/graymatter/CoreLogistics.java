@@ -29,7 +29,7 @@ final class CoreLogistics {
         final int id; final FluidTank pumpBuffer=new FluidTank(1000);int pumpOutputCursor; Endpoint from,to; List<Endpoint> inputs,outputs;boolean isolated,bundling;int pairCursor,waypointCursor;List<BlockPos> waypoints=List.of();Map<BlockPos,Integer> tubeMasks=Map.of();String filter; int batch,target,reserve; String name="";int folder;RouteDraft pendingEdit;
         String displayName(){return name.isBlank()?"Route #"+id:name;}
         boolean enabled=true,tube,request,deleting,switching;int speed,phase,workers,recruits,workerAge,recruitAge;String status="Waiting";
-        BlockPos port,tubePort;UUID tubeToken=UUID.randomUUID();int tubePaid,tubeStage,tubeIndex,tubeStep;List<Vec3> tubeFlight=List.of();double tubeFlightDistance,tubeFlightLength;Vec3 tubeEffectPosition;List<BlockPos> tubeCells=List.of();Vec3 position,recruitPosition;ItemStack cargo=ItemStack.EMPTY;
+        BlockPos port,tubePort;UUID tubeToken=UUID.randomUUID();int tubePaid,materialPaid,legacyCells,tubeStage,tubeIndex,tubeStep;List<Vec3> tubeFlight=List.of();double tubeFlightDistance,tubeFlightLength;Vec3 tubeEffectPosition;List<BlockPos> tubeCells=List.of();Vec3 position,recruitPosition;ItemStack cargo=ItemStack.EMPTY;
         List<Vec3> path=List.of(),connection=List.of(),recruitPath=List.of();double distance,length,recruitDistance,recruitLength;
         Line(int id,Endpoint from,Endpoint to,String filter,int batch,int target,int reserve,boolean tube,int speed){this.id=id;this.from=from;this.to=to;this.inputs=List.of(from);this.outputs=List.of(to);this.filter=filter;this.batch=batch;this.target=target;this.reserve=reserve;this.tube=tube;this.speed=Math.clamp(speed,0,100);}
         int pairs(){return Math.max(1,inputs.size())*outputs.size();}
@@ -66,8 +66,9 @@ final class CoreLogistics {
     Line line(int id){for(var l:lines)if(l.id==id)return l;return null;}
     private static List<Endpoint> endpoints(List<RouteDraft.Port> ports){return ports.stream().map(Endpoint::new).toList();}
     private static List<RouteDraft.Port> portDrafts(List<Endpoint> ports){return ports.stream().map(Endpoint::draft).toList();}
-    private static boolean validDraft(RouteDraft d){
-        if(d.outputs().isEmpty()||!d.request()&&d.inputs().isEmpty()||d.inputs().size()>RouteDraft.MAX_PORTS||d.outputs().size()>RouteDraft.MAX_PORTS)return false;
+    private static boolean validDraft(RouteDraft d){return validDraft(d,false);}
+    private static boolean validDraft(RouteDraft d,boolean legacy){
+        if(d.outputs().isEmpty()||!d.request()&&d.inputs().isEmpty()||!d.validEndpointCounts()&&!legacy)return false;
         var positions=new HashSet<RouteDraft.Face>();for(var p:d.inputs())if(!positions.add(new RouteDraft.Face(p.pos(),p.face()))||p.pump()&&(!d.tube()||ConduitType.of(d.filter())!=ConduitType.LIQUID))return false;for(var p:d.outputs())if(!positions.add(new RouteDraft.Face(p.pos(),p.face()))||p.pump())return false;
         return true;
     }
@@ -85,7 +86,7 @@ final class CoreLogistics {
     private static boolean sameEndpoints(List<Endpoint> a,List<Endpoint> b){return a.size()==b.size()&&new HashSet<>(a).equals(new HashSet<>(b));}
     private static boolean reclaimForEdit(Line l){var d=l.pendingEdit;return d!=null&&l.tube&&(!d.tube()||ConduitType.of(l.filter)!=ConduitType.of(d.filter())||!sameGeometry(l,d));}
     boolean queueEdit(MachineEntity core,UUID player,RouteDraft d){
-        var l=line(d.editingId());if(l==null||!canEdit(player)||l.deleting||l.switching||l.pendingEdit!=null||!validDraft(d)||!folders.exists(d.folder()))return false;
+        var l=line(d.editingId());if(l==null||!canEdit(player)||l.deleting||l.switching||l.pendingEdit!=null||!validDraft(d,!l.tube&&!d.tube()&&l.outputs.size()>1&&d.outputs().size()<=l.outputs.size()&&d.inputs().size()<=RouteDraft.MAX_PORTS)||!folders.exists(d.folder()))return false;
         if(d.request()&&(d.target()<=0||d.filter().equals("*")))return false;
         if(ConduitType.of(d.filter())!=ConduitType.ITEMS){if(!d.tube()||d.request())return false;}else if(!d.filter().equals("*")){var id=ResourceLocation.tryParse(d.filter());if(id==null||BuiltInRegistries.ITEM.get(id)==Items.AIR)return false;}
         l.name=d.name();l.folder=d.folder();
@@ -155,6 +156,17 @@ final class CoreLogistics {
     private static boolean matches(ItemStack s,String filter){return !s.isEmpty()&&(filter.equals("*")||BuiltInRegistries.ITEM.getKey(s.getItem()).toString().equals(filter));}
     private static int count(IItemHandler h,String filter){
         long n=0;for(int i=0;i<Math.min(h.getSlots(),4096);i++){ItemStack s=h.getStackInSlot(i);if(matches(s,filter))n+=s.getCount();}return (int)Math.min(Integer.MAX_VALUE,n);
+    }
+    static List<MachineEntity> materialPorts(MachineEntity core){return findPorts(core);}
+    private static List<MachineEntity> findPorts(MachineEntity core){
+        if(!(core.machineLevel() instanceof ServerLevel level))return new ArrayList<>();
+        int cx=core.getBlockPos().getX()>>4,cz=core.getBlockPos().getZ()>>4,r=MachineEntity.SIGNAL_RANGE/16+1;
+        List<MachineEntity> ports=new ArrayList<>();
+        for(int x=cx-r;x<=cx+r;x++)for(int z=cz-r;z<=cz+r;z++){
+            var chunk=level.getChunkSource().getChunkNow(x,z);if(chunk==null)continue;
+            for(var be:chunk.getBlockEntities().values())if(be instanceof MachineEntity m&&m.kind()==Industry.Kind.PORT&&range(core,m.getBlockPos()))ports.add(m);
+        }
+        return ports;
     }
     static List<MachineEntity> ports(MachineEntity core,boolean outgoing){
         if(!(core.machineLevel() instanceof ServerLevel level))return new ArrayList<>();
@@ -226,7 +238,7 @@ final class CoreLogistics {
             return;
         }
         int pairs=line.pairs();
-        for(int i=0;i<pairs;i++){
+        for(int i=0;i<Math.min(pairs,128);i++){
             line.choosePair(Math.floorMod(line.pairCursor++,pairs));
             if(line.request&&!findRequestSource(core,line))continue;
             pick=preview(core,line);if(pick==null)continue;
@@ -513,7 +525,7 @@ final class CoreLogistics {
     CompoundTag save(HolderLookup.Provider reg){
         CompoundTag tag=new CompoundTag();tag.put("ProgramFolders",folders.save());if(owner!=null)tag.putUUID("Owner",owner);tag.putInt("Next",nextId);ListTag list=new ListTag();
         for(var l:lines){
-            CompoundTag n=new CompoundTag();n.putLongArray("Waypoints",l.waypoints.stream().mapToLong(BlockPos::asLong).toArray());n.putInt("WaypointCursor",l.waypointCursor);n.putInt("Id",l.id);n.putString("Name",l.name);n.putInt("Folder",l.folder);if(l.pendingEdit!=null)n.put("PendingEdit",l.pendingEdit.save());n.putLong("From",l.from.pos.asLong());n.putInt("FromFace",l.from.face.get3DDataValue());n.putInt("FromSlot",l.from.slot);n.putBoolean("FromPump",l.from.pump);n.putLong("To",l.to.pos.asLong());n.putInt("ToFace",l.to.face.get3DDataValue());n.putInt("ToSlot",l.to.slot);n.putString("Filter",l.filter);n.putInt("Batch",l.batch);n.putInt("Target",l.target);n.putInt("Reserve",l.reserve);n.putBoolean("Enabled",l.enabled);n.putBoolean("Tube",l.tube);n.putBoolean("Request",l.request);n.putUUID("TubeToken",l.tubeToken);n.putInt("TubePaid",l.tubePaid);n.putInt("TubeStage",l.tubeStage);n.putInt("TubeIndex",l.tubeIndex);n.putInt("TubeStep",l.tubeStep);savePos(n,"TubeEffectPosition",l.tubeEffectPosition);n.putLongArray("TubeCells",l.tubeCells.stream().mapToLong(BlockPos::asLong).toArray());if(l.tubePort!=null)n.putLong("TubePort",l.tubePort.asLong());n.putInt("Speed",l.speed);n.put("Cargo",l.cargo.saveOptional(reg));
+            CompoundTag n=new CompoundTag();n.putLongArray("Waypoints",l.waypoints.stream().mapToLong(BlockPos::asLong).toArray());n.putInt("WaypointCursor",l.waypointCursor);n.putInt("Id",l.id);n.putString("Name",l.name);n.putInt("Folder",l.folder);if(l.pendingEdit!=null)n.put("PendingEdit",l.pendingEdit.save());n.putLong("From",l.from.pos.asLong());n.putInt("FromFace",l.from.face.get3DDataValue());n.putInt("FromSlot",l.from.slot);n.putBoolean("FromPump",l.from.pump);n.putLong("To",l.to.pos.asLong());n.putInt("ToFace",l.to.face.get3DDataValue());n.putInt("ToSlot",l.to.slot);n.putString("Filter",l.filter);n.putInt("Batch",l.batch);n.putInt("Target",l.target);n.putInt("Reserve",l.reserve);n.putBoolean("Enabled",l.enabled);n.putBoolean("Tube",l.tube);n.putBoolean("Request",l.request);n.putUUID("TubeToken",l.tubeToken);n.putInt("TubePaid",l.tubePaid);n.putInt("MaterialPaid",l.materialPaid);n.putInt("LegacyCells",l.legacyCells);n.putInt("TubeStage",l.tubeStage);n.putInt("TubeIndex",l.tubeIndex);n.putInt("TubeStep",l.tubeStep);savePos(n,"TubeEffectPosition",l.tubeEffectPosition);n.putLongArray("TubeCells",l.tubeCells.stream().mapToLong(BlockPos::asLong).toArray());if(l.tubePort!=null)n.putLong("TubePort",l.tubePort.asLong());n.putInt("Speed",l.speed);n.put("Cargo",l.cargo.saveOptional(reg));
             n.put("Inputs",RouteDraft.savePorts(portDrafts(l.inputs)));n.put("Outputs",RouteDraft.savePorts(portDrafts(l.outputs)));n.putBoolean("Isolated",l.isolated);n.putBoolean("Bundling",l.bundling);n.putInt("PairCursor",l.pairCursor);n.putInt("PumpOutputCursor",l.pumpOutputCursor);n.put("PumpBuffer",l.pumpBuffer.writeToNBT(reg,new CompoundTag()));
             n.putIntArray("TubeMasks",l.tubeCells.stream().mapToInt(p->l.tubeMasks.getOrDefault(p,0)).toArray());
             n.putInt("Phase",l.phase);n.putInt("Workers",l.workers);n.putInt("Recruits",l.recruits);n.putInt("WorkerAge",l.workerAge);n.putInt("RecruitAge",l.recruitAge);n.putBoolean("Deleting",l.deleting);n.putBoolean("Switching",l.switching);
@@ -534,6 +546,7 @@ final class CoreLogistics {
             l.isolated=n.getBoolean("Isolated");l.bundling=!n.contains("Bundling")||n.getBoolean("Bundling");l.pairCursor=n.getInt("PairCursor");l.pumpOutputCursor=n.getInt("PumpOutputCursor");l.pumpBuffer.readFromNBT(reg,n.getCompound("PumpBuffer"));
             if(n.hasUUID("TubeToken"))l.tubeToken=n.getUUID("TubeToken");l.tubePaid=Math.clamp(n.getInt("TubePaid"),0,TubeNetwork.MAX_PAID);l.tubePort=n.contains("TubePort")?BlockPos.of(n.getLong("TubePort")):null;
             l.tubeCells=Arrays.stream(n.getLongArray("TubeCells")).limit(TubeNetwork.MAX_CELLS).mapToObj(BlockPos::of).toList();int[] masks=n.getIntArray("TubeMasks");if(masks.length==l.tubeCells.size()&&Arrays.stream(masks).allMatch(m->m>0&&m<64)){Map<BlockPos,Integer> map=new LinkedHashMap<>();for(int j=0;j<masks.length;j++)map.put(l.tubeCells.get(j),masks[j]);l.tubeMasks=Map.copyOf(map);}else l.tubeMasks=TubeNetwork.legacyMasks(l);
+            l.materialPaid=Math.clamp(n.getInt("MaterialPaid"),0,TubeNetwork.MAX_CELLS);l.legacyCells=n.contains("LegacyCells")?Math.clamp(n.getInt("LegacyCells"),0,TubeNetwork.MAX_CELLS):l.tubePaid>0?l.tubeCells.size():0;
             l.tubeStage=l.tube?Math.clamp(n.getInt("TubeStage"),0,TubeNetwork.RETURNING):0;l.tubeIndex=Math.clamp(n.getInt("TubeIndex"),0,l.tubeCells.size());l.tubeStep=Math.clamp(n.getInt("TubeStep"),0,TubeNetwork.STEP_TICKS-1);l.tubeEffectPosition=loadPos(n,"TubeEffectPosition");if(l.from.pos.equals(l.to.pos)&&l.from.face==l.to.face&&!l.request)continue;l.enabled=n.getBoolean("Enabled");l.cargo=ItemStack.parseOptional(reg,n.getCompound("Cargo"));
             l.phase=Math.clamp(n.getInt("Phase"),0,REINFORCING);l.workers=Math.clamp(n.getInt("Workers"),0,l.desired());l.recruits=Math.clamp(n.getInt("Recruits"),0,l.desired()-l.workers);
             l.workerAge=Math.clamp(n.getInt("WorkerAge"),0,DECAY_TICKS-1);l.recruitAge=Math.clamp(n.getInt("RecruitAge"),0,DECAY_TICKS-1);

@@ -37,7 +37,7 @@ final class UtilityTransport {
         if(e.pump())return source&&kind==ConduitType.LIQUID;
         return switch(kind){
             case ITEMS->CoreLogistics.handler(core,e)!=null;
-            case POWER->{var h=energy(core,e);yield h!=null&&(source?h.canExtract():h.canReceive());}
+            case POWER->{var h=energy(core,e);yield h!=null&&(h.canExtract()||h.canReceive());}
             case DATA->{var be=core.machineLevel().getBlockEntity(e.pos());yield be instanceof MachineEntity m&&(m.isCore()||m.kind()==Industry.Kind.RACK||m.kind()==Industry.Kind.RESEARCH);}
             case LIQUID->core.machineLevel().getBlockState(e.pos()).is(GrayMatter.PUMP.get())?source&&pumpSource(core,e)!=null:liquid(core,e)!=null||core.machineLevel().getBlockEntity(e.pos()) instanceof MachineEntity m&&m.bulkEndpoint();
         };
@@ -52,6 +52,7 @@ final class UtilityTransport {
         if(!TubeNetwork.ensure(core,line))return;
         ConduitType kind=ConduitType.of(line.filter);
         if(kind==ConduitType.DATA){line.status="Data link online";return;}
+        if(kind==ConduitType.POWER){transferPower(core,line);return;}
         if(kind==ConduitType.LIQUID&&!line.pumpBuffer.isEmpty()){
             for(int i=0;i<line.outputs.size();i++){
                 var to=liquid(core,line.outputs.get(Math.floorMod(line.pumpOutputCursor++,line.outputs.size())));
@@ -61,7 +62,26 @@ final class UtilityTransport {
         }
         // One throughput budget for the entire program, round-robin across all source/destination pairs.
         int pairs=line.pairs();
-        for(int i=0;i<pairs;i++){line.choosePair(Math.floorMod(line.pairCursor++,pairs));if(transferPair(core,line,kind)){core.setChanged();return;}}
+        for(int i=0;i<Math.min(pairs,128);i++){line.choosePair(Math.floorMod(line.pairCursor++,pairs));if(transferPair(core,line,kind)){core.setChanged();return;}}
+    }
+    private static void transferPower(MachineEntity core,CoreLogistics.Line line){
+        var ports=new java.util.ArrayList<CoreLogistics.Endpoint>(line.inputs);ports.addAll(line.outputs);
+        var sources=new java.util.ArrayList<CoreLogistics.Endpoint>();var sinks=new java.util.ArrayList<CoreLogistics.Endpoint>();
+        for(var p:ports){var h=energy(core,p);if(h==null)continue;if(h.canExtract()&&h.extractEnergy(1,true)>0)sources.add(p);if(h.canReceive()&&h.receiveEnergy(1,true)>0)sinks.add(p);}
+        // Prefer producer-only sources when present; otherwise allow storage to discharge. Never endlessly swap between batteries.
+        boolean producer=sources.stream().anyMatch(p->!energy(core,p).canReceive());
+        if(producer)sources.removeIf(p->energy(core,p).canReceive());
+        else sinks.removeIf(p->energy(core,p).canExtract());
+        int pairs=sources.size()*sinks.size(),remaining=POWER_RATE*PERIOD,sent=0;
+        for(int i=0;i<Math.min(pairs,128)&&remaining>0;i++){
+            int n=Math.floorMod(line.pairCursor++,pairs);var a=sources.get(n/sinks.size());var b=sinks.get(n%sinks.size());
+            if(a.pos().equals(b.pos()))continue;var from=energy(core,a);var to=energy(core,b);
+            if(from==null||to==null||from==to)continue;
+            int amount=to.receiveEnergy(from.extractEnergy(remaining,true),true);if(amount<=0)continue;
+            int pulled=from.extractEnergy(amount,false),accepted=to.receiveEnergy(pulled,false);if(accepted<pulled)from.receiveEnergy(pulled-accepted,false);
+            remaining-=accepted;sent+=accepted;
+        }
+        line.status=sent>0?"Power: "+(sent/PERIOD)+" FE/t":"Power cable idle";if(sent>0)core.setChanged();
     }
     private static boolean sendBuffered(MachineEntity core,CoreLogistics.Line line,IFluidHandler to){
         if(to==null||line.pumpBuffer.isEmpty())return false;
