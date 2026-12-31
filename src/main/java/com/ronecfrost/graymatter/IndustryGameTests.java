@@ -69,13 +69,14 @@ public final class IndustryGameTests {
         var items=port.itemCapability();var stone=new ItemStack(Items.STONE,64);
         test.assertTrue(items.insertItem(0,stone,false).getCount()==64,"Nanite-filled tank must reject materials");
         test.assertTrue(port.withdrawNanites(amount)==amount,"Nanite withdrawal must conserve stock");
-        test.assertTrue(items.insertItem(0,stone,true).isEmpty(),"Simulated material insertion should succeed");
-        test.assertTrue(items.getStackInSlot(0).isEmpty(),"Simulation must not mutate contents");
-        test.assertTrue(items.insertItem(0,stone,false).isEmpty(),"Empty network must accept material");
+        test.assertTrue(port.insertMaterial("minecraft:stone",6400,true)==6400,"Simulated material insertion should succeed");
+        test.assertTrue(port.withdrawMaterial("minecraft:stone",6400,true)==0,"Simulation must not mutate contents");
+        test.assertTrue(items.insertItem(0,stone,false).getCount()==64,"Solid items cannot skip disassembly");
+        test.assertTrue(port.insertMaterial("minecraft:stone",6400,false)==6400,"Empty network must accept material");
         test.assertTrue(port.insertNanites(1)==0,"Material-filled tank must reject nanites");
-        test.assertTrue(items.insertItem(0,new ItemStack(Items.DIRT),false).getCount()==1,"Tank must reject a different material");
-        test.assertTrue(items.extractItem(0,32,true).getCount()==32&&items.getStackInSlot(0).getCount()==64,"Simulation must not extract contents");
-        test.assertTrue(items.extractItem(0,64,false).getCount()==64,"Item withdrawal must conserve stock");
+        test.assertTrue(port.insertMaterial("minecraft:dirt",100,false)==0,"Tank must reject a different material");
+        test.assertTrue(port.withdrawMaterial("minecraft:stone",3200,true)==3200&&port.withdrawMaterial("minecraft:stone",6400,true)==6400,"Simulation must not extract contents");
+        test.assertTrue(port.withdrawMaterial("minecraft:stone",6400,false)==6400,"Material withdrawal conserves units");
         test.assertTrue(port.insertNanites(128)==128&&port.withdrawNanites(128)==128,"Empty tank must switch back to nanites");
         var oldNanites=new net.minecraft.nbt.CompoundTag();oldNanites.putInt("Stock",243);
         tank.loadAdditional(oldNanites,level.registryAccess());
@@ -83,7 +84,7 @@ public final class IndustryGameTests {
         legacy.loadAdditional(oldMaterial,level.registryAccess());
         test.assertTrue(port.insertNanites(1)==0,"Mixed legacy networks must reject insertion");
         test.assertTrue(port.withdrawNanites(243)==243,"Legacy nanites must survive migration");
-        test.assertTrue(items.extractItem(0,17,false).getCount()==17,"Legacy materials must survive migration");
+        test.assertTrue(port.withdrawMaterial("minecraft:stone",1700,false)==1700,"Legacy materials must survive migration");
         test.assertTrue(port.insertNanites(1)==1,"Drained legacy cells must be reusable");
         test.succeed();
     }
@@ -93,7 +94,7 @@ public final class IndustryGameTests {
         test.setBlock(fp,Industry.MACHINES.get(Industry.Kind.FABRICATOR).get());
         test.setBlock(tp,Industry.MACHINES.get(Industry.Kind.NANITE_TANK).get());
         var fab=(MachineEntity)level.getBlockEntity(test.absolutePos(fp));var tank=(MachineEntity)level.getBlockEntity(test.absolutePos(tp));
-        fab.inventory.setItem(0,new ItemStack(Items.COAL,2));fab.inventory.setItem(1,new ItemStack(Industry.PARTS.get("tin_ingot").get()));fab.receiveEnergy(10000,false);
+        fab.inventory.setItem(0,new ItemStack(Items.COAL,1));fab.inventory.setItem(1,new ItemStack(Industry.PARTS.get("tin_ingot").get()));fab.receiveEnergy(10000,false);
         for(int i=0;i<200;i++)fab.tick();
         test.assertTrue(fab.menuValue(MachineMenu.NANITES)==0&&tank.localNanites(1000,true)==256,"Survival fabricator deposits two batches without any port");
         test.assertTrue(tank.tankVisualFill()>0&&tank.tankVisualKey().equals(MachineEntity.NANITE_RESOURCE)&&tank.getUpdateTag(level.registryAccess()).getBoolean("TankVisual"),"Filled tank has synchronized visual");
@@ -122,7 +123,7 @@ public final class IndustryGameTests {
         test.setBlock(fp,Industry.MACHINES.get(Industry.Kind.FABRICATOR).get());
         test.setBlock(tp,Industry.MACHINES.get(Industry.Kind.NANITE_TANK).get());
         var core=(MachineEntity)level.getBlockEntity(test.absolutePos(cp));var fab=(MachineEntity)level.getBlockEntity(test.absolutePos(fp));var tank=(MachineEntity)level.getBlockEntity(test.absolutePos(tp));
-        fab.inventory.setItem(0,new ItemStack(Items.COAL,2));fab.inventory.setItem(1,new ItemStack(Industry.PARTS.get("tin_ingot").get()));fab.receiveEnergy(10000,false);
+        fab.inventory.setItem(0,new ItemStack(Items.COAL,1));fab.inventory.setItem(1,new ItemStack(Industry.PARTS.get("tin_ingot").get()));fab.receiveEnergy(10000,false);
         for(int i=0;i<200;i++)fab.tick();
         test.assertTrue(fab.menuValue(MachineMenu.NANITES)==256&&tank.localNanites(1000,true)==0,"Isolated fabrication buffers two batches");
         var a=new CoreLogistics.Endpoint(test.absolutePos(fp),Direction.UP);var b=new CoreLogistics.Endpoint(test.absolutePos(tp),Direction.UP);
@@ -291,6 +292,32 @@ public final class IndustryGameTests {
         test.succeed();
     }
     @GameTest(template="furnace_test")
+    public static void materialYieldScale(GameTestHelper test){
+        var copper=MaterialRecipes.outputs(new ItemStack(Items.DEEPSLATE_COPPER_ORE));
+        test.assertTrue(copper.contains(new MaterialRecipes.Output("minecraft:copper_ingot",700))&&copper.contains(new MaterialRecipes.Output("minecraft:deepslate",100)),"Ore provides metal and host rock");
+        test.assertTrue(MaterialRecipes.outputs(new ItemStack(Items.IRON_INGOT)).getFirst().units()==100&&MaterialRecipes.outputs(new ItemStack(Items.RAW_IRON)).getFirst().units()==125&&MaterialRecipes.outputs(new ItemStack(Items.IRON_BLOCK)).getFirst().units()==900&&MaterialRecipes.outputs(new ItemStack(Items.RAW_IRON_BLOCK)).getFirst().units()==1125,"Refined and raw forms have distinct material yields");
+        test.assertTrue(MaterialRecipes.outputs(new ItemStack(Items.CHARCOAL)).equals(MaterialRecipes.outputs(new ItemStack(Items.COAL))),"Carbon sources share nanomaterial identity");
+        var t=new ItemStack(Industry.PORTABLE_MATERIAL.get());var old=new net.minecraft.nbt.CompoundTag();old.putString("Material","minecraft:iron_ingot");old.putInt("Amount",4);t.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.of(old));
+        test.assertTrue(ResourceTankItem.amount(t)==400,"Legacy portable contents migrate 100:1");
+        ResourceTankItem.set(t,"minecraft:iron_ingot",395);test.assertTrue(ResourceTankItem.amount(t)==395,"Updated portable tank does not migrate twice");
+        test.succeed();
+    }
+    @GameTest(template="furnace_test")
+    public static void oreProcessingAtomicByproduct(GameTestHelper test){
+        BlockPos pos=new BlockPos(1,1,1);
+        test.setBlock(pos,Industry.MACHINES.get(Industry.Kind.DISASSEMBLER).get());
+        var machine=(MachineEntity)test.getLevel().getBlockEntity(test.absolutePos(pos));
+        var tag=new net.minecraft.nbt.CompoundTag();var feed=new net.minecraft.nbt.CompoundTag();feed.putInt("minecraft:dirt",3400);tag.put("Feedstock",feed);tag.putBoolean("MaterialUnitsV2",true);tag.putBoolean("MachineSlotsV2",true);tag.putInt("Energy",1000);tag.putInt("DisassemblyNanites",100);
+        machine.loadAdditional(tag,test.getLevel().registryAccess());
+        machine.inventory.setItem(0,new ItemStack(Items.COPPER_ORE));
+        for(int i=0;i<25;i++)machine.tick();
+        test.assertTrue(machine.inventory.getItem(0).getCount()==1&&machine.menuValue(MachineMenu.MATERIAL)==3400,"Ore cannot be consumed if its byproduct will overflow");
+        machine.inventory.setItem(2,new ItemStack(Industry.PORTABLE_MATERIAL.get()));
+        for(int i=0;i<25;i++)machine.tick();
+        test.assertTrue(machine.inventory.getItem(0).isEmpty()&&machine.menuValue(MachineMenu.MATERIAL)+ResourceTankItem.amount(machine.inventory.getItem(2))==4200,"Ore atomically produces 700 copper and 100 host rock");
+        test.succeed();
+    }
+    @GameTest(template="furnace_test")
     public static void disassemblerConservesMaterials(GameTestHelper test){
         BlockPos pos=new BlockPos(1,1,1);
         test.setBlock(pos,Industry.MACHINES.get(Industry.Kind.DISASSEMBLER).get());
@@ -302,8 +329,8 @@ public final class IndustryGameTests {
         machine.receiveEnergy(1000,false);
         test.runAfterDelay(45,()->{
             var out=machine.inventory.getItem(2);
-            test.assertTrue(ResourceTankItem.amount(out)==2&&ResourceTankItem.material(out).equals("minecraft:iron_ingot"),"Disassemble two items into exactly two material units");
-            test.assertTrue(machine.inventory.getItem(0).isEmpty()&&machine.menuValue(MachineMenu.NANITES)==98,"Consumes one nanite per reclaimed unit without duplication");
+            test.assertTrue(ResourceTankItem.amount(out)==200&&ResourceTankItem.material(out).equals("minecraft:iron_ingot"),"Disassemble two items into exactly 200 material units");
+            test.assertTrue(machine.inventory.getItem(0).isEmpty()&&machine.menuValue(MachineMenu.NANITES)==98,"Consumes one nanite per processed item without duplication");
             test.succeed();
         });
     }
@@ -326,10 +353,10 @@ public final class IndustryGameTests {
         var tank=new ItemStack(Industry.PORTABLE_MATERIAL.get());ResourceTankItem.set(tank,"minecraft:charcoal",7);
         f.inventory.setItem(2,tank);
         test.runAfterDelay(4,()->{
-            test.assertTrue(f.menuValue(MachineMenu.MATERIAL)==12,"Mixed material vat must conserve units");
+            test.assertTrue(f.menuValue(MachineMenu.MATERIAL)==507,"Mixed material vat must conserve units");
             f.inventory.setItem(3,new ItemStack(Industry.PORTABLE_MATERIAL.get()));
             test.runAfterDelay(4,()->{
-                test.assertTrue(f.menuValue(MachineMenu.MATERIAL)+ResourceTankItem.amount(f.inventory.getItem(3))==12,"Withdrawal must conserve material");
+                test.assertTrue(f.menuValue(MachineMenu.MATERIAL)+ResourceTankItem.amount(f.inventory.getItem(3))==507,"Withdrawal must conserve material");
                 test.succeed();
             });
         });
@@ -523,9 +550,10 @@ public final class IndustryGameTests {
         var materialPos=np.above().relative(Direction.NORTH);
         test.setBlock(materialPos,Industry.MACHINES.get(Industry.Kind.MATERIAL_TANK).get());
         var port=(MachineEntity)level.getBlockEntity(test.absolutePos(np.above()));
-        test.assertTrue(port.insertMaterial(GrayMatter.ID+":steel_ingot",10,false)==10,"Fund steel nanomaterial through adjacent tank");
+        test.assertTrue(port.insertMaterial(GrayMatter.ID+":steel_ingot",100,false)==100,"Fund steel nanomaterial through adjacent tank");
         for(int i=0;i<15&&line.tubeStage==TubeNetwork.READY;i++)core.logistics.tick(core);
-        test.assertTrue(line.materialPaid==1&&port.withdrawMaterial(GrayMatter.ID+":steel_ingot",100,true)==9,"Exactly one steel unit reserved for two cells");
+        test.assertTrue(line.materialPaid==40&&port.withdrawMaterial(GrayMatter.ID+":steel_ingot",100,true)==60,"Exactly 40 steel NM reserved for two cells");
+        test.assertTrue(line.materialStops.contains(port.getBlockPos()),"Construction records the supplying material port");
         test.assertTrue(line.tubeStage==TubeNetwork.OUTBOUND&&source.getItem(0).getCount()==12&&level.getBlockState(a.approach()).isAir(),"Tube starts construction before moving items");
         test.assertTrue(tank.localNanites(2000,true)==720&&line.tubePaid==280,"Tube reserves 200 plus 40 nanites per cell");
         boolean formedOutputFirst=false;
@@ -562,7 +590,7 @@ public final class IndustryGameTests {
         test.setBlock(dst.above(),Blocks.AIR);for(int i=0;i<120;i++)core.logistics.tick(core);
         test.assertTrue(TubeNetwork.valid(core,line)&&tank.localNanites(2000,true)==710,"Reforms using its invested material");
         var saved=core.logistics.save(level.registryAccess());core.logistics.load(saved,level.registryAccess());line=core.logistics.lines.getFirst();
-        test.assertTrue(TubeNetwork.valid(core,line)&&line.tubePaid==280&&line.materialPaid==1,"Tube ownership and both paid materials persist");
+        test.assertTrue(TubeNetwork.valid(core,line)&&line.tubePaid==280&&line.materialPaid==40,"Tube ownership and both paid materials persist");
         var legacy=saved.copy();var legacyLine=legacy.getList("Lines",net.minecraft.nbt.Tag.TAG_COMPOUND).getCompound(0);
         legacyLine.remove("MaterialPaid");legacyLine.remove("LegacyCells");core.logistics.load(legacy,level.registryAccess());
         var oldLine=core.logistics.lines.getFirst();test.assertTrue(oldLine.legacyCells==2&&oldLine.materialPaid==0&&TubeNetwork.valid(core,oldLine),"Pre-update completed pipe remains valid and does not gain refundable material");
@@ -576,7 +604,7 @@ public final class IndustryGameTests {
             if(level.getBlockState(a.approach()).isAir()&&level.getBlockState(b.approach()).is(Industry.TUBE.get()))reclaimedFirst=true;
         }
         test.assertTrue(reclaimedFirst&&core.logistics.lines.isEmpty()&&level.getBlockState(a.approach()).isAir()&&level.getBlockState(b.approach()).isAir()&&tank.localNanites(2000,true)==990,"Dismantle retracts tube and returns paid nanites only after the swarm docks");
-        test.assertTrue(port.withdrawMaterial(GrayMatter.ID+":steel_ingot",100,true)==10,"Reclamation returns exactly the originally funded steel");
+        test.assertTrue(port.withdrawMaterial(GrayMatter.ID+":steel_ingot",100,true)==100,"Reclamation returns exactly the originally funded steel");
         test.assertTrue(MachineEntity.inSignalRange(core.getBlockPos(),core.getBlockPos().offset(32,32,32))&&!MachineEntity.inSignalRange(core.getBlockPos(),core.getBlockPos().offset(33,0,0)),"Core covers an exact 65-cube");
         var tablet=new ItemStack(GrayMatter.CONTROLLER.get());ControllerItem.bind(tablet,level,core.getBlockPos());
         var draft=RouteDraft.EMPTY.toggle(true,a.pos(),a.face()).toggle(false,b.pos(),b.face()).slot(true,a.face(),4).slot(false,b.face(),6).filter("minecraft:stone");ControllerItem.storeDraft(tablet,level,draft);
@@ -602,7 +630,7 @@ public final class IndustryGameTests {
         test.assertTrue(data.connectionPoints().size()==24&&l.addDraft(owner,data)&&RouteDraft.load(data.save()).equals(data),"Neutral data points persist beyond previous eight-point cap");
         data=data.removeConnection(data.source(),Direction.UP);
         test.assertTrue(data.source()!=null&&data.connectionPoints().size()==23,"Deleting root connection point promotes another");
-        test.assertTrue(TubeNetwork.materialCost(ConduitType.POWER,5)==2&&TubeNetwork.materialCost(ConduitType.DATA,9)==2&&TubeNetwork.materialCost(ConduitType.ITEMS,3)==2&&TubeNetwork.materialCost(ConduitType.LIQUID,4)==2,"Costs round up whole nanomaterial units");
+        test.assertTrue(TubeNetwork.materialCost(ConduitType.POWER,5)==25&&TubeNetwork.materialCost(ConduitType.DATA,9)==18&&TubeNetwork.materialCost(ConduitType.ITEMS,3)==60&&TubeNetwork.materialCost(ConduitType.LIQUID,4)==80,"Exact per-cell material costs");
         test.succeed();
     }
 
@@ -861,9 +889,9 @@ public final class IndustryGameTests {
         test.setBlock(pp,Industry.MACHINES.get(Industry.Kind.PORT).get());
         var tank=(MachineEntity)level.getBlockEntity(test.absolutePos(tp));var port=(MachineEntity)level.getBlockEntity(test.absolutePos(pp));
         tank.selectCreativeMaterial(new ItemStack(Items.STONE));
-        var handler=port.itemCapability();for(int i=0;i<100;i++)test.assertTrue(handler.extractItem(0,64,false).getCount()==64,"Creative material cannot run out");
-        test.assertTrue(handler.getStackInSlot(0).is(Items.STONE),"Creative tank retains selected material");
-        tank.selectCreativeMaterial(new ItemStack(Items.COAL));test.assertTrue(handler.extractItem(0,64,false).is(Items.COAL),"Creative tank can change material");
+        for(int i=0;i<100;i++)test.assertTrue(port.withdrawMaterial("minecraft:stone",6400,false)==6400,"Creative material cannot run out");
+        test.assertTrue(port.withdrawMaterial("minecraft:stone",100,true)==100,"Creative tank retains selected material");
+        tank.selectCreativeMaterial(new ItemStack(Items.COAL));test.assertTrue(port.withdrawMaterial("minecraft:coal",100,false)==100,"Creative tank can change material");
         test.succeed();
     }
 

@@ -228,7 +228,7 @@ public final class LogisticsScreen extends Screen {
             g.drawString(font,font.plainSubstrByWidth(inputLabel,w-135),x+8,y+55,TechUi.GREEN,false);
             if(!neutral)g.drawString(font,font.plainSubstrByWidth("Outputs: "+current.outputs().size()+(!tube?"/1":"")+(current.output()==null?"":" | "+current.output().toShortString()),w-135),x+8,y+76,TechUi.BLUE,false);
             g.drawString(font,tube?conduit.label:requestMode?"Legacy request":"Nanite courier",x+8,y+96,TechUi.ACCENT,false);
-            if(tube)g.drawString(font,conduit==ConduitType.DATA?"1 copper / 8 cells":conduit==ConduitType.POWER?"1 copper / 4 cells":"1 steel / 2 cells",x+8,y+108,TechUi.MUTED,false);
+            if(tube)g.drawString(font,conduit==ConduitType.DATA?"2 copper NM / cell":conduit==ConduitType.POWER?"5 copper NM / cell":"20 steel NM / cell",x+8,y+108,TechUi.MUTED,false);
             if(!utility){int bw=(w-24)/3;g.drawString(font,"Max batch (1-64)",x+8,y+128,TechUi.MUTED,false);g.drawString(font,requestMode?"Exact target":"Keep at dest.",x+12+bw,y+128,TechUi.MUTED,false);g.drawString(font,"Source reserve",x+16+2*bw,y+128,TechUi.MUTED,false);}
             String hint=utility?(conduit==ConduitType.POWER?"80 FE/t per network":conduit==ConduitType.DATA?"Connect data endpoints":"100 mB/t per network"):tube?"200 + 40/cell; 5 N per stack":"50 N/item | loses 5 every 2s";
             pathButton.setMessage(Component.literal(current.waypoints().isEmpty()?"Path: Automatic":"Path: "+current.waypoints().size()+" nodes"));

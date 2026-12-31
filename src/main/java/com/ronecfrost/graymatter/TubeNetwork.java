@@ -8,11 +8,11 @@ import java.util.*;
 
 /** Permanent material-backed routes. Search uses air/owned cells only and never force-loads chunks. */
 final class TubeNetwork {
-    static final int BASE_COST=200,COST=40,PUMP_COST=160,MAX_CELLS=4096,MAX_PAID=250000;
+    static final int BASE_COST=200,COST=40,PUMP_COST=160,MAX_CELLS=4096,MAX_PAID=250000,MAX_MATERIAL_PAID=409600;
     static final int READY=0,OUTBOUND=1,FORMING=2,RECLAIMING=3,RETURNING=4,STEP_TICKS=4;
     static int cost(int cells){return BASE_COST+COST*cells;}
     static String material(ConduitType type){return type==ConduitType.POWER||type==ConduitType.DATA?"minecraft:copper_ingot":GrayMatter.ID+":steel_ingot";}
-    static int materialCost(ConduitType type,int cells){int per=type==ConduitType.DATA?8:type==ConduitType.POWER?4:2;return (Math.max(0,cells)+per-1)/per;}
+    static int materialCost(ConduitType type,int cells){int per=type==ConduitType.DATA?2:type==ConduitType.POWER?5:20;return Math.max(0,cells)*per;}
     private static void refundMaterial(MachineEntity core,String id,int amount){
         if(core.creativeCore()||amount<=0)return;
         for(var port:CoreLogistics.materialPorts(core)){if(amount<=0)break;amount-=port.insertMaterial(id,amount,false);}
@@ -23,10 +23,10 @@ final class TubeNetwork {
     // Withdraw from matching local tanks only. Multiple ports can touch one tank, so count real withdrawals, not simulated sums.
     private static boolean fundMaterial(MachineEntity core,CoreLogistics.Line line,int n){
         if(n<=0)return true;if(core.creativeCore()){line.materialPaid+=n;return true;}
-        String id=material(ConduitType.of(line.filter));int left=n;
-        for(var port:CoreLogistics.materialPorts(core)){if(left<=0)break;left-=port.withdrawMaterial(id,left,false);}
+        String id=material(ConduitType.of(line.filter));int left=n;var pickups=new ArrayList<BlockPos>();
+        for(var port:CoreLogistics.materialPorts(core)){if(left<=0)break;int taken=port.withdrawMaterial(id,left,false);if(taken>0){pickups.add(port.getBlockPos());left-=taken;}}
         if(left>0){refundMaterial(core,id,n-left);line.status="Needs "+n+" "+(id.endsWith("steel_ingot")?"steel":"copper")+" nanomaterial ("+left+" missing)";return false;}
-        line.materialPaid+=n;core.setChanged();return true;
+        line.materialPaid+=n;line.materialStops=List.copyOf(pickups);line.materialStopIndex=0;core.setChanged();return true;
     }
     private record Node(BlockPos pos,int g,int f,Direction dir){}
     private static boolean own(MachineEntity core,CoreLogistics.Line line,BlockPos pos){
@@ -143,9 +143,10 @@ final class TubeNetwork {
         var masks=plan(core,line);if(masks.isEmpty()){line.status=line.waypoints.isEmpty()?"No clear conduit path (or network too large)":"Manual path blocked; edit waypoints";return false;}
         var cells=List.copyOf(masks.keySet());
         int additional=Math.max(0,cost(cells.size())+PUMP_COST*(int)line.inputs.stream().filter(CoreLogistics.Endpoint::pump).count()-line.tubePaid);
+        line.materialStops=List.of();line.materialStopIndex=0;
         int materialAdditional=Math.max(0,materialCost(ConduitType.of(line.filter),Math.max(0,cells.size()-line.legacyCells))-line.materialPaid);
         if(!fundMaterial(core,line,materialAdditional))return false;
-        if(!fund(core,line,additional)){line.materialPaid-=materialAdditional;refundMaterial(core,material(ConduitType.of(line.filter)),materialAdditional);core.setChanged();return false;}
+        if(!fund(core,line,additional)){line.materialPaid-=materialAdditional;line.materialStops=List.of();line.materialStopIndex=0;refundMaterial(core,material(ConduitType.of(line.filter)),materialAdditional);core.setChanged();return false;}
         var level=core.machineLevel();var old=line.tubeCells;Set<BlockPos> next=new HashSet<>(cells);line.tubeCells=cells;line.tubeMasks=Map.copyOf(masks);
         for(BlockPos p:old)if(!next.contains(p))release(core,line,p);
         line.connection=List.of();line.tubeStage=OUTBOUND;line.tubeIndex=0;line.tubeStep=0;
@@ -166,7 +167,7 @@ final class TubeNetwork {
         BlockPos home=home(core,l,outbound);if(home==null||l.tubeCells.isEmpty())return List.of();
         BlockPos output=l.tubeCells.getLast();
         BlockPos start=l.tubeEffectPosition==null?(outbound?home:output):BlockPos.containing(l.tubeEffectPosition);
-        BlockPos goal=outbound?output:home;
+        BlockPos goal=outbound?(l.materialStopIndex<l.materialStops.size()?l.materialStops.get(l.materialStopIndex):output):home;
         var path=TransportPath.find(core,start,goal);if(!path.isEmpty())return path;
         // Existing tube cells, including a retained output segment during rerouting, may block a
         // courier-sized cloud. Try an adjacent air cell rather than teleporting through a wall.
@@ -212,7 +213,13 @@ final class TubeNetwork {
     static boolean tick(MachineEntity core,CoreLogistics.Line l,int clock){
         if(l.tubeStage==READY)return false;
         if(l.tubeStage==OUTBOUND){
-            if(fly(core,l,clock,true)){clearFlight(l);l.tubeStage=FORMING;l.tubeIndex=l.tubeStep=0;l.status="Forming tube from output";core.setChanged();}
+            if(fly(core,l,clock,true)){
+                clearFlight(l);l.tubeStep=0;
+                if(l.materialStopIndex<l.materialStops.size()){
+                    l.materialStopIndex++;l.status=l.materialStopIndex<l.materialStops.size()?"Collecting construction material":"Delivering construction material";
+                }else{l.tubeStage=FORMING;l.tubeIndex=0;l.status="Forming tube from output";}
+                core.setChanged();
+            }
             return true;
         }
         if(l.tubeStage==FORMING){
@@ -255,7 +262,13 @@ final class TubeNetwork {
             BlockPos a=l.tubeCells.get(index),b=l.tubeCells.get(next);path=h(a,b)<=1?List.of(Vec3.atCenterOf(a),Vec3.atCenterOf(b)):List.of(Vec3.atCenterOf(a));progress=l.tubeStep/(double)STEP_TICKS;speed=1f/STEP_TICKS;
         }else if(path.isEmpty()&&l.tubeEffectPosition!=null){path=List.of(l.tubeEffectPosition);progress=0;}
         if(path.isEmpty())return null;
-        return new TransportVisuals.Entry(-100000-l.id,false,List.of(),path,(float)progress,speed,CoreLogistics.OUTBOUND,ItemStack.EMPTY,Math.min(200,l.tubePaid));
+        float tint=l.materialPaid<=0?0:switch(l.tubeStage){
+            case OUTBOUND->l.materialStops.isEmpty()?1:(float)l.materialStopIndex/l.materialStops.size();
+            case FORMING->1-(float)l.tubeIndex/Math.max(1,l.tubeCells.size());
+            case RECLAIMING->(float)l.tubeIndex/Math.max(1,l.tubeCells.size());
+            case RETURNING->1;default->0;
+        };
+        return new TransportVisuals.Entry(-100000-l.id,false,List.of(),path,(float)progress,speed,CoreLogistics.OUTBOUND,ItemStack.EMPTY,Math.min(200,l.tubePaid),List.of(material(ConduitType.of(l.filter))),Math.clamp(tint,0,1));
     }
     static void dismantle(MachineEntity core,CoreLogistics.Line line){
         if(line.tubeCells.isEmpty()&&line.tubePaid==0&&line.materialPaid==0){line.tubeStage=READY;return;}
@@ -268,7 +281,7 @@ final class TubeNetwork {
             for(var port:CoreLogistics.ports(core,false)){if(remaining<=0)break;remaining-=port.returnNanites(remaining,false);}
             if(remaining>0&&level instanceof ServerLevel server){var tank=new ItemStack(GrayMatter.STORAGE.get());ReservoirItem.set(tank,remaining);Block.popResource(server,core.getBlockPos(),tank);}
         }
-        line.tubePort=null;line.tubeStage=READY;line.tubeIndex=line.tubeStep=0;line.tubeEffectPosition=null;clearFlight(line);core.setChanged();
+        line.materialStops=List.of();line.materialStopIndex=0;line.tubePort=null;line.tubeStage=READY;line.tubeIndex=line.tubeStep=0;line.tubeEffectPosition=null;clearFlight(line);core.setChanged();
     }
 }
 

@@ -53,6 +53,16 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
     private void bar(GuiGraphics g,int x,int y,int w,int h,int n,int max,int color,boolean vertical){
         TechUi.meter(g,leftPos+x,topPos+y,w,h,n,max,color,vertical);
     }
+    private void materialBar(GuiGraphics g,int x,int y,int w,int h){
+        rect(g,x,y,w,h,0xff27333d);int total=Math.max(4096,v(MachineMenu.MATERIAL)),used=0;
+        for(int i=0;i<8;i++){
+            int id=v(MachineMenu.MATERIALS+2*i),n=v(MachineMenu.MATERIALS+2*i+1);
+            if(n<=0)continue;
+            int a=used*w/total;used+=n;int b=used*w/total;
+            String key=BuiltInRegistries.ITEM.getKey(BuiltInRegistries.ITEM.byId(id)).toString();
+            if(b>a)rect(g,x+a,y,b-a,h,0xff000000|TankRenderer.color(key));
+        }
+    }
     private static String rate(int n){return String.format(Locale.ROOT,"%.1f",n/10.0);}
     private static String fmt(int n){return String.format(Locale.ROOT,"%,d",n);}
     private int v(int i){return menu.value(i);}
@@ -112,8 +122,8 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
             
         }else if(is(Industry.Kind.DISASSEMBLER)){
             label(g,"ITEM",9,24);label(g,"NANITES",44,24);label(g,"TANK",87,24);label(g,"DRIVE",125,24);
-            label(g,"Matter: "+fmt(v(MachineMenu.MATERIAL))+" / 4096",9,58);
-            trim(g,materialLabel(),9,69,150,TechUi.TEXT);bar(g,9,81,155,7,v(MachineMenu.MATERIAL),4096,TechUi.GREEN,false);
+            label(g,"Matter: "+fmt(v(MachineMenu.MATERIAL))+" / 4096 NM",9,58);
+            trim(g,materialLabel(),9,69,150,TechUi.TEXT);materialBar(g,9,81,155,7);
             label(g,"Swarm: "+fmt(v(MachineMenu.NANITES))+" N",9,91);
             label(g,fmt(v(MachineMenu.ENERGY))+" FE",9,103);
             bar(g,115,101,49,8,v(MachineMenu.PROGRESS),20,TechUi.ACCENT,false);
@@ -121,8 +131,8 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
             label(g,"FEED",9,22);label(g,"TIN",51,22);label(g,"IN",92,22);label(g,"OUT",129,22);
             rect(g,8,53,160,1,TechUi.EDGE);
             label(g,"MATERIAL",9,57);trim(g,materialLabel(),83,57,84,TechUi.ACCENT);
-            value(g,fmt(v(MachineMenu.MATERIAL))+" / 4,096",9,68);
-            bar(g,103,65,64,10,v(MachineMenu.MATERIAL),4096,TechUi.GREEN,false);
+            value(g,fmt(v(MachineMenu.MATERIAL))+" / 4,096 NM",9,68);
+            materialBar(g,103,65,64,10);
             label(g,"Tin "+fmt(v(MachineMenu.TIN))+" / 32,768",9,81);
             bar(g,115,79,32,8,v(MachineMenu.TIN),32768,TechUi.AMBER,false);
             label(g,fmt(v(MachineMenu.ENERGY))+" / 64k FE",9,92);
@@ -172,8 +182,8 @@ public final class MachineScreen extends AbstractContainerScreen<MachineMenu> {
         renderTooltip(g,mx,my);
         int x=mx-leftPos,y=my-topPos;List<Component> lines=new ArrayList<>();
         if(menu.recovery||programs)return;
-        if(is(Industry.Kind.FABRICATOR,Industry.Kind.CREATIVE_FABRICATOR)&&x>=8&&x<=168&&y>=53&&y<=75){
-            lines.add(Component.literal("Internal materials: "+fmt(v(MachineMenu.MATERIAL))+" / 4,096"));
+        if((is(Industry.Kind.FABRICATOR,Industry.Kind.CREATIVE_FABRICATOR)&&x>=8&&x<=168&&y>=53&&y<=75)||(is(Industry.Kind.DISASSEMBLER)&&x>=8&&x<=168&&y>=58&&y<=89)){
+            lines.add(Component.literal("Internal materials: "+fmt(v(MachineMenu.MATERIAL))+" / 4,096 NM"));
             for(int i=0;i<8;i++){
                 int id=v(MachineMenu.MATERIALS+i*2),n=v(MachineMenu.MATERIALS+i*2+1);
                 if(n>0)lines.add(Component.literal(BuiltInRegistries.ITEM.byId(id).getDescription().getString()+": "+fmt(n)));

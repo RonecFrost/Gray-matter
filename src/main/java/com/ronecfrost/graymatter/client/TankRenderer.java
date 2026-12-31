@@ -51,9 +51,10 @@ public final class TankRenderer implements BlockEntityRenderer<MachineEntity>{
             }catch(Exception ignored){}
         }
         var item=BuiltInRegistries.ITEM.get(id);
-        if(item instanceof BlockItem block&&tank.getLevel()!=null){int color=block.getBlock().defaultBlockState().getMapColor(tank.getLevel(),tank.getBlockPos()).col;if(color!=0)return color;}
+        if(item instanceof BlockItem block&&tank!=null&&tank.getLevel()!=null){int color=block.getBlock().defaultBlockState().getMapColor(tank.getLevel(),tank.getBlockPos()).col;if(color!=0)return color;}
         int hash=key.hashCode();return (104+(hash&63))<<16|(104+((hash>>>6)&63))<<8|(104+((hash>>>12)&63));
     }
+    static int color(String key){return color(key,null);}
     private static int color(String key,MachineEntity tank){
         if(PALETTE.size()>1024)PALETTE.clear();return PALETTE.computeIfAbsent(key,k->dominant(k,tank));
     }

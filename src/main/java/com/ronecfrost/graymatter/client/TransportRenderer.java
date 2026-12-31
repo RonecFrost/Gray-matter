@@ -59,7 +59,7 @@ public final class TransportRenderer {
     static TubePulse tubePulse(BlockPos pos){return PULSES.get(pos);}
     private static double rand(int n){n^=n>>>16;n*=0x7feb352d;n^=n>>>15;n*=0x846ca68b;n^=n>>>16;return (n>>>8)/16777216.0;}
     private static void vertex(VertexConsumer out,Matrix4f m,Vec3 p,float u,float v,Vec3 n,int shade,int light){
-        out.addVertex(m,(float)p.x,(float)p.y,(float)p.z).setColor(shade,shade,shade,255).setUv(u,v).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal((float)n.x,(float)n.y,(float)n.z);
+        out.addVertex(m,(float)p.x,(float)p.y,(float)p.z).setColor(shade>>16&255,shade>>8&255,shade&255,255).setUv(u,v).setOverlay(OverlayTexture.NO_OVERLAY).setLight(light).setNormal((float)n.x,(float)n.y,(float)n.z);
     }
     private static void grain(VertexConsumer out,Matrix4f mat,Vec3 p,Vec3 right,Vec3 up,Vec3 normal,double size,int shade){
         Vec3 r=right.scale(size),u=up.scale(size);
@@ -103,7 +103,12 @@ public final class TransportRenderer {
                 double zz=Math.sin(twist)*radius+Math.cos(now*.36+a*3)*.065+clZ;
                 Vec3 p=head.add(x,y,zz).subtract(cam);
                 double flicker=.82+.18*Math.sin(now*.46+a*7);
-                grain(out,mat,p,right,up,normal,(.013+rand(seed+5)*.023)*flicker,180+(seed&63));
+                int shade=180+(seed&63),rgb=shade*0x010101;
+                if(!e.materials().isEmpty()&&rand(seed+77)<.4*e.tint()){
+                    int tint=TankRenderer.color(e.materials().get(Math.floorMod(seed,e.materials().size())));
+                    rgb=((tint>>16&255)*shade/255)<<16|((tint>>8&255)*shade/255)<<8|(tint&255)*shade/255;
+                }
+                grain(out,mat,p,right,up,normal,(.013+rand(seed+5)*.023)*flicker,rgb);
             }
         }
         buffers.endBatch(grainType);
@@ -115,3 +120,4 @@ public final class TransportRenderer {
         if(!cargo.isEmpty())buffers.endBatch();
     }
 }
+

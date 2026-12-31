@@ -78,8 +78,8 @@ public final class Industry {
                 if(kind!=Kind.NANITE_TANK&&kind!=Kind.MATERIAL_TANK)return;
                 var data=stack.get(net.minecraft.core.component.DataComponents.BLOCK_ENTITY_DATA);
                 var tag=data==null?new net.minecraft.nbt.CompoundTag():data.copyTag();
-                int n=tag.getInt("Stock");String id=tag.getString("Material");
-                if(n<=0){if(tag.contains("Liquid")&&!tag.getCompound("Liquid").isEmpty())lines.add(net.minecraft.network.chat.Component.literal("Liquid reservoir | inspect via port"));else lines.add(net.minecraft.network.chat.Component.literal("Empty | 1,000,000 N, 4,096 items or 16,000 mB"));}
+                int n=tag.getInt("Stock");String id=tag.getString("Material");if(!id.isEmpty()&&!id.startsWith("!"))n=MaterialRecipes.migrated(n,tag.getBoolean("MaterialUnitsV2"),4096);
+                if(n<=0){if(tag.contains("Liquid")&&!tag.getCompound("Liquid").isEmpty())lines.add(net.minecraft.network.chat.Component.literal("Liquid reservoir | inspect via port"));else lines.add(net.minecraft.network.chat.Component.literal("Empty | 1,000,000 N, 409,600 NM or 16,000 mB"));}
                 else {
                     boolean nanites=id.isEmpty()||id.equals(MachineEntity.NANITE_RESOURCE);
                     lines.add(net.minecraft.network.chat.Component.literal((nanites?"Nanites":id)+": "+n+" / "+(nanites?MachineEntity.NANITE_CAP:MachineEntity.MAT_CAP)));
