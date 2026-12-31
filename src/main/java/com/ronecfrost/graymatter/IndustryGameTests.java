@@ -296,6 +296,7 @@ public final class IndustryGameTests {
         var copper=MaterialRecipes.outputs(new ItemStack(Items.DEEPSLATE_COPPER_ORE));
         test.assertTrue(copper.contains(new MaterialRecipes.Output("minecraft:copper_ingot",700))&&copper.contains(new MaterialRecipes.Output("minecraft:deepslate",100)),"Ore provides metal and host rock");
         test.assertTrue(MaterialRecipes.outputs(new ItemStack(Items.IRON_INGOT)).getFirst().units()==100&&MaterialRecipes.outputs(new ItemStack(Items.RAW_IRON)).getFirst().units()==125&&MaterialRecipes.outputs(new ItemStack(Items.IRON_BLOCK)).getFirst().units()==900&&MaterialRecipes.outputs(new ItemStack(Items.RAW_IRON_BLOCK)).getFirst().units()==1125,"Refined and raw forms have distinct material yields");
+        test.assertTrue(MaterialRecipes.outputs(new ItemStack(Items.QUARTZ_BLOCK)).getFirst().units()==400&&MaterialRecipes.reconstruction(new ItemStack(Items.QUARTZ_BLOCK),"minecraft:quartz")==400,"Quartz blocks contain four gems rather than nine");
         test.assertTrue(MaterialRecipes.outputs(new ItemStack(Items.CHARCOAL)).equals(MaterialRecipes.outputs(new ItemStack(Items.COAL))),"Carbon sources share nanomaterial identity");
         var t=new ItemStack(Industry.PORTABLE_MATERIAL.get());var old=new net.minecraft.nbt.CompoundTag();old.putString("Material","minecraft:iron_ingot");old.putInt("Amount",4);t.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA,net.minecraft.world.item.component.CustomData.of(old));
         test.assertTrue(ResourceTankItem.amount(t)==400,"Legacy portable contents migrate 100:1");
@@ -316,6 +317,26 @@ public final class IndustryGameTests {
         for(int i=0;i<25;i++)machine.tick();
         test.assertTrue(machine.inventory.getItem(0).isEmpty()&&machine.menuValue(MachineMenu.MATERIAL)+ResourceTankItem.amount(machine.inventory.getItem(2))==4200,"Ore atomically produces 700 copper and 100 host rock");
         test.succeed();
+    }
+    @GameTest(template="furnace_test",timeoutTicks=100)
+    public static void disassemblerSeparatesOreOutputs(GameTestHelper test){
+        var level=test.getLevel();BlockPos pos=new BlockPos(2,1,1),left=pos.west(),right=pos.east();
+        test.setBlock(pos,Industry.MACHINES.get(Industry.Kind.DISASSEMBLER).get());
+        test.setBlock(left,Industry.MACHINES.get(Industry.Kind.NANITE_TANK).get());
+        test.setBlock(right,Industry.MACHINES.get(Industry.Kind.NANITE_TANK).get());
+        var machine=(MachineEntity)level.getBlockEntity(test.absolutePos(pos));
+        var copper=(MachineEntity)level.getBlockEntity(test.absolutePos(left));
+        var stone=(MachineEntity)level.getBlockEntity(test.absolutePos(right));
+        copper.insertMaterial("minecraft:copper_ingot",100,false);
+        stone.insertMaterial("minecraft:stone",100,false);
+        var supply=new ItemStack(GrayMatter.STORAGE.get());ReservoirItem.set(supply,100);
+        machine.inventory.setItem(0,new ItemStack(Items.COPPER_ORE));
+        machine.inventory.setItem(1,supply);machine.receiveEnergy(1000,false);
+        test.runAfterDelay(65,()->{
+            test.assertTrue(copper.withdrawMaterial("minecraft:copper_ingot",1000,true)==800&&stone.withdrawMaterial("minecraft:stone",1000,true)==200,"Ore outputs route to separately typed tanks");
+            test.assertTrue(machine.menuValue(MachineMenu.MATERIAL)==0,"Both outputs leave the internal buffer");
+            test.succeed();
+        });
     }
     @GameTest(template="furnace_test")
     public static void disassemblerConservesMaterials(GameTestHelper test){

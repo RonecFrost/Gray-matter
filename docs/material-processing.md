@@ -1,6 +1,6 @@
-# Material processing (beta.27)
+# Material processing (beta.28)
 
-Nanomaterial (NM) is a separate unit from nanites. A normal refined ingot, gem, dust or ordinary stackable item yields 100 NM. Raw metals yield 125 NM; refined storage blocks yield 900; raw storage blocks 1125. Ore blocks yield 175 NM plus 100 NM of host rock. Copper ore yields 700 copper NM, redstone ore 700 redstone NM and lapis ore 1050 lapis NM. Nuggets yield 11 NM. Coal and charcoal share carbon (coal) NM; 50 NM produces 128 nanites with the existing tin and energy costs. Silicon remains acceptable but is not consumed by this recipe.
+Nanomaterial (NM) is a separate unit from nanites. A normal refined ingot, gem, dust or ordinary stackable item yields 100 NM. Raw metals yield 125 NM; refined storage blocks yield 900 (quartz blocks yield 400); raw storage blocks 1125. Ore blocks yield 175 NM plus 100 NM of host rock. Copper ore yields 700 copper NM, redstone ore 700 redstone NM and lapis ore 1050 lapis NM. Nuggets yield 11 NM. Coal and charcoal share carbon (coal) NM; 50 NM produces 128 nanites with the existing tin and energy costs. Silicon remains acceptable but is not consumed by this recipe.
 
 Data cable: 2 copper NM/cell; power: 5 copper NM/cell; item and fluid conduits: 20 steel NM/cell. Nanite charges and transfer costs are unchanged. Nanites reserve the appropriate materials before departing, then visit the supplying port(s) before construction. They display colored grains while carrying cargo. Existing structures without material investment do not acquire a new refund; paid beta.26 routes convert their existing investment to 100 NM/old material unit. Reclamation returns paid material and nanites; excess material is dropped in portable tanks if local storage is full.
 

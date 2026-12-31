@@ -32,7 +32,7 @@ public final class MaterialRecipes {
         for(String m:List.of("coal","diamond","emerald","redstone","lapis","quartz")){
             String id="minecraft:"+(m.equals("lapis")?"lapis_lazuli":m);
             if(key.equals(id)||Industry.inTag(s,"gems/"+m)||Industry.inTag(s,"dusts/"+m))return one(id,100);
-            if(path.equals(m+"_block")||Industry.inTag(s,"storage_blocks/"+m))return one(id,900);
+            if(path.equals(m+"_block")||Industry.inTag(s,"storage_blocks/"+m))return one(id,m.equals("quartz")?400:900);
             if(path.equals(m+"_ore")||path.equals("deepslate_"+m+"_ore")||path.equals("nether_"+m+"_ore")||Industry.inTag(s,"ores/"+m))return ore(id,m.equals("lapis")?1050:m.equals("redstone")?700:175,path);
         }
         if(path.equals("ancient_debris")&&key.startsWith("minecraft:"))return ore("minecraft:netherite_scrap",175,path);
@@ -52,7 +52,7 @@ public final class MaterialRecipes {
     /** No reconstructing ore or raw materials from refined ore yield. */
     public static int reconstruction(ItemStack stack,String stored){
         if(ResourceTankItem.key(stack).equals(stored))return ITEM;
-        var out=outputs(stack);return out.size()==1&&out.getFirst().units()==900&&out.getFirst().key().equals(stored)?900:0;
+        var out=outputs(stack);return out.size()==1&&(out.getFirst().units()==900||out.getFirst().units()==400&&stack.is(Items.QUARTZ_BLOCK))&&out.getFirst().key().equals(stored)?out.getFirst().units():0;
     }
     static int migrated(int amount,boolean current,int oldCap){return current?Math.max(0,amount):Math.clamp(amount,0,oldCap)*ITEM;}
 }
